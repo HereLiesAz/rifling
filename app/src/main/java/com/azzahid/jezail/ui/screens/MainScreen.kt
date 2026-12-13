@@ -108,6 +108,11 @@ fun MainScreen(
                 Spacer(Modifier.height(32.dp))
             }
 
+            if (isRooted) {
+                item { DiagnosticSessionSection() }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+
             item { SectionLabel("Services") }
 
             item {

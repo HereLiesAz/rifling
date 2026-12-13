@@ -24,7 +24,7 @@ if (googleServicesFile.exists()) {
 
 android {
     namespace = "com.azzahid.jezail"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.azzahid.jezail"
@@ -86,6 +86,7 @@ android {
 }
 
 dependencies {
+    implementation("com.github.HereLiesAz.convey:convey:0.8.11")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx.v290)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)

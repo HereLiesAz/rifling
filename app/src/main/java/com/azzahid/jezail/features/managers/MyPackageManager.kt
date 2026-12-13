@@ -27,8 +27,10 @@ object MyPackageManager {
     private val drawableEncoder = DrawableEncoder()
     private val gson = Gson()
 
-    private fun getRunningPackageNames(): Set<String> {
+    /** Return process names; strict callers distinguish query failure from an empty list. */
+    internal fun getRunningPackageNames(requireSuccess: Boolean = false): Set<String> {
         val result = Shell.cmd("ps -A -o NAME").exec()
+        if (requireSuccess) check(result.isSuccess) { "Process query failed" }
         if (!result.isSuccess) return emptySet()
         return result.out.drop(1).map { it.trim() }.toSet()
     }
