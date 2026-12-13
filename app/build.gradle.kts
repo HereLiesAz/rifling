@@ -1,5 +1,4 @@
 import de.undercouch.gradle.tasks.download.Download
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 val jezailUiDownloadUrl =
     "https://github.com/zahidaz/jezail_ui/releases/latest/download/web-assets.zip"
@@ -8,9 +7,8 @@ val refrida_download_url =
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    id("kotlinx-serialization")
+    alias(libs.plugins.kotlin.serialization)
     id("de.undercouch.download") version "5.7.0"
 
     // Firebase plugins will be applied conditionally below
@@ -49,12 +47,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_11)
-        }
     }
 
     buildFeatures {
