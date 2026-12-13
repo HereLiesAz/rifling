@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.viewmodels.DiagnosticSessionViewModel
-import compose.conveyance.ConveySystem
 import compose.conveyance.ConveyWeight
 import compose.conveyance.foundation.ConveyField
 import compose.conveyance.foundation.ConveyGate
@@ -49,94 +48,92 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     ) { uri -> if (uri != null) model.export(uri) }
     LaunchedEffect(Unit) { model.refresh() }
 
-    ConveySystem {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Process diagnostics")
-            Text("Authorized debug builds · Process presence")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Process diagnostics")
+        Text("Authorized debug builds · Process presence")
 
-            if (!active && !awaitingExport) {
-                ConveyField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = "Debug app",
-                    modifier = Modifier.fillMaxWidth().conveyGateLocation(gate)
+        if (!active && !awaitingExport) {
+            ConveyField(
+                value = query,
+                onValueChange = { query = it },
+                label = "Debug app",
+                modifier = Modifier.fillMaxWidth().conveyGateLocation(gate)
+            )
+            val matches = apps.filter {
+                it.name.contains(query, ignoreCase = true) ||
+                    it.packageName.contains(query, ignoreCase = true)
+            }
+            if (matches.isEmpty() && !loading) Text("No matching debug apps")
+            matches.take(8).forEach { app ->
+                ConveyListItem(
+                    title = { Text(app.name) },
+                    subtitle = { Text(app.packageName) },
+                    trailing = { Text(if (app.isRunning) "Observed" else "Not observed") },
+                    state = if (selected == app.packageName) ConveyState.Selected else ConveyState.Rest,
+                    onClick = { selected = app.packageName }
                 )
-                val matches = apps.filter {
-                    it.name.contains(query, ignoreCase = true) ||
-                        it.packageName.contains(query, ignoreCase = true)
-                }
-                if (matches.isEmpty() && !loading) Text("No matching debug apps")
-                matches.take(8).forEach { app ->
-                    ConveyListItem(
-                        title = { Text(app.name) },
-                        subtitle = { Text(app.packageName) },
-                        trailing = { Text(if (app.isRunning) "Observed" else "Not observed") },
-                        state = if (selected == app.packageName) ConveyState.Selected else ConveyState.Rest,
-                        onClick = { selected = app.packageName }
-                    )
-                }
-                if (matches.size > 8) Text("${matches.size} matches · 8 shown")
-                ConveyOffer(
-                    purpose = "Refresh installed debug apps",
-                    phase = if (loading) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
-                    state = if (loading) ConveyState.Yielding else ConveyState.Rest,
-                    weight = ConveyWeight.Supporting,
-                    onInvoke = model::refresh
-                ) { phase ->
-                    Text(if (phase == ConveyOfferPhase.Progress) "Refreshing" else "Refresh apps")
-                }
             }
-
-            val recordPhase = when {
-                active -> ConveyOfferPhase.Progress
-                awaitingExport -> ConveyOfferPhase.Success
-                else -> ConveyOfferPhase.Invite
-            }
+            if (matches.size > 8) Text("${matches.size} matches · 8 shown")
             ConveyOffer(
-                purpose = "Record process observations for the selected debug app",
-                phase = recordPhase,
-                weight = ConveyWeight.Heroic,
-                state = if (active) ConveyState.Yielding else ConveyState.Rest,
-                gate = if (!active && !awaitingExport) gate else null,
-                modifier = Modifier.fillMaxWidth(),
-                onInvoke = { selectedApp?.let { model.start(it.packageName) } },
-                onInterrupt = model::stop
+                purpose = "Refresh installed debug apps",
+                phase = if (loading) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                state = if (loading) ConveyState.Yielding else ConveyState.Rest,
+                weight = ConveyWeight.Supporting,
+                onInvoke = model::refresh
             ) { phase ->
-                when (phase) {
-                    ConveyOfferPhase.Progress -> Text("Stop ${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples")
-                    ConveyOfferPhase.Success -> Text("${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples recorded")
-                    else -> Text("Record ${selectedApp?.name ?: "debug app"}")
-                }
+                Text(if (phase == ConveyOfferPhase.Progress) "Refreshing" else "Refresh apps")
             }
-
-            snapshot?.let { recorded ->
-                recorded.samples.takeLast(10).asReversed().forEach { sample ->
-                    Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name}")
-                }
-                if (recorded.stopped) {
-                    ConveyOffer(
-                        purpose = "Export recorded session as JSON",
-                        phase = when {
-                            exporting -> ConveyOfferPhase.Progress
-                            exported -> ConveyOfferPhase.Success
-                            exportFailed -> ConveyOfferPhase.Failure
-                            else -> ConveyOfferPhase.Invite
-                        },
-                        state = if (exporting) ConveyState.Yielding else ConveyState.Rest,
-                        weight = ConveyWeight.Primary,
-                        onInvoke = { exporter.launch("diagnostic-${recorded.startedAtEpochMillis}.json") },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { phase ->
-                        Text(when (phase) {
-                            ConveyOfferPhase.Progress -> "Exporting JSON"
-                            ConveyOfferPhase.Success -> "JSON exported"
-                            ConveyOfferPhase.Failure -> "Export failed · Retry"
-                            else -> "Export JSON"
-                        })
-                    }
-                }
-            }
-            if (message.isNotBlank()) Text(message)
         }
+
+        val recordPhase = when {
+            active -> ConveyOfferPhase.Progress
+            awaitingExport -> ConveyOfferPhase.Success
+            else -> ConveyOfferPhase.Invite
+        }
+        ConveyOffer(
+            purpose = "Record process observations for the selected debug app",
+            phase = recordPhase,
+            weight = ConveyWeight.Heroic,
+            state = if (active) ConveyState.Yielding else ConveyState.Rest,
+            gate = if (!active && !awaitingExport) gate else null,
+            modifier = Modifier.fillMaxWidth(),
+            onInvoke = { selectedApp?.let { model.start(it.packageName) } },
+            onInterrupt = model::stop
+        ) { phase ->
+            when (phase) {
+                ConveyOfferPhase.Progress -> Text("Stop ${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples")
+                ConveyOfferPhase.Success -> Text("${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples recorded")
+                else -> Text("Record ${selectedApp?.name ?: "debug app"}")
+            }
+        }
+
+        snapshot?.let { recorded ->
+            recorded.samples.takeLast(10).asReversed().forEach { sample ->
+                Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name}")
+            }
+            if (recorded.stopped) {
+                ConveyOffer(
+                    purpose = "Export recorded session as JSON",
+                    phase = when {
+                        exporting -> ConveyOfferPhase.Progress
+                        exported -> ConveyOfferPhase.Success
+                        exportFailed -> ConveyOfferPhase.Failure
+                        else -> ConveyOfferPhase.Invite
+                    },
+                    state = if (exporting) ConveyState.Yielding else ConveyState.Rest,
+                    weight = ConveyWeight.Primary,
+                    onInvoke = { exporter.launch("diagnostic-${recorded.startedAtEpochMillis}.json") },
+                    modifier = Modifier.fillMaxWidth()
+                ) { phase ->
+                    Text(when (phase) {
+                        ConveyOfferPhase.Progress -> "Exporting JSON"
+                        ConveyOfferPhase.Success -> "JSON exported"
+                        ConveyOfferPhase.Failure -> "Export failed · Retry"
+                        else -> "Export JSON"
+                    })
+                }
+            }
+        }
+        if (message.isNotBlank()) Text(message)
     }
 }

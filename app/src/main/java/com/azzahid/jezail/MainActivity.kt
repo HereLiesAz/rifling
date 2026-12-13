@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                     isAdbRunning = uiState.isAdbRunning,
                     isAuthEnabled = uiState.isAuthEnabled,
                     authPin = uiState.authPin,
+                    adbPort = uiState.adbPort.toString(),
                     onStartServer = {
                         viewModel.startServer(this)
                         delayedStatusUpdate()

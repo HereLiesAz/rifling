@@ -5,6 +5,7 @@ data class ServerUiState(
     val isRooted: Boolean,
     val isAdbRunning: Boolean,
     val adbVersion: String,
+    val adbPort: Int,
     val isAuthEnabled: Boolean = false,
     val authPin: String = "",
 )

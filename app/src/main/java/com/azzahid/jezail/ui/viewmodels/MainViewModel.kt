@@ -25,7 +25,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             serverStatus = HttpServerService.defaultServerStatus.copy(port = Preferences.serverPort),
             isRooted = false,
             isAdbRunning = false,
-            adbVersion = "Unknown"
+            adbVersion = "Unknown",
+            adbPort = Preferences.adbPort
         )
     )
     val uiState: StateFlow<ServerUiState> = _uiState.asStateFlow()
@@ -99,6 +100,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             Log.d(TAG, "ADB status updated: $adbStatus")
             _uiState.value = _uiState.value.copy(
                 isAdbRunning = adbStatus["isRunning"] as Boolean,
+                adbPort = Preferences.adbPort,
             )
         }.onFailure { e ->
             Log.e(TAG, "Error updating ADB status", e)
@@ -106,8 +108,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Reflect the manager’s persisted port in the service control immediately. */
     fun setAdbPort(port: Int) {
         AdbManager.setPort(port)
+        _uiState.value = _uiState.value.copy(adbPort = Preferences.adbPort)
     }
 
     fun refreshAdbStatus() {
