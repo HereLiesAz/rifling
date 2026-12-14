@@ -22,6 +22,8 @@ import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
+import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.CapabilityInputs
@@ -90,6 +92,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     val accessibilityConnected = _accessibilityConnected.asStateFlow()
 
     private val store = DiagnosticCheckpointStore(File(application.noBackupFilesDir, "diagnostic-session.json"))
+    private val archive = DiagnosticArchiveStore(File(application.noBackupFilesDir, "diagnostic-archive"))
     private val _restoring = MutableStateFlow(true)
     val restoring = _restoring.asStateFlow()
     private val _restoreFailed = MutableStateFlow(false)
@@ -155,6 +158,22 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 _restoring.value = false
             }
         }
+    }
+
+    /** Keep a redacted copy of an exported session. Archiving never fails or delays the export it follows. */
+    private suspend fun archiveQuietly(snapshot: DiagnosticSession) {
+        val outcome = try {
+            withContext(Dispatchers.IO) {
+                archive.save(redacted(snapshot).session)
+                archive.enforceRetention(Preferences.archiveRetentionCount)
+            }
+            "success"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "failure"
+        }
+        Audit.record("archive.save", outcome)
     }
 
     /** Free-form text is redacted before it leaves memory: in the checkpoint file and in exports. */
@@ -506,6 +525,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     }
                 }
                 publish(snapshot, exported = true)
+                archiveQuietly(snapshot)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
