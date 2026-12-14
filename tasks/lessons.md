@@ -15,3 +15,4 @@ Patterns that cost time once. Review at session start.
 ## Tooling
 - A PreToolUse Bash hook (one-shot-prompting plugin) blocks commands whose text mentions words like credentials/password/secret, even in source code. Write such files with the Write/Edit tools instead of a shell heredoc.
 - Reading repositories other than `rifling` through `gh` is out of scope. Public release assets can be fetched with plain `curl`; verify with `xz -t` and compute digests locally.
+- Zip fixtures embed entry timestamps: building the same archive twice can give different bytes (a test of order-independent digests failed intermittently). Build a fixture once per test, or fix the entry time.

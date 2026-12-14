@@ -105,8 +105,11 @@ class StaticArtifactSetTest {
 
     @Test
     fun `the combined digest does not depend on read order`() {
-        val a = StaticArtifactSetReader.read(listOf("base.apk" to base(), "split_config.arm64_v8a.apk" to splitArm64()))
-        val b = StaticArtifactSetReader.read(listOf("split_config.arm64_v8a.apk" to splitArm64(), "base.apk" to base()))
+        // Build each file once: zip entries carry a timestamp, so rebuilding them would change their bytes.
+        val baseFile = base()
+        val splitFile = splitArm64()
+        val a = StaticArtifactSetReader.read(listOf("base.apk" to baseFile, "split_config.arm64_v8a.apk" to splitFile))
+        val b = StaticArtifactSetReader.read(listOf("split_config.arm64_v8a.apk" to splitFile, "base.apk" to baseFile))
         assertEquals(a.combinedSha256, b.combinedSha256)
     }
 
