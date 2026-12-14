@@ -8,10 +8,7 @@ import com.azzahid.jezail.core.services.withRootFS
 import com.azzahid.jezail.core.utils.downloadFile
 import com.azzahid.jezail.core.utils.extractXZFile
 import com.topjohnwu.superuser.Shell
-import org.json.JSONObject
 import java.io.File
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 object FridaManager {
     private const val TAG = "FridaManager"
@@ -22,34 +19,10 @@ object FridaManager {
     val fridaBinaryPath: File
         get() = File(rootPath, FridaCommands.requireValidBinaryName(Preferences.fridaBinaryName))
 
-    private val supportedAbi = listOf("arm64", "arm", "x86", "x86_64")
-
+    /** The pinned Frida ABI for this device; devices without a pinned build are refused. */
     private val abi: String by lazy {
         val abiResult = Shell.cmd("getprop ro.product.cpu.abi").exec()
-        supportedAbi.firstOrNull { abiResult.out.joinToString().contains(it) }
-            ?: error("Unsupported ABI")
-    }
-
-    private fun getDownloadUrl(version: String) =
-        "https://github.com/frida/frida/releases/download/$version/frida-server-$version-android-$abi.xz"
-
-    private fun fetchLatestVersion(): String {
-        val url = URL("https://api.github.com/repos/frida/frida/releases/latest")
-        val connection = url.openConnection() as HttpsURLConnection
-        try {
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 10000
-            connection.readTimeout = 10000
-            connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode != 200) {
-                throw IllegalStateException("Github API returned: ${connection.responseMessage} code: ${connection.responseCode}")
-            }
-            return connection.inputStream.bufferedReader().use {
-                JSONObject(it.readText()).getString("tag_name")
-            }
-        } finally {
-            connection.disconnect()
-        }
+        FridaPin.abiFor(abiResult.out.joinToString(" ")) ?: error("No pinned Frida build for this device's ABI")
     }
 
     fun getCurrentVersion(): String? {
@@ -64,17 +37,22 @@ object FridaManager {
     }
 
     private suspend fun downloadAndInstall(context: Context) {
-        val latestVersion = fetchLatestVersion()
-
+        val pinnedAbi = abi
         val tmpDirPath = File(context.cacheDir, "frida")
         if (tmpDirPath.exists()) tmpDirPath.deleteRecursively()
         tmpDirPath.mkdirs()
 
         try {
             val xz = File(tmpDirPath, "frida-server.xz")
-            downloadFile(getDownloadUrl(latestVersion), xz)
+            downloadFile(FridaPin.downloadUrl(pinnedAbi), xz, FridaPin.MAX_DOWNLOAD_BYTES)
+            if (!FridaPin.verifyArchive(pinnedAbi, xz)) {
+                throw SecurityException("Frida download failed its integrity check; nothing was installed")
+            }
             val downloaded = File(tmpDirPath, "frida-server")
             extractXZFile(xz, downloaded)
+            if (!FridaPin.verifyBinary(pinnedAbi, downloaded)) {
+                throw SecurityException("Extracted Frida binary failed its integrity check; nothing was installed")
+            }
             withRootFS { rootfs ->
                 val targetFile = rootfs.getFile(fridaBinaryPath.absolutePath)
                 targetFile.parentFile?.mkdirs()
@@ -113,6 +91,7 @@ object FridaManager {
         require(binary.exists())
         val chosenPort = FridaCommands.requireValidPort(port ?: Preferences.fridaPort)
         check(!isRunning()) { "Frida server is already running" }
+        verifyInstalledBinary(binary)
         val result = Shell.cmd(
             "chmod +x ${FridaCommands.quote(binary.absolutePath)}",
             FridaCommands.startCommand(binary.absolutePath, chosenPort, serverBindHost(Preferences.exposeLan))
@@ -134,6 +113,17 @@ object FridaManager {
                 appendLine("canRead ${fridaBinaryPath.canRead()}")
             }
             error(msg)
+        }
+    }
+
+    /** Refuses to run a binary that is not the pinned build (an unverified or replaced install). */
+    private fun verifyInstalledBinary(binary: File) {
+        val result = Shell.cmd("sha256sum ${FridaCommands.quote(binary.absolutePath)}").exec()
+        val actual = FridaPin.parseSha256Sum(result.out.joinToString(" "))
+        val expected = FridaPin.builds[abi]?.binarySha256
+        if (actual == null || expected == null || !FridaPin.matches(actual, expected)) {
+            Audit.record("frida.start", "refused-integrity")
+            throw SecurityException("Installed Frida server is not the pinned ${FridaPin.VERSION} build; reinstall it")
         }
     }
 
@@ -177,14 +167,9 @@ object FridaManager {
             put("installPath", "not installed")
         }
 
-        runCatching {
-            val latest = fetchLatestVersion()
-            put("latestVersion", latest)
-            put("needsUpdate", currentVersion != null && currentVersion != latest)
-        }.getOrElse {
-            put("latestVersion", it.message ?: "Failed to fetch latest version")
-            put("needsUpdate", false)
-        }
+        put("latestVersion", FridaPin.VERSION)
+        put("pinnedVersion", FridaPin.VERSION)
+        put("needsUpdate", currentVersion != null && currentVersion != FridaPin.VERSION)
 
         put("port", Preferences.fridaPort)
         put("binaryName", Preferences.fridaBinaryName)

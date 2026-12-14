@@ -88,7 +88,7 @@ fun Route.fridaRoutes() {
         }
 
         get("/update", {
-            description = "Update Frida to the latest version"
+            description = "Reinstall the pinned Frida build"
         }) {
             fridaRouteMutex.withLock {
                 FridaManager.updateToLatest(JezailApp.appContext)

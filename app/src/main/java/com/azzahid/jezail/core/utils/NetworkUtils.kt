@@ -76,7 +76,11 @@ fun getLocalIpAddress(): String = try {
     "127.0.0.1"
 }
 
-fun downloadFile(url: String, to: File) {
+/**
+ * Downloads [url] to [to]. When [maxBytes] is set, a larger declared or actual size aborts the download
+ * and deletes the partial file.
+ */
+fun downloadFile(url: String, to: File, maxBytes: Long = Long.MAX_VALUE) {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 30000
@@ -84,8 +88,23 @@ fun downloadFile(url: String, to: File) {
     }
     try {
         if (connection.responseCode != 200) throw IOException("Download failed: ${connection.responseCode}")
+        if (connection.contentLengthLong > maxBytes) throw IOException("Download exceeds $maxBytes bytes")
         connection.inputStream.use { input ->
-            FileOutputStream(to, false).use { input.copyTo(it) }
+            FileOutputStream(to, false).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        output.close()
+                        to.delete()
+                        throw IOException("Download exceeds $maxBytes bytes")
+                    }
+                    output.write(buffer, 0, read)
+                }
+            }
         }
     } finally {
         connection.disconnect()

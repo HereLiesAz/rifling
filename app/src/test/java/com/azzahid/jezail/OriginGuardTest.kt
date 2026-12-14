@@ -100,9 +100,11 @@ class OriginGuardTest {
     }
 
     @Test
-    fun `a missing or blank host is refused`() {
-        assertFalse(isRequestOriginAllowed(null, null))
-        assertFalse(isRequestOriginAllowed(null, "  "))
+    fun `a missing host is accepted only without an origin`() {
+        assertTrue(isRequestOriginAllowed(null, null))
+        assertTrue(isRequestOriginAllowed(null, "  "))
+        assertFalse(isRequestOriginAllowed("http://evil.example", null))
+        assertFalse(isRequestOriginAllowed("http://localhost:8080", null))
     }
 
     @Test

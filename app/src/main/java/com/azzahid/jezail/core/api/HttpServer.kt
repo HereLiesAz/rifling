@@ -90,14 +90,15 @@ private val ipv4Literal = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
 /**
  * Whether a request's `Origin` and `Host` headers are acceptable.
  *
- * `Host` must name an IP literal or `localhost`: a DNS name means the request reached the device
+ * A present `Host` must name an IP literal or `localhost`: a DNS name means the request reached the device
  * through a hostname the page controls (DNS rebinding). A browser-supplied `Origin` must equal the
  * `Host` (same origin); the server serves its own UI, so cross-origin access is not offered. Clients
  * that send no `Origin` (curl, scripts) pass this check and still need a token.
  */
 internal fun isRequestOriginAllowed(origin: String?, host: String?): Boolean {
     val authority = host?.trim()?.lowercase().orEmpty()
-    if (authority.isEmpty()) return false
+    // No Host header: not a browser (browsers always send one). Fine without an Origin, refused with one.
+    if (authority.isEmpty()) return origin == null
     val hostName = if (authority.startsWith("[")) authority.substringBefore("]") + "]"
     else authority.substringBefore(":")
     val literal = hostName == "localhost" || hostName.startsWith("[") || ipv4Literal.matches(hostName)

@@ -75,7 +75,7 @@ See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explic
 <td width="50%">
 
 ### Security Tools
-- **Frida** server management & auto-install
+- **Frida** server management & install of one pinned, digest-verified build (17.31.1; arm64 and x86_64). It listens on loopback unless network exposure is enabled; use a matching 17.x `frida` client over `adb forward tcp:27042 tcp:27042`
 - **ADB** server control & key management
 - Certificate management (system/user)
 - APK download, backup & XAPK install
