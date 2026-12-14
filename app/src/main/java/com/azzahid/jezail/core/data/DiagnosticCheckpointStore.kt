@@ -95,9 +95,9 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             }
         }
         session.traceReport?.let { report ->
-            require(session.stopped && report.schemaVersion == 1)
+            require(session.stopped && report.schemaVersion in 1..2)
             require(report.packageName == session.packageName)
-            require(report.events.size <= DiagnosticTraceReader.MAX_EVENTS)
+            DiagnosticTraceReader.validateRelationships(report)
         }
     }
 

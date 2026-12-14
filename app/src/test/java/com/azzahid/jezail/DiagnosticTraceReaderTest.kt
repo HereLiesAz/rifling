@@ -9,8 +9,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DiagnosticTraceReaderTest {
-    private fun read(events: String, pkg: String = "example.app") = DiagnosticTraceReader.read(
-        """{"schemaVersion":1,"packageName":"$pkg","startedAtEpochMillis":123,"events":[$events]}"""
+    private fun read(events: String, pkg: String = "example.app", schema: Int = 1) = DiagnosticTraceReader.read(
+        """{"schemaVersion":$schema,"packageName":"$pkg","startedAtEpochMillis":123,"events":[$events]}"""
             .byteInputStream(), "example.app"
     )
 
@@ -25,6 +25,30 @@ class DiagnosticTraceReaderTest {
         assertNull(report.events[0].httpStatus)
         assertEquals(204, report.events[1].httpStatus)
         assertEquals(10L, report.events[1].durationNanos)
+    }
+
+    @Test fun acceptsExplicitVersionTwoRelationships() {
+        val report = read("""
+            {"category":"JAVA_KOTLIN","siteId":4,"elapsedNanos":20,"symbolName":"a.b"},
+            {"category":"NETWORK","siteId":7,"elapsedNanos":30,"parentEventIndex":0}
+        """.trimIndent(), schema = 2)
+        assertEquals("a.b", report.events[0].symbolName)
+        assertEquals(0, report.events[1].parentEventIndex)
+    }
+
+    @Test fun rejectsForwardLinksVersionOneExtensionsAndConflictingNames() {
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"parentEventIndex":0}""", schema = 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"symbolName":"a"}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"symbolName":"a"},{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":1,"symbolName":"b"}""", schema = 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"symbolName":"a b"}""", schema = 2)
+        }
     }
 
     @Test fun rejectsWrongApp() {

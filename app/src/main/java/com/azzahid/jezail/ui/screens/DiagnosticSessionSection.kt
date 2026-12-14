@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -20,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.viewmodels.DiagnosticSessionViewModel
+import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
+import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
 import compose.conveyance.ConveyWeight
 import compose.conveyance.foundation.ConveyField
 import compose.conveyance.foundation.ConveyGate
@@ -227,6 +230,40 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 }
                 recorded.traceReport?.let { report ->
                     Text("Supplied trace · Not independently verified")
+                    val analysis = remember(recorded) { DiagnosticSymbolAnalysis.analyze(recorded) }
+                    analysis?.let { evidence ->
+                        var symbolQuery by rememberSaveable(recorded.startedAtEpochMillis) { mutableStateOf("") }
+                        Text("Symbol analysis · ${evidence.sites.size} sites · ${evidence.suppliedEdges.size} reported edges")
+                        Text("${evidence.behaviorGroups.size} behavior groups · Candidate roles, not recovered names")
+                        Text(if (evidence.clockAlignment == DiagnosticClockAlignment.CONSISTENT_CLAIM)
+                            "${evidence.uiAssociations.size} temporal UI associations · Clock claim consistent"
+                        else "UI correlation unavailable · No compatible clock claim")
+                        ConveyField(
+                            value = symbolQuery,
+                            onValueChange = { symbolQuery = it },
+                            label = "Filter sites, symbols or candidate roles",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val matches = evidence.sites.filter { profile ->
+                            "${profile.site.category} ${profile.site.siteId} ${profile.suppliedSymbol.orEmpty()} ${profile.suggestedRole}"
+                                .contains(symbolQuery, ignoreCase = true)
+                        }
+                        matches.take(12).forEach { profile ->
+                            Text("${profile.site.category} · site ${profile.site.siteId}" +
+                                (profile.suppliedSymbol?.let { " · supplied: $it" } ?: ""))
+                            Text("${profile.suggestedRole} · ${profile.occurrences} events · ${profile.failures} reported failures")
+                            profile.lowerMedianNanos?.let {
+                                Text("Lower median ${it}ns · ${profile.measuredDurations} timed events")
+                            }
+                            if (profile.precedingUiEvents > 0) Text("${profile.precedingUiEvents} events near a preceding UI event")
+                            val outgoing = evidence.suppliedEdges.filter { it.parent == profile.site }
+                            outgoing.take(4).forEach { edge ->
+                                Text("Reported child: ${edge.child.category} #${edge.child.siteId} × ${edge.occurrences}")
+                            }
+                            if (outgoing.size > 4) Text("More reported edges in JSON export")
+                        }
+                        if (matches.size > 12) Text("${matches.size} matches · 12 shown")
+                    }
                     report.events.groupingBy { it.category }.eachCount().forEach { (category, count) ->
                         Text("${category.name} · $count events")
                     }

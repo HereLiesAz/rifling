@@ -13,6 +13,7 @@ import com.azzahid.jezail.core.data.DiagnosticCheckpointStore
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
+import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.SimplePackageInfo
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.google.gson.Gson
@@ -370,7 +371,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 withContext(Dispatchers.IO) {
                     val resolver = application.contentResolver
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
-                        stream.bufferedWriter(Charsets.UTF_8).use { it.write(Gson().toJson(snapshot)) }
+                        stream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                            val gson = Gson()
+                            val document = gson.toJsonTree(snapshot).asJsonObject
+                            DiagnosticSymbolAnalysis.analyze(snapshot)?.let { analysis ->
+                                document.add("symbolAnalysis", gson.toJsonTree(analysis))
+                            }
+                            gson.toJson(document, writer)
+                        }
                     }
                 }
                 publish(snapshot, exported = true)

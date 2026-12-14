@@ -1,4 +1,4 @@
-# Cooperating application trace format (version 1)
+# Cooperating application trace format (versions 1 and 2)
 
 A developer instruments an application they control, assigns stable integer IDs to trace sites in its source, measures elapsed time with a monotonic clock, and exports a JSON document. Select the app in Rifling, record process presence, stop, then import the document and export the combined session. The supplied report stays distinct from Rifling's observed process samples; its package field is checked against the selected target, but is not proof of origin or authenticity. No automatic method hooking or collection from unmodified apps is implemented.
 
@@ -21,3 +21,11 @@ Example:
 ```
 
 The reader accepts at most 512 KiB and 4096 events, rejects unknown and duplicate fields, mismatched package names and invalid timestamps, and retains only the typed metadata. Import and export are explicit document-picker actions; no network listener or external telemetry endpoint is added.
+
+## Version 2: supplied relationships and symbol analysis
+
+Version 1 remains accepted unchanged. Version 2 optionally accepts startedAtElapsedRealtimeMillis at the report root (Android elapsedRealtime at the same origin as startedAtEpochMillis). Events optionally carry parentEventIndex (zero-based index of an earlier event) and symbolName (static developer-supplied identifier, dot-separated ASCII identifier segments, maximum 160 characters). The same category/siteId pair must not supply conflicting identifiers. These are claims by the cooperating producer, not verified source mappings or reconstructed stack frames. Parent links may express asynchronous relationships. The reader rejects self and forward references, cycles at the event level, version-1 extensions, and invalid identifiers. Do not put user data in identifiers.
+
+Rifling aggregates reported parent-child links by category and site ID, preserving counts. It computes per-site event/failure counts, lower median and maximum reported duration, direct-child categories and descriptive candidate roles. Behavioral groups share a category and a direct-child-category signature. No edge is inferred from temporal adjacency, and no original obfuscated name is reconstructed. A site can represent a call site rather than a unique function. The site IDs are local to the report; no cross-build equivalence is inferred.
+
+When both origins are available and their implied wall-clock boot epochs differ by at most 2000 ms, Rifling marks the clock claim consistent, not verified. It associates an in-range trace event with the latest preceding UI delivery within 1000 ms. This is temporal proximity, not causality; delivery lag, wall-clock changes and clock claims can mislead. No associations are fabricated for missing or inconsistent origins. The observed recording interval ends at its last process or UI observation. The derived symbolAnalysis object is included in the combined JSON export, separate from raw observations, and is not accepted as trace input. No automatic extraction, rewriting or recovery of protected application internals is performed.

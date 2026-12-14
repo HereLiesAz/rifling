@@ -32,7 +32,9 @@ data class DiagnosticTraceEvent(
     val outcome: TraceOutcome? = null,
     val httpStatus: Int? = null,
     val bytesTransferred: Long? = null,
-    val stackDepth: Int? = null
+    val stackDepth: Int? = null,
+    val parentEventIndex: Int? = null,
+    val symbolName: String? = null
 )
 
 /** A self-reported, local trace. Its claimed package and origin are not authentication. */
@@ -40,7 +42,8 @@ data class DiagnosticTraceReport(
     val schemaVersion: Int,
     val packageName: String,
     val startedAtEpochMillis: Long,
-    val events: List<DiagnosticTraceEvent>
+    val events: List<DiagnosticTraceEvent>,
+    val startedAtElapsedRealtimeMillis: Long? = null
 )
 
 /**
@@ -67,16 +70,18 @@ object DiagnosticTraceReader {
             var schema: Int? = null
             var pkg: String? = null
             var started: Long? = null
+            var origin: Long? = null
             var events: List<DiagnosticTraceEvent>? = null
             fields(reader) { name ->
                 when (name) {
-                    "schemaVersion" -> schema = number(reader, 1, 1).toInt()
+                    "schemaVersion" -> schema = number(reader, 1, 2).toInt()
                     "packageName" -> {
                         require(reader.peek() == JsonToken.STRING)
                         pkg = reader.nextString()
                         require(pkg == expectedPackage) { "Trace target differs from selected app" }
                     }
                     "startedAtEpochMillis" -> started = number(reader, 1)
+                    "startedAtElapsedRealtimeMillis" -> origin = number(reader, 0)
                     "events" -> {
                         val result = mutableListOf<DiagnosticTraceEvent>()
                         reader.beginArray()
@@ -95,8 +100,8 @@ object DiagnosticTraceReader {
             require(reader.peek() == JsonToken.END_DOCUMENT)
             DiagnosticTraceReport(
                 requireNotNull(schema), requireNotNull(pkg), requireNotNull(started),
-                requireNotNull(events)
-            )
+                requireNotNull(events), origin
+            ).also { validateRelationships(it) }
         }
     }
 
@@ -112,6 +117,8 @@ object DiagnosticTraceReader {
         var status: Int? = null
         var bytes: Long? = null
         var depth: Int? = null
+        var parent: Int? = null
+        var symbol: String? = null
         fields(reader) { name ->
             when (name) {
                 "category" -> category = enumValue<TraceCategory>(reader)
@@ -124,6 +131,11 @@ object DiagnosticTraceReader {
                 "httpStatus" -> status = number(reader, 100, 599).toInt()
                 "bytesTransferred" -> bytes = number(reader, 0)
                 "stackDepth" -> depth = number(reader, 0, 4096).toInt()
+                "parentEventIndex" -> parent = number(reader, 0, (MAX_EVENTS - 1).toLong()).toInt()
+                "symbolName" -> {
+                    require(reader.peek() == JsonToken.STRING)
+                    symbol = reader.nextString()
+                }
                 else -> throw IllegalArgumentException("Unsupported trace event field")
             }
         }
@@ -131,8 +143,30 @@ object DiagnosticTraceReader {
         require(status == null || kind == TraceCategory.NETWORK)
         return DiagnosticTraceEvent(
             kind, requireNotNull(site), requireNotNull(elapsed), duration,
-            arguments, result, outcome, status, bytes, depth
+            arguments, result, outcome, status, bytes, depth, parent, symbol
         )
+    }
+
+    private val SYMBOL = Regex("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*")
+
+    /** Validate version-specific links and identifiers. Backward references cannot form event cycles. */
+    internal fun validateRelationships(report: DiagnosticTraceReport) {
+        require(report.schemaVersion in 1..2 && report.events.size <= MAX_EVENTS)
+        val origin = report.startedAtElapsedRealtimeMillis
+        require(origin == null || (report.schemaVersion == 2 && origin in 0..report.startedAtEpochMillis))
+        val symbols = mutableMapOf<Pair<TraceCategory, Int>, String>()
+        report.events.forEachIndexed { index, event ->
+            require(event.elapsedNanos >= 0 && (index == 0 || event.elapsedNanos >= report.events[index - 1].elapsedNanos))
+            val parent = event.parentEventIndex
+            val symbol = event.symbolName
+            require(report.schemaVersion == 2 || (parent == null && symbol == null))
+            require(parent == null || parent in 0 until index)
+            if (symbol != null) {
+                require(symbol.length <= 160 && SYMBOL.matches(symbol))
+                val previous = symbols.putIfAbsent(event.category to event.siteId, symbol)
+                require(previous == null || previous == symbol) { "Conflicting symbol identifiers" }
+            }
+        }
     }
 
     /** A field can be present at most once within its object. */
