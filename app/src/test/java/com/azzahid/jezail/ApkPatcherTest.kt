@@ -162,7 +162,7 @@ class ApkPatcherTest {
     @Test
     fun `bytes that are not the expected ones abort without output`() {
         val out = File(dir, "out.apk")
-        val wrong = byteArrayOf(1, 2, 3, 4)
+        val wrong = byteArrayOf(8, 8, 8, 8) // the fixture holds 1, 2, 3, 4 at offset 120
         val error = assertThrows(IllegalArgumentException::class.java) {
             ApkPatcher.apply(apk(), patchBytes(120, wrong, byteArrayOf(9, 9, 9, 9)), emptyMap(), out, signing = null)
         }
