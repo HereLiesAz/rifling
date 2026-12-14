@@ -1,4 +1,5 @@
 import de.undercouch.gradle.tasks.download.Download
+import java.util.Properties
 
 val jezailUiDownloadUrl =
     "https://github.com/zahidaz/jezail_ui/releases/latest/download/web-assets.zip"
@@ -22,6 +23,13 @@ if (googleServicesFile.exists()) {
     logger.warn("ERROR: google-services.json not found. Skipping Firebase plugins.")
 }
 
+// The central version contract allocates counters and writes this file before a release build.
+val releaseVersion = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val canonicalVersionName = listOf("versionMajor", "versionMinor", "versionPatch", "versionBuild")
+    .joinToString(".") { key -> requireNotNull(releaseVersion.getProperty(key)) }
+
 android {
     namespace = "com.azzahid.jezail"
     compileSdk = 37
@@ -30,8 +38,13 @@ android {
         applicationId = "com.azzahid.jezail"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.0.0"
+        versionCode = providers.gradleProperty("versionCodeOverride")
+            .orElse(providers.gradleProperty("versionCode"))
+            .orElse(requireNotNull(releaseVersion.getProperty("versionCode")))
+            .get().toInt()
+        versionName = providers.gradleProperty("versionNameOverride")
+            .orElse(providers.gradleProperty("versionName"))
+            .orElse(canonicalVersionName).get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
