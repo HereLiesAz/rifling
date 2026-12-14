@@ -23,6 +23,18 @@ data class StaticSymbol(
         return if (size == 0L) address == start else address - start < size
     }
 }
+/** A class definition read from a DEX file: names, hierarchy and member counts, not code. */
+data class DexClassInfo(
+    val dexFile: String,
+    val name: String,
+    val superclass: String?,
+    val accessFlags: Long,
+    val staticFields: Int,
+    val instanceFields: Int,
+    val directMethods: Int,
+    val virtualMethods: Int,
+)
+
 data class StaticArtifactInventory(
     val sha256: String,
     val dexFiles: List<String>,
@@ -32,7 +44,9 @@ data class StaticArtifactInventory(
     val truncated: Boolean,
     val buildFingerprint: BuildFingerprint? = null,
     /** Libraries the APK declares through metadata files; null for inventories read before this existed. */
-    val dependencies: List<DeclaredDependency>? = null
+    val dependencies: List<DeclaredDependency>? = null,
+    /** Class definitions found in the DEX files (bounded); null for inventories read before this existed. */
+    val dexClasses: List<DexClassInfo>? = null
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -82,6 +96,7 @@ internal object StaticArtifactReader {
         val symbols = linkedSetOf<StaticSymbol>()
         var truncated = false
         var total = 0L
+        val dexClassList = mutableListOf<DexClassInfo>()
         var dexSymbolCount = 0
         var elfSymbolCount = 0
         ZipFile(apk).use { zip ->
@@ -125,6 +140,12 @@ internal object StaticArtifactReader {
                         val (names, cut) = dexNames(content, available)
                         names.map { StaticSymbol(name, it, "DEX_METHOD_REFERENCE") } to cut
                     } else elfSymbols(content, name, available)
+                    if (isDex) {
+                        runCatching { dexClasses(content, name, MAX_DEX_CLASSES - dexClassList.size) }.getOrNull()?.let { (found, cut) ->
+                            dexClassList.addAll(found)
+                            if (cut) truncated = true
+                        }
+                    }
                     symbols.addAll(result.first)
                     if (isDex) dexSymbolCount += result.first.size else elfSymbolCount += result.first.size
                     if (result.second) truncated = true
@@ -136,7 +157,7 @@ internal object StaticArtifactReader {
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
         return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
-            fingerprint(apk, hash), DependencyScanner.scan(apk))
+            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList())
     }
 
     /**
@@ -256,6 +277,68 @@ internal object StaticArtifactReader {
             names.add(name)
         }
         return names.toList() to false
+    }
+
+    internal const val MAX_DEX_CLASSES = 2048
+
+    /**
+     * DEX class definitions: class and superclass names, access flags and the field and method counts from the class
+     * data header. Method bodies, signatures and annotations are not read. Names that are not plain identifiers are skipped.
+     */
+    internal fun dexClasses(data: ByteArray, dexName: String, limit: Int): Pair<List<DexClassInfo>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val sc = b.u32(56); val strings = b.u32(60)
+        val tc = b.u32(64); val types = b.u32(68)
+        val cc = b.u32(96); val classes = b.u32(100)
+        b.table(strings, sc, 4); b.table(types, tc, 4); b.table(classes, cc, 32)
+        fun string(index: Long): String? {
+            require(index in 0 until sc)
+            var p = b.u32(strings + index * 4)
+            var done = false
+            repeat(5) {
+                if (!done) {
+                    val n = b.u8(p++)
+                    if (n and 128 == 0) done = true
+                }
+            }
+            require(done)
+            return b.ascii(p, data.size.toLong())
+        }
+        fun typeName(index: Long): String? {
+            require(index in 0 until tc)
+            val descriptor = string(b.u32(types + index * 4)) ?: return null
+            if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) return null
+            return descriptor.substring(1, descriptor.length - 1).replace('/', '.').takeIf { it.length <= 160 && identifier.matches(it) }
+        }
+        fun uleb(start: Long): Pair<Int, Long> {
+            var value = 0L
+            var p = start
+            for (shift in 0 until 5) {
+                val n = b.u8(p++)
+                value = value or ((n and 127).toLong() shl (7 * shift))
+                if (n and 128 == 0) return value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() to p
+            }
+            throw IllegalArgumentException("ULEB128 too long")
+        }
+        val out = ArrayList<DexClassInfo>()
+        for (i in 0 until cc) {
+            val p = classes + i * 32
+            val name = typeName(b.u32(p)) ?: continue
+            val superIndex = b.u32(p + 8)
+            val superclass = if (superIndex == 0xffffffffL) null else typeName(superIndex)
+            val dataOffset = b.u32(p + 24)
+            var counts = intArrayOf(0, 0, 0, 0)
+            if (dataOffset != 0L) {
+                var cursor = dataOffset
+                counts = IntArray(4) { val (v, next) = uleb(cursor); cursor = next; v }
+            }
+            if (out.size >= limit) return out to true
+            out += DexClassInfo(dexName, name, superclass, b.u32(p + 4), counts[0], counts[1], counts[2], counts[3])
+        }
+        return out to false
     }
 
     /** ELF32/64 function names and, for linked executable sections, bounded address ranges. */

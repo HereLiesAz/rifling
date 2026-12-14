@@ -25,7 +25,7 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks"
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks", "dex_classes"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -225,6 +225,7 @@ internal object McpDiagnosticProtocol {
             "trace_events" -> report.traceReport?.events
             "static_symbols" -> baseline?.symbols
             "dex_files" -> baseline?.dexFiles
+            "dex_classes" -> baseline?.dexClasses
             "native_libraries" -> baseline?.nativeLibraries
             "skipped_entries" -> baseline?.skippedEntries
             "mapping_candidates" -> report.staticMapping?.candidates
