@@ -8,7 +8,21 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 /** Names present in a supplied artifact, not recovered source or observed calls. */
-data class StaticSymbol(val container: String, val name: String, val kind: String)
+data class StaticSymbol(
+    val container: String,
+    val name: String,
+    val kind: String,
+    val virtualAddress: Long? = null,
+    val byteSize: Long? = null
+) {
+    /** Match only a recorded ELF range; a zero-sized symbol supports exact-start lookup only. */
+    fun containsAddress(address: Long): Boolean {
+        val start = virtualAddress ?: return false
+        val size = byteSize ?: return false
+        if (kind != "ELF_DEFINED_FUNCTION" || start < 0 || size < 0 || address < start) return false
+        return if (size == 0L) address == start else address - start < size
+    }
+}
 data class StaticArtifactInventory(
     val sha256: String,
     val dexFiles: List<String>,
@@ -16,7 +30,17 @@ data class StaticArtifactInventory(
     val symbols: List<StaticSymbol>,
     val skippedEntries: List<String>,
     val truncated: Boolean
-)
+) {
+    /**
+     * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
+     * guessing. The supplied address must already be an ELF virtual address, not a live PC.
+     */
+    fun resolveNative(container: String, address: Long): List<StaticSymbol> {
+        if (address < 0 || container !in nativeLibraries) return emptyList()
+        return symbols.filter { it.container == container && it.containsAddress(address) }
+            .sortedWith(compareBy<StaticSymbol> { it.virtualAddress }.thenBy { it.name }.thenBy { it.byteSize })
+    }
+}
 
 /** Bounded static metadata reader; no execution or instruction decoding. */
 internal object StaticArtifactReader {
@@ -103,9 +127,11 @@ internal object StaticArtifactReader {
                 total += content.size
                 try {
                     val available = minOf(remaining, 1024)
-                    val result = if (isDex) dexNames(content, available) else elfNames(content, available)
-                    val kind = if (isDex) "DEX_METHOD_REFERENCE" else "ELF_DEFINED_FUNCTION"
-                    result.first.forEach { symbols.add(StaticSymbol(name, it, kind)) }
+                    val result = if (isDex) {
+                        val (names, cut) = dexNames(content, available)
+                        names.map { StaticSymbol(name, it, "DEX_METHOD_REFERENCE") } to cut
+                    } else elfSymbols(content, name, available)
+                    symbols.addAll(result.first)
                     if (isDex) dexSymbolCount += result.first.size else elfSymbolCount += result.first.size
                     if (result.second) truncated = true
                 } catch (_: IllegalArgumentException) {
@@ -182,21 +208,23 @@ internal object StaticArtifactReader {
         return names.toList() to false
     }
 
-    /** ELF32/64 little-endian defined function names from available symbol-table sections. */
-    internal fun elfNames(data: ByteArray, limit: Int): Pair<List<String>, Boolean> {
+    /** ELF32/64 function names and, for linked executable sections, bounded address ranges. */
+    internal fun elfSymbols(data: ByteArray, container: String, limit: Int): Pair<List<StaticSymbol>, Boolean> {
         val b = Binary(data)
         require(data.size >= 52 && b.u8(0) == 127 && String(data, 1, 3, Charsets.US_ASCII) == "ELF")
         val wide = when (b.u8(4)) { 1 -> false; 2 -> true; else -> throw IllegalArgumentException("ELF class") }
         require(b.u8(5) == 1 && b.u8(6) == 1)
+        val linked = b.u16(16) in listOf(2, 3)
+        val machine = b.u16(18)
         val shoff = if (wide) b.u64(40) else b.u32(32)
         val stride = b.u16(if (wide) 58 else 46).toLong()
         val count = b.u16(if (wide) 60 else 48).toLong()
-        if (shoff == 0L && count == 0L) return emptyList<String>() to false
+        if (shoff == 0L && count == 0L) return emptyList<StaticSymbol>() to false
         require(count in 1..4096 && stride == (if (wide) 64L else 40L))
         b.table(shoff, count, stride)
         fun offset(p: Long) = if (wide) b.u64(p + 24) else b.u32(p + 16)
         fun size(p: Long) = if (wide) b.u64(p + 32) else b.u32(p + 20)
-        val names = linkedSetOf<String>()
+        val names = linkedSetOf<StaticSymbol>()
         var totalRows = 0L
         for (i in 0 until count) {
             val p = shoff + i * stride
@@ -224,8 +252,22 @@ internal object StaticArtifactReader {
                 require(nameOffset < stringSize)
                 val name = b.ascii(stringStart + nameOffset, stringStart + stringSize) ?: continue
                 if (!identifier.matches(name)) continue
-                if (name !in names && names.size >= limit) return names.toList() to true
-                names.add(name)
+                // ARM32 Thumb function values carry a mode bit, not part of the address.
+                val rawAddress = if (wide) b.u64(item + 8) else b.u32(item + 4)
+                val address = if (machine == 40) rawAddress and -2L else rawAddress
+                val extent = if (wide) b.u64(item + 16) else b.u32(item + 8)
+                val target = shoff + section.toLong() * stride
+                val flags = if (wide) b.u64(target + 8) else b.u32(target + 8)
+                val sectionStart = if (wide) b.u64(target + 16) else b.u32(target + 12)
+                val sectionSize = size(target)
+                val withinSection = address >= sectionStart &&
+                    address - sectionStart < sectionSize &&
+                    extent <= sectionSize - (address - sectionStart)
+                val hasRange = linked && flags and 4L != 0L && withinSection
+                val symbol = StaticSymbol(container, name, "ELF_DEFINED_FUNCTION",
+                    if (hasRange) address else null, if (hasRange) extent else null)
+                if (symbol !in names && names.size >= limit) return names.toList() to true
+                names.add(symbol)
             }
         }
         return names.toList() to false

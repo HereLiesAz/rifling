@@ -278,6 +278,46 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         }
                     }
                     if (names.size > 12) Text("${names.size} matches · 12 shown")
+                    if (artifact.nativeLibraries.isNotEmpty()) {
+                        var library by rememberSaveable(artifact.sha256) { mutableStateOf("") }
+                        var address by rememberSaveable(artifact.sha256) { mutableStateOf("") }
+                        Text("Offline native address lookup · ELF virtual address, not runtime PC")
+                        ConveyField(
+                            value = library, onValueChange = { library = it },
+                            label = "Exact library entry", modifier = Modifier.fillMaxWidth()
+                        )
+                        artifact.nativeLibraries.filter { it.contains(library, ignoreCase = true) }
+                            .take(6).forEach { entry ->
+                                ConveyListItem(
+                                    title = { Text(entry) },
+                                    state = if (entry == library) ConveyState.Selected else ConveyState.Rest,
+                                    onClick = { library = entry }
+                                )
+                            }
+                        ConveyField(
+                            value = address, onValueChange = { address = it },
+                            label = "ELF address (hex)", modifier = Modifier.fillMaxWidth()
+                        )
+                        val parsed = address.trim().removePrefix("0x").removePrefix("0X")
+                            .takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' } }
+                            ?.toLongOrNull(16)
+                        when {
+                            library !in artifact.nativeLibraries -> Text("Choose the exact ABI/library entry")
+                            address.isBlank() -> Text("Enter an address from the supplied build")
+                            parsed == null -> Text("Invalid hexadecimal address")
+                            else -> {
+                                val candidates = remember(artifact, library, parsed) { artifact.resolveNative(library, parsed) }
+                                if (candidates.isEmpty()) Text("No retained symbol covers this address")
+                                else Text("${candidates.size} retained candidate ranges" +
+                                    if (candidates.size > 1) " · Ambiguous" else "")
+                                candidates.take(8).forEach { symbol ->
+                                    Text(symbol.name + " + 0x" + (parsed - symbol.virtualAddress!!).toString(16))
+                                }
+                                if (candidates.size > 8) Text("More candidates in static inventory export")
+                                if (artifact.truncated) Text("Inventory incomplete; additional candidates may exist")
+                            }
+                        }
+                    }
                 }
                 recorded.traceReport?.let { report ->
                     Text("Supplied trace · Not independently verified")

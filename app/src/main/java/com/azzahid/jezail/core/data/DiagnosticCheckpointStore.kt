@@ -100,6 +100,11 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             require(artifact.symbols.size <= 4096 && artifact.skippedEntries.size <= 256)
             artifact.symbols.forEach {
                 require(it.name.length <= 160 && it.container.length <= 256)
+                require((it.virtualAddress == null) == (it.byteSize == null))
+                if (it.virtualAddress != null && it.byteSize != null) {
+                    require(it.kind == "ELF_DEFINED_FUNCTION" && it.container in artifact.nativeLibraries)
+                    require(it.virtualAddress >= 0 && it.byteSize >= 0)
+                }
             }
         }
         session.staticMapping?.let { mapping ->

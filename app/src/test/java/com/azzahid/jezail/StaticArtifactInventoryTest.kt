@@ -1,6 +1,8 @@
 package com.azzahid.jezail
 
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
+import com.azzahid.jezail.core.data.models.StaticArtifactInventory
+import com.azzahid.jezail.core.data.models.StaticSymbol
 import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,13 +36,16 @@ class StaticArtifactInventoryTest {
         val data = ByteArray(512)
         val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         byteArrayOf(127, 69, 76, 70, 2, 1, 1).copyInto(data)
+        b.putShort(16, 3); b.putShort(18, 183)
         b.putLong(40, 64); b.putShort(58, 64); b.putShort(60, 4)
         b.putInt(132, 3); b.putLong(152, 320); b.putLong(160, 32)
         b.putInt(196, 11); b.putLong(216, 352); b.putLong(224, 72)
         b.putInt(232, 1); b.putLong(248, 24)
-        b.putInt(260, 1); b.putLong(280, 480); b.putLong(288, 16)
+        b.putInt(260, 1); b.putLong(264, 6); b.putLong(272, 0x1000)
+        b.putLong(280, 480); b.putLong(288, 16)
         "\u0000owned_fn\u0000external_fn\u0000".toByteArray().copyInto(data, 320)
         b.putInt(376, 1); data[380] = 0x12; b.putShort(382, 3)
+        b.putLong(384, 0x1004); b.putLong(392, 8)
         b.putInt(400, 10); data[404] = 0x12; b.putShort(406, 0)
         return data
     }
@@ -51,7 +56,34 @@ class StaticArtifactInventoryTest {
     }
 
     @Test fun readsOnlyDefinedElfFunction() {
-        assertEquals(listOf("owned_fn") to false, StaticArtifactReader.elfNames(elf(), 10))
+        val result = StaticArtifactReader.elfSymbols(elf(), "lib/arm64-v8a/libsample.so", 10)
+        assertEquals(listOf(StaticSymbol("lib/arm64-v8a/libsample.so", "owned_fn",
+            "ELF_DEFINED_FUNCTION", 0x1004L, 8L)) to false, result)
+    }
+
+    @Test fun exactLibraryAndHalfOpenRangesPreserveAliases() {
+        val library = "lib/arm64-v8a/libsample.so"
+        val other = "lib/x86_64/libsample.so"
+        val one = StaticSymbol(library, "one", "ELF_DEFINED_FUNCTION", 0x1000, 8)
+        val alias = one.copy(name = "alias")
+        val zero = one.copy(name = "zero", virtualAddress = 0x1008, byteSize = 0)
+        val unknown = one.copy(name = "unknown", virtualAddress = null, byteSize = null)
+        val report = StaticArtifactInventory("fingerprint", emptyList(), listOf(library, other),
+            listOf(one, alias, zero, unknown, one.copy(container = other)), emptyList(), false)
+        assertEquals(listOf("alias", "one"), report.resolveNative(library, 0x1007).map { it.name })
+        assertEquals(listOf("zero"), report.resolveNative(library, 0x1008).map { it.name })
+        assertTrue(report.resolveNative(library, 0x1009).isEmpty())
+        assertTrue(report.resolveNative("libsample.so", 0x1000).isEmpty())
+        assertTrue(report.resolveNative(library, -1).isEmpty())
+    }
+
+    @Test fun nonExecutableSectionRetainsNameWithoutAddressRange() {
+        val data = elf()
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putLong(264, 2)
+        val symbol = StaticArtifactReader.elfSymbols(data, "libsample.so", 10).first.single()
+        assertEquals("owned_fn", symbol.name)
+        assertEquals(null, symbol.virtualAddress)
+        assertEquals(null, symbol.byteSize)
     }
 
     @Test fun malformedOffsetsAreRejected() {
@@ -60,7 +92,7 @@ class StaticArtifactInventoryTest {
         assertThrows(IllegalArgumentException::class.java) { StaticArtifactReader.dexNames(badDex, 10) }
         val badElf = elf()
         ByteBuffer.wrap(badElf).order(ByteOrder.LITTLE_ENDIAN).putLong(216, Long.MAX_VALUE)
-        assertThrows(IllegalArgumentException::class.java) { StaticArtifactReader.elfNames(badElf, 10) }
+        assertThrows(IllegalArgumentException::class.java) { StaticArtifactReader.elfSymbols(badElf, "libsample.so", 10) }
     }
 
     @Test fun archiveRetainsBothKindsAndOmitsOtherEntries() {
