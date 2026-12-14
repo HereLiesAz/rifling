@@ -67,8 +67,16 @@ typealias CIOEmbeddedServer = EmbeddedServer<CIOApplicationEngine, Configuration
 
 private const val TAG = "HttpServer"
 
-fun buildServer(port: Int): CIOEmbeddedServer {
-    return embeddedServer(CIO, port = port) {
+const val LOOPBACK_HOST = "127.0.0.1"
+const val ALL_INTERFACES_HOST = "0.0.0.0"
+
+/** Loopback unless LAN exposure was explicitly enabled. */
+fun serverBindHost(exposeLan: Boolean): String =
+    if (exposeLan) ALL_INTERFACES_HOST else LOOPBACK_HOST
+
+/** Builds the server bound to [host]; the default is loopback so no caller exposes it by omission. */
+fun buildServer(port: Int, host: String = LOOPBACK_HOST): CIOEmbeddedServer {
+    return embeddedServer(CIO, host = host, port = port) {
         configureServer()
         configureRouting()
     }

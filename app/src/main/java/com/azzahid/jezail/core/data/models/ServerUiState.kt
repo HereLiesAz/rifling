@@ -7,5 +7,7 @@ data class ServerUiState(
     val adbVersion: String,
     val adbPort: Int,
     val isAuthEnabled: Boolean = false,
+    val isLanExposed: Boolean = false,
+    val startOnBoot: Boolean = false,
     val authPin: String = "",
 )

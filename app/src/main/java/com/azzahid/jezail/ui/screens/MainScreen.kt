@@ -62,6 +62,10 @@ fun MainScreen(
     onStopAdb: () -> Unit,
     onToggleAuth: (Boolean) -> Unit,
     onRegeneratePin: () -> Unit,
+    isLanExposed: Boolean = false,
+    startOnBoot: Boolean = false,
+    onToggleLan: (Boolean) -> Unit = {},
+    onToggleStartOnBoot: (Boolean) -> Unit = {},
     onPortChange: (Int) -> Unit = {},
     onAdbPortChange: (Int) -> Unit = {},
     adbPort: String = Preferences.adbPort.toString(),
@@ -156,7 +160,11 @@ fun MainScreen(
                         isAuthEnabled = isAuthEnabled,
                         authPin = authPin,
                         onToggleAuth = onToggleAuth,
-                        onRegeneratePin = onRegeneratePin
+                        onRegeneratePin = onRegeneratePin,
+                        isLanExposed = isLanExposed,
+                        startOnBoot = startOnBoot,
+                        onToggleLan = onToggleLan,
+                        onToggleStartOnBoot = onToggleStartOnBoot
                     )
                 }
 
@@ -310,9 +318,41 @@ internal fun SecurityOffers(
     isAuthEnabled: Boolean,
     authPin: String,
     onToggleAuth: (Boolean) -> Unit,
-    onRegeneratePin: () -> Unit
+    onRegeneratePin: () -> Unit,
+    isLanExposed: Boolean = false,
+    startOnBoot: Boolean = false,
+    onToggleLan: (Boolean) -> Unit = {},
+    onToggleStartOnBoot: (Boolean) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConveyOffer(
+            purpose = if (isLanExposed) "Restrict server to this device" else "Expose server to the network",
+            phase = ConveyOfferPhase.Invite,
+            phaseDescription = { if (isLanExposed) "Network exposure enabled" else "Local only" },
+            outcome = ConveyOutcome.StateChange("Change which interfaces the server binds on its next start"),
+            weight = ConveyWeight.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+            onInvoke = { onToggleLan(!isLanExposed) }
+        ) {
+            Text(
+                if (isLanExposed) "Network exposure on · Restrict to this device (applies on next start)"
+                else "Local only · Expose to the network (applies on next start)"
+            )
+        }
+        ConveyOffer(
+            purpose = if (startOnBoot) "Stop starting the server at boot" else "Start the server at boot",
+            phase = ConveyOfferPhase.Invite,
+            phaseDescription = { if (startOnBoot) "Starts at boot" else "Starts only on request" },
+            outcome = ConveyOutcome.StateChange("Change whether the server starts when the device boots"),
+            weight = ConveyWeight.Tertiary,
+            modifier = Modifier.fillMaxWidth(),
+            onInvoke = { onToggleStartOnBoot(!startOnBoot) }
+        ) {
+            Text(
+                if (startOnBoot) "Start at boot on · Disable"
+                else "Start at boot off · Enable"
+            )
+        }
         ConveyOffer(
             purpose = if (isAuthEnabled) "Disable authentication" else "Enable authentication",
             phase = ConveyOfferPhase.Invite,

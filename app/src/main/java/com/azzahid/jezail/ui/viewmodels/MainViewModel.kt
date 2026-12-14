@@ -41,6 +41,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(
                 isRooted = isRooted,
                 isAuthEnabled = AuthManager.isEnabled(),
+                isLanExposed = Preferences.exposeLan,
+                startOnBoot = Preferences.serverStartOnBoot,
                 authPin = Preferences.authPin
             )
             if (isRooted) updateAdbStatus()
@@ -124,6 +126,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isAuthEnabled = enabled,
             authPin = Preferences.authPin
         )
+    }
+
+    /** Takes effect the next time the server is started. */
+    fun setLanExposed(enabled: Boolean) {
+        Preferences.exposeLan = enabled
+        _uiState.value = _uiState.value.copy(isLanExposed = enabled)
+    }
+
+    fun setStartOnBoot(enabled: Boolean) {
+        Preferences.serverStartOnBoot = enabled
+        _uiState.value = _uiState.value.copy(startOnBoot = enabled)
     }
 
     fun regeneratePin() {

@@ -16,7 +16,11 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.azzahid.jezail.MainActivity
+import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
+import com.azzahid.jezail.core.api.LOOPBACK_HOST
 import com.azzahid.jezail.core.api.buildServer
+import com.azzahid.jezail.core.api.serverBindHost
+import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.models.ServerStatus
 import com.azzahid.jezail.core.utils.getLocalIpAddress
 
@@ -60,7 +64,11 @@ class HttpServerService : Service() {
     private var port = DEFAULT_PORT
     private var httpServer = buildServer(port)
     private var isServerRunning = false
+    private var bindHost = LOOPBACK_HOST
     private val localIp: String get() = getLocalIpAddress()
+
+    /** The address clients can actually reach: the device IP only when bound to all interfaces. */
+    private val reachableAddress: String get() = if (bindHost == ALL_INTERFACES_HOST) localIp else bindHost
     private val binder = HttpServerBinder()
 
     inner class HttpServerBinder : Binder() {
@@ -86,11 +94,13 @@ class HttpServerService : Service() {
     private fun startHttpServer(port: Int) {
         this.port = port
         httpServer.stop()
+        val host = serverBindHost(Preferences.exposeLan)
         try {
-            httpServer = buildServer(port).apply { start() }
+            httpServer = buildServer(port, host).apply { start() }
+            bindHost = host
             isServerRunning = true
             startForeground(NOTIFICATION_ID, createNotification(port))
-            Log.i(TAG, "Server started on port $port")
+            Log.i(TAG, "Server started on $host:$port")
         } catch (e: Exception) {
             isServerRunning = false
             Log.e(TAG, "Failed to start server on port $port", e)
@@ -129,7 +139,7 @@ class HttpServerService : Service() {
     }
 
     private fun createNotification(port: Int): Notification {
-        val statusText = if (isServerRunning) "$localIp:$port" else "Stopped"
+        val statusText = if (isServerRunning) "$reachableAddress:$port" else "Stopped"
 
         fun pendingServiceIntent(action: String, requestCode: Int) = PendingIntent.getService(
             this,
@@ -175,8 +185,8 @@ class HttpServerService : Service() {
     fun getServerStatus() = ServerStatus(
         isRunning = isServerRunning,
         port = port,
-        ipAddress = localIp,
-        url = if (isServerRunning) "http://$localIp:$port" else null
+        ipAddress = reachableAddress,
+        url = if (isServerRunning) "http://$reachableAddress:$port" else null
     )
 
 }

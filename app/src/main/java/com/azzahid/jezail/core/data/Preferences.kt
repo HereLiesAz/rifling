@@ -12,6 +12,8 @@ object Preferences {
     private const val KEY_AUTH_ENABLED = "auth_enabled"
     private const val KEY_AUTH_TOKEN = "auth_token"
     private const val KEY_AUTH_PIN = "auth_pin"
+    private const val KEY_EXPOSE_LAN = "expose_lan"
+    private const val KEY_START_ON_BOOT = "start_on_boot"
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -29,6 +31,16 @@ object Preferences {
     var adbPort: Int
         get() = prefs.getInt(KEY_ADB_PORT, DEFAULT_ADB_PORT)
         set(value) = prefs.edit().putInt(KEY_ADB_PORT, value).apply()
+
+    /** Bind the HTTP server to all interfaces. Off by default: the server listens on loopback only. */
+    var exposeLan: Boolean
+        get() = prefs.getBoolean(KEY_EXPOSE_LAN, false)
+        set(value) = prefs.edit().putBoolean(KEY_EXPOSE_LAN, value).apply()
+
+    /** Start the HTTP server at boot. Off by default: the server starts only on explicit request. */
+    var serverStartOnBoot: Boolean
+        get() = prefs.getBoolean(KEY_START_ON_BOOT, false)
+        set(value) = prefs.edit().putBoolean(KEY_START_ON_BOOT, value).apply()
 
     var authEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTH_ENABLED, false)

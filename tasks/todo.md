@@ -24,7 +24,7 @@ Rules (from the audit's completion protocol):
 |---|---|---|---|
 | D1 | LAN access: remove, or keep as explicit opt-in toggle? | P0.1, P0.4 | Opt-in toggle, off by default; `adb forward` documented |
 | D2 | Auth-off mode: delete, or keep behind a visible unsafe flag? | P0.2 | Delete; migrate stored `auth_enabled=false` to on |
-| D3 | **Decided: pin.** Code currently tracks `releases/latest` (`FridaManager.kt:26-41`). P0.5 pins one Frida version with a bundled per-ABI SHA-256 table. Open: which version (chosen when P0.5 starts; see P0.5 a) | P0.5 | — |
+| D3 | **Decided: pin.** Code currently tracks `releases/latest` (`FridaManager.kt:26-41`). P0.5 pins one Frida version with a bundled per-ABI SHA-256 table. **Version: 17.31.1** (user-confirmed 2026-12-14; latest release at that date). Per-ABI digests computed at P0.5 | P0.5 | — |
 | D4 | **Decided: in-app.** Conflicts with `static-build-analysis.md` "no rewriting"; that doc is revised in the same change. Open sub-question: what "build" means on-device (see P3.4–P3.6) | P3.4+ | — |
 | D5 | **Decided: not metadata-only; full logcat (message text) capture.** Conflicts with the trace-format rule against retaining log messages; that doc is revised. Redaction (P1.6) must run before persistence and export | P1.3 | — |
 | D6 | Trace schema v5 (value digests + correlation ids): accept one-way door for older readers? | P2.3, P2.4 | One bump, documented in `trace-format.md` |
@@ -54,6 +54,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] d. Notification and `ServerStatus.url` (`HttpServerService`) show the real bind address.
 - [ ] e. Tests: Preferences defaults; BootReceiver starts nothing by default; engine config host is loopback unless `exposeLan`.
 - Done when: fresh install on a rooted device exposes nothing until the user starts it, and it listens on loopback only.
+- **Status: code written (a–e) and README updated; NOT verified.** Local Gradle cannot resolve `de.undercouch.download` (plugin portal not reachable from this container), so `ServerExposureTest` has not run. Boxes stay unchecked until CI (Android CI, Local) reports on this commit and a device check passes. Unverified API assumption: `EmbeddedServer.engineConfig.connectors` in Ktor 3.2.3.
 
 ### P0.2 Mandatory, scoped authentication (D2)
 - [ ] a. Extract `AuthPlugin` into `Application.installAuth()` shared by production and tests; rewrite `AuthRoutesTest` against it.
@@ -84,7 +85,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - Risk: Wi-Fi Frida (`-H device:27042`) and the Refrida UI break; document `adb forward`.
 
 ### P0.5 Frida integrity (D3)
-- [ ] a. (D3: pin) Bundled resource: one pinned version + SHA-256 per supported ABI (arm64-v8a, x86_64). Version chosen at implementation: newest stable release; digests computed from the downloaded assets and cross-checked against the release's published digest. Document that the host `frida` client must match the pinned server's major version.
+- [ ] a. (D3: pin) Bundled resource: pinned version **17.31.1** + SHA-256 per supported ABI (arm64-v8a, x86_64). Digests computed from the downloaded assets and cross-checked against the release's published digest (asset list was not loadable from the release page when queried; verify asset names first). Document that the host `frida` client must match the pinned server's major version.
 - [ ] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
 - [ ] c. Size cap in `NetworkUtils.downloadFile`; refuse any version other than the pinned one; `/update` and `/info` `latestVersion` no longer track "latest" (updates ship as a new pin in an app release).
 - [ ] d. Review install at `/data/local/tmp` (world-writable parent): tighten location/permissions.
