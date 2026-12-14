@@ -126,7 +126,7 @@ adb install -g -r jezail.apk
 
 Launch the app and start the HTTP server from the main screen (port **8080**). Nothing starts automatically; start-at-boot is an explicit opt-in under Security.
 
-The server listens on **loopback only** by default. Reach it from a computer with `adb forward tcp:8080 tcp:8080` and `http://localhost:8080/`, or enable "Expose server to the network" under Security (applies on the next server start) to use `http://<device-ip>:8080/`.
+The server listens on **loopback only** by default. Reach it from a computer with `adb forward tcp:8080 tcp:8080` and `http://localhost:8080/`, or enable "Expose server to the network" under Security (applies on the next server start) to use `http://<device-ip>:8080/`. Requests must address the device by IP or `localhost` (a DNS name as Host is refused) and cross-origin requests are refused.
 
 ### Access
 

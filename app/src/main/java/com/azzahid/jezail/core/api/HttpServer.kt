@@ -24,7 +24,6 @@ import io.github.smiley4.ktoropenapi.openApi
 import io.github.smiley4.ktorswaggerui.swaggerUI
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
 import io.ktor.http.HttpStatusCode.Companion.Conflict
@@ -42,7 +41,6 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.httpMethod
@@ -85,8 +83,37 @@ fun buildServer(port: Int, host: String = LOOPBACK_HOST): CIOEmbeddedServer {
 /** Exact paths reachable without a token: the pairing endpoint and liveness. Everything else needs one. */
 internal val authBypassPaths = setOf("/pair", "/api/status")
 
+private val ipv4Literal = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+
+/**
+ * Whether a request's `Origin` and `Host` headers are acceptable.
+ *
+ * `Host` must name an IP literal or `localhost`: a DNS name means the request reached the device
+ * through a hostname the page controls (DNS rebinding). A browser-supplied `Origin` must equal the
+ * `Host` (same origin); the server serves its own UI, so cross-origin access is not offered. Clients
+ * that send no `Origin` (curl, scripts) pass this check and still need a token.
+ */
+internal fun isRequestOriginAllowed(origin: String?, host: String?): Boolean {
+    val authority = host?.trim()?.lowercase().orEmpty()
+    if (authority.isEmpty()) return false
+    val hostName = if (authority.startsWith("[")) authority.substringBefore("]") + "]"
+    else authority.substringBefore(":")
+    val literal = hostName == "localhost" || hostName.startsWith("[") || ipv4Literal.matches(hostName)
+    if (!literal) return false
+    if (origin == null) return true
+    if (!origin.contains("://")) return false
+    return origin.trim().lowercase().substringAfter("://") == authority
+}
+
 internal val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
     onCall { call ->
+        if (!isRequestOriginAllowed(
+                call.request.headers[HttpHeaders.Origin], call.request.headers[HttpHeaders.Host]
+            )
+        ) {
+            call.respond(HttpStatusCode.Forbidden, Failure(error = "Forbidden origin"))
+            return@onCall
+        }
         val path = call.request.path()
         if (path in authBypassPaths) return@onCall
 
@@ -132,7 +159,9 @@ fun Application.configureRouting() {
             }
             val token = AuthManager.pair(pin)
             if (token != null) {
-                call.response.cookies.append(Cookie("jezail_token", token, path = "/", httpOnly = true))
+                call.response.cookies.append(
+                    Cookie("jezail_token", token, path = "/", httpOnly = true, extensions = mapOf("SameSite" to "Strict"))
+                )
                 call.respond(Success(data = mapOf("token" to token)))
             } else {
                 call.respond(Forbidden, Failure(error = "Invalid PIN"))
@@ -244,19 +273,7 @@ fun Application.configureServer() {
 
     install(WebSockets)
 
-    install(CORS) {
-        anyHost() // Only for testing purposes.
-        allowMethod(HttpMethod.Get)
-        allowMethod(HttpMethod.Post)
-        allowMethod(HttpMethod.Put)
-        allowMethod(HttpMethod.Patch)
-        allowMethod(HttpMethod.Delete)
-        allowMethod(HttpMethod.Options)
-        allowHeader(HttpHeaders.ContentType)
-        allowHeader(HttpHeaders.Authorization)
-        exposeHeader(HttpHeaders.ContentDisposition)
-        allowCredentials = true
-    }
+    // No CORS: the UI is served from this origin, and AuthPlugin rejects any foreign Origin or non-IP Host.
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         install(OpenApi)

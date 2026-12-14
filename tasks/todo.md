@@ -69,6 +69,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - Done when: every `/api` route returns 401 unauthenticated; wrong-target requests return 403; lockout verified.
 
 ### P0.3 CORS and origin/Host validation
+- **Status (code written, NOT verified; CI pending):** CORS plugin removed (the UI is same-origin; no cross-origin offered). `AuthPlugin` now first refuses any request whose `Origin` differs from `Host`, or whose `Host` is not an IP literal / `localhost` (DNS rebinding); the pairing cookie is `SameSite=Strict`. Not done: configurable allowed origins for a dev UI (a: partly, by removal), converting state-changing GETs to POST (c) — deferred because the build-time web UI / Refrida clients cannot be inspected and may call them with GET; `SameSite=Strict` mitigates cookie CSRF meanwhile. `ktor-server-cors` dependency left in `app/build.gradle.kts`. mDNS-style hostnames (`pixel.local`) are now refused as Host.
 - [ ] a. Replace `anyHost()` + `allowCredentials` (`HttpServer.kt:243-255`) with explicit configurable origins.
 - [ ] b. Plugin rejecting mismatched `Origin`/`Host` on all state-changing requests (DNS-rebinding guard).
 - [ ] c. Convert state-changing GETs (`/api/frida/start|stop|install|update`) to POST.
