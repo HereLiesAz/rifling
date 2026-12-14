@@ -149,6 +149,15 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth(),
                 onInvoke = { model.send(url, key, prompt) }
             ) { Text(if (state.preview == null) "Send prompt" else "Send prompt and preview") }
+            if (!state.busy && state.preview != null && destination != null && (local == null || state.localReady) &&
+                (selected.auth != "required-bearer" || key.isNotBlank())) ConveyOffer(
+                purpose = "Ask the model for findings that cite the attached evidence rows",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Secondary,
+                outcome = ConveyOutcome.ExternalAction(if (local != null) "Run local inference on the attached evidence" else "Send the attached evidence and a findings request to " + destination),
+                modifier = Modifier.fillMaxWidth(),
+                onInvoke = { model.askFindings(url, key) }
+            ) { Text("Ask for evidence-linked findings") }
             if (!state.busy) ConveyOffer(
                 purpose = "Forget model connection and in-memory assistant content",
                 phase = ConveyOfferPhase.Invite,
@@ -166,6 +175,16 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
             onInvoke = model::cancel
         ) { Text("Working · Cancel") }
         state.error?.let { Text(it) }
+        state.findings?.let { checked ->
+            Text("Findings · each claim cites a real report row; verify it against that row, the model's conclusion is not verified")
+            checked.resolved.forEach { r ->
+                Text("[${r.finding.confidence}] ${r.finding.claim}")
+                Text("Evidence ${r.finding.section}[${r.finding.index}]: ${r.evidence.toString().take(300)}")
+                Text("Limitation: ${r.finding.limitation}")
+            }
+            if (checked.rejected > 0) Text("${checked.rejected} proposed findings were dropped: unknown rows, missing limitation or malformed")
+            if (checked.resolved.isEmpty() && checked.rejected == 0) Text("The reply contained no usable findings")
+        }
         state.reply?.let {
             Text("Model reply · Text only; no app actions executed")
             Text(it)
