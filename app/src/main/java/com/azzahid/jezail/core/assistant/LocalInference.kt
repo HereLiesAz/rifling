@@ -21,6 +21,17 @@ internal object LocalInference {
     private const val MAX_REPLY_BYTES = 131072
     private const val MAX_REPLY_CHARS = 32768
 
+    private val CONTROL_MARKERS = listOf("<|", "<think>", "</think>", "<tool_call>", "</tool_call>")
+
+    /**
+     * Neutralise chat-template and tool markers in material the model is shown, by replacing the marker's first
+     * character with the fullwidth U+FF1C. The native `safe_content` in `local_inference.cpp` does the same and remains
+     * the authority at the template boundary; this copy runs first so the behaviour is testable on the JVM and the
+     * native side only ever sees already-escaped text. Keep both marker lists identical.
+     */
+    internal fun escapeControlMarkers(text: String): String =
+        CONTROL_MARKERS.fold(text) { acc, marker -> acc.replace(marker, "\uFF1C" + marker.substring(1)) }
+
     /**
      * Decode native output that may end in the middle of a multi-byte character (the native side cuts at a byte limit).
      * An incomplete trailing sequence is dropped rather than shown as a replacement character.
@@ -58,7 +69,7 @@ internal object LocalInference {
             val file = LocalModelStore.verified(context, local) ?: error("Install verified weights first")
             val scope = currentCoroutineContext()
             val messages = AssistantChatClient.localMessages(model, prompt, preview)
-                .map { it.toByteArray(Charsets.UTF_8) }.toTypedArray()
+                .map { escapeControlMarkers(it).toByteArray(Charsets.UTF_8) }.toTypedArray()
             val bytes = generate(file.absolutePath, messages, CancellationProbe {
                 runCatching { scope.ensureActive() }.isSuccess
             })
