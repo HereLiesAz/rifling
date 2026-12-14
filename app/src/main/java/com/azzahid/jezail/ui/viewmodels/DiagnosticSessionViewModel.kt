@@ -31,6 +31,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     fun start(packageName: String, captureUi: Boolean = false) = recorder.start(packageName, captureUi)
     fun stop() = recorder.stop()
     fun importTrace(uri: Uri) = recorder.importTrace(uri)
+    fun importFoldedProfile(uri: Uri) = recorder.importFoldedProfile(uri)
     fun importArtifact(uri: Uri) = recorder.importArtifact(uri)
     fun importComparison(uri: Uri) = recorder.importComparison(uri)
     fun clearComparison() = recorder.clearComparison()

@@ -72,6 +72,9 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val traceImporter = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) model.importTrace(uri) }
+    val foldedProfileImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> if (uri != null) model.importFoldedProfile(uri)
+    }
     val apkImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importArtifact(uri)
     }
@@ -161,7 +164,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 Text("Recording backend: process accounting")
                 Text(when (buildKind) {
                     DiagnosticBuildKind.DEBUGGABLE -> "Optional UI events; cooperating debug trace import available."
-                    DiagnosticBuildKind.PROFILEABLE_RELEASE -> "Shell profiling declared; CPU sampling backend not integrated."
+                    DiagnosticBuildKind.PROFILEABLE_RELEASE -> "Shell profiling declared; external Simpleperf profile import available. Live capture not integrated."
                     DiagnosticBuildKind.ORDINARY_RELEASE -> "No shell profiling declared. Process observations and supplied artifacts available."
                     DiagnosticBuildKind.PROFILEABILITY_UNKNOWN -> "Shell profileability unknown on this Android version. Process observations available."
                     null -> "Target capabilities unavailable · Refresh apps"
@@ -267,6 +270,13 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                             onInvoke = { mappingImporter.launch(arrayOf("text/plain", "application/octet-stream")) }
                         ) { Text(if (importing) "Reading document" else "Import build mapping") }
                     }
+                    if (!importing && !exporting) ConveyOffer(
+                        purpose = "Attach an authorized, sanitized single-event Simpleperf folded profile",
+                        phase = ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Secondary,
+                        outcome = ConveyOutcome.StateChange("Import external aggregate profile; package and build association unverified"),
+                        onInvoke = { foldedProfileImporter.launch(arrayOf("text/plain", "application/octet-stream")) }
+                    ) { Text(if (recorded.foldedProfile == null) "Import Simpleperf folded profile" else "Replace Simpleperf folded profile") }
                     if (importFailed) Text("Document rejected · Existing evidence retained")
                     ConveyOffer(
                         purpose = "Import a trace from the cooperating application",
@@ -408,6 +418,33 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                             }
                         }
                     }
+                }
+                recorded.foldedProfile?.let { profile ->
+                    var profileQuery by rememberSaveable(profile.sha256) { mutableStateOf("") }
+                    val hotspots = remember(profile) { profile.hotspots() }
+                    Text("External folded profile · Package/build association unverified")
+                    Text("SHA-256: " + profile.sha256)
+                    Text("${profile.stacks.size} distinct stacks · Total event weight ${profile.totalWeight}")
+                    Text("Weights have unspecified units; not call counts, elapsed time or CPU percentage.")
+                    ConveyField(
+                        value = profileQuery, onValueChange = { profileQuery = it },
+                        label = "Filter profile labels", modifier = Modifier.fillMaxWidth()
+                    )
+                    val matches = hotspots.filter { it.label.contains(profileQuery, ignoreCase = true) }
+                    matches.take(12).forEach { row ->
+                        Text(row.label)
+                        Text("Inclusive ${row.inclusiveWeight} · Self ${row.selfWeight}")
+                    }
+                    if (matches.size > 12) Text("${matches.size} labels · Refine filter or export JSON")
+                    val stacks = profile.stacks.filter { stack ->
+                        stack.frames.any { it.contains(profileQuery, ignoreCase = true) }
+                    }.sortedByDescending { it.weight }
+                    Text("Heaviest matching stacks · Root to leaf")
+                    stacks.take(4).forEach { stack ->
+                        Text("Weight ${stack.weight}")
+                        Text(stack.frames.joinToString(" → "))
+                    }
+                    if (stacks.size > 4) Text("Additional stacks in JSON export")
                 }
                 recorded.traceReport?.let { report ->
                     Text("Supplied trace · Not independently verified")

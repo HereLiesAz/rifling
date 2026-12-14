@@ -1,0 +1,117 @@
+package com.azzahid.jezail.core.data.models
+
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.security.MessageDigest
+
+/** Aggregated root-to-leaf labels from an operator-supplied, single-event folded profile. */
+data class DiagnosticFoldedStack(val frames: List<String>, val weight: Long)
+
+/** Inclusive counts each label once per stack; self counts only the leaf. Neither is a call count. */
+data class DiagnosticProfileHotspot(val label: String, val inclusiveWeight: Long, val selfWeight: Long)
+
+/** Folded weights have no timestamps or independently established package/build identity. */
+data class DiagnosticFoldedProfile(
+    val sha256: String,
+    val stacks: List<DiagnosticFoldedStack>,
+    val totalWeight: Long
+) {
+    /** Recheck the bounded private checkpoint, including weight overflow and duplicate stacks. */
+    fun validate() {
+        require(sha256.matches(Regex("[a-f0-9]{64}")))
+        require(stacks.size in 1..DiagnosticFoldedProfileReader.MAX_ROWS)
+        require(stacks.map { it.frames }.distinct().size == stacks.size)
+        var frames = 0
+        var total = 0L
+        for (stack in stacks) {
+            require(stack.frames.size in 1..DiagnosticFoldedProfileReader.MAX_DEPTH)
+            frames += stack.frames.size
+            require(frames <= DiagnosticFoldedProfileReader.MAX_FRAMES)
+            require(stack.frames.all(DiagnosticFoldedProfileReader::validLabel))
+            require(stack.weight > 0 && stack.weight <= Long.MAX_VALUE - total)
+            total += stack.weight
+        }
+        require(totalWeight == total)
+    }
+
+    /** Derive weighted hotspots without treating recursion as additional samples. */
+    fun hotspots(): List<DiagnosticProfileHotspot> {
+        validate()
+        val inclusive = mutableMapOf<String, Long>()
+        val self = mutableMapOf<String, Long>()
+        for (stack in stacks) {
+            for (label in stack.frames.distinct()) inclusive[label] = (inclusive[label] ?: 0L) + stack.weight
+            val leaf = stack.frames.last()
+            self[leaf] = (self[leaf] ?: 0L) + stack.weight
+        }
+        return inclusive.map { (label, weight) ->
+            DiagnosticProfileHotspot(label, weight, self[label] ?: 0L)
+        }.sortedWith(compareByDescending<DiagnosticProfileHotspot> { it.inclusiveWeight }
+            .thenByDescending { it.selfWeight }.thenBy { it.label })
+    }
+}
+
+/** Read plain-text Simpleperf folded stacks; no process access, decompression or execution. */
+internal object DiagnosticFoldedProfileReader {
+    const val MAX_BYTES = 512 * 1024
+    const val MAX_ROWS = 2048
+    const val MAX_DEPTH = 64
+    const val MAX_FRAMES = 16384
+    private const val MAX_LABEL = 160
+
+    /** Accept printable symbol labels, not paths, controls or additional folded delimiters. */
+    internal fun validLabel(label: String): Boolean =
+        label.length in 1..MAX_LABEL && label == label.trim() &&
+            label.all { it in ' '..'~' && it != '/' && it != '\\' && it != ';' }
+
+    /**
+     * Simpleperf emits the thread label as the first frame; omit it and aggregate across threads.
+     * Require a single-event, pre-sanitized text export. Never guess the event unit or timestamp.
+     * Reject rather than silently drop malformed/oversized rows.
+     */
+    fun read(input: InputStream): DiagnosticFoldedProfile {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            require(n > 0 && n <= MAX_BYTES - out.size()) { "Folded profile exceeds size limit" }
+            out.write(buffer, 0, n)
+        }
+        val bytes = out.toByteArray()
+        val source = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString()
+        val merged = linkedMapOf<List<String>, Long>()
+        var rows = 0
+        var frames = 0
+        var total = 0L
+        for (line in source.lineSequence()) {
+            if (line.isBlank()) continue
+            require(++rows <= MAX_ROWS)
+            val split = line.lastIndexOf(' ')
+            require(split > 0)
+            val digits = line.substring(split + 1)
+            require(digits.isNotEmpty() && digits.all { it in '0'..'9' })
+            val weight = requireNotNull(digits.toLongOrNull())
+            require(weight > 0 && weight <= Long.MAX_VALUE - total)
+            val labels = line.substring(0, split).split(';')
+            require(labels.size in 2..MAX_DEPTH + 1)
+            require(labels.first().isNotBlank())
+            val stack = labels.drop(1)
+            require(stack.all(::validLabel))
+            frames += stack.size
+            require(frames <= MAX_FRAMES)
+            total += weight
+            merged[stack] = (merged[stack] ?: 0L) + weight
+        }
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        return DiagnosticFoldedProfile(sha, merged.map { (stack, weight) ->
+            DiagnosticFoldedStack(stack, weight)
+        }, total).also { it.validate() }
+    }
+}

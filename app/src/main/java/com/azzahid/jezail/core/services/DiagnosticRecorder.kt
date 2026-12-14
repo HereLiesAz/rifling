@@ -14,6 +14,7 @@ import com.azzahid.jezail.core.data.DiagnosticCheckpointStore
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
+import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.core.data.models.BuildComparison
@@ -375,6 +376,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /** Attach an explicitly selected external profile, independent of the timed trace. */
+    fun importFoldedProfile(uri: Uri) = attachStatic { snapshot ->
+        val profile = checkNotNull(application.contentResolver.openInputStream(uri)).use {
+            DiagnosticFoldedProfileReader.read(it)
+        }
+        snapshot.copy(foldedProfile = profile)
+    }
+
     /** Attach a supplied baseline; replacing it invalidates dependent comparison evidence. */
     fun importArtifact(uri: Uri) = attachStatic { snapshot ->
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
@@ -463,6 +472,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
                             val document = gson.toJsonTree(snapshot).asJsonObject
                             DiagnosticSymbolAnalysis.analyze(snapshot)?.let { analysis ->
                                 document.add("symbolAnalysis", gson.toJsonTree(analysis))
+                            }
+                            snapshot.foldedProfile?.let { profile ->
+                                document.add("foldedProfileHotspots", gson.toJsonTree(profile.hotspots()))
                             }
                             val baseline = snapshot.staticArtifact?.buildFingerprint
                             val candidate = snapshot.comparisonCandidate
