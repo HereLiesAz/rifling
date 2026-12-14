@@ -263,7 +263,8 @@ Tick rule applied 2026-12-14: a box is checked only where a production caller an
 | P3.3 SBOM, P2.4 network annotation, P1.5 archive list/delete UI, P1.4 bookmarks | a625e54, 6497c35, b1020c1, d803880, 0a1810e, 6ecf52f | `StaticArtifactReader.read` -> `DependencyScanner`, `DiagnosticExport` (`sbom`), `PassiveTrace.annotateNetwork`, session screen (archive list, bookmark offer) | `DependencyInventoryTest`, `PassiveTraceTest` additions, `BookmarksTest` | Android CI (Local) **success at 6ecf52f** (first run at 6497c35 failed one intermittent test, `StaticArtifactSetTest` order-independence: zip fixtures embedded timestamps; fixed). No UI test; no device run. |
 | P4.2/P4.3 evidence selector and findings flow, P4.5 approved actions wiring | d2e0a74, f767e63, 6051280 | `AssistantViewModel.preparePreview/askFindings/askActions/approveAction`, `AssistantSection` | `EvidenceSelectorTest` (selector, preview bound, round trip through `FindingsParser`) | Android CI (Local) **success at 6051280**. No UI test for the confirmation flow; no model reply ever evaluated; no device run. |
 | P3.2 DEX classes | dfdc9db | `StaticArtifactReader.read` -> `dexClasses`; MCP `dex_classes` | `DexClassesTest` (hand-built DEX) | Android CI (Local) **success at dfdc9db**. |
-| P4.1 timeout/UTF-8, P5.2 scenario assertions | d6668a2, 3aec3ed, 1f470d6 | `LocalInference.complete`; `DiagnosticRecorder.importScenario`, `DiagnosticExport` | `LocalInferenceOutputTest`, `ScenarioTest` | **Pending CI** |
+| P4.1 timeout/UTF-8, P5.2 scenario assertions | d6668a2, 3aec3ed, 1f470d6 | `LocalInference.complete`; `DiagnosticRecorder.importScenario`, `DiagnosticExport` | `LocalInferenceOutputTest`, `ScenarioTest` | Android CI (Local) **success at ad59c4b**. No device run; the timeout was never hit on a device. |
+| P3.2 ELF DT_NEEDED | 8f0af29 | `StaticArtifactReader.read` -> `elfNeeded`; MCP `native_needs` | `ElfNeededTest` | **Pending CI** |
 
 ## Review
 
