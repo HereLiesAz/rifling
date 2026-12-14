@@ -43,7 +43,7 @@ class ElfImportsTest {
             val at = dynsym + 24 * (i + 1)
             b.putInt(at, offsets[i]); data[at + 4] = s.info.toByte(); b.putShort(at + 6, s.shndx.toShort())
         }
-        b.putInt(sections + 4, 11); b.putLong(sections + 24, dynsym.toLong()); b.putLong(sections + 32, symSize.toLong()); b.putInt(sections + 40, link)
+        b.putInt(sections + 4, 11); b.putLong(sections + 24, dynsym.toLong()); b.putLong(sections + 32, symSize.toLong()); b.putInt(sections + 40, link); b.putLong(sections + 56, 24)
         val strSection = sections + 64
         b.putInt(strSection + 4, 3); b.putLong(strSection + 24, dynstr.toLong()); b.putLong(strSection + 32, str.size.toLong())
         return data
