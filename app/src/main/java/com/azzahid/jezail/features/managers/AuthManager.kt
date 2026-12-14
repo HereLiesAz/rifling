@@ -1,5 +1,6 @@
 package com.azzahid.jezail.features.managers
 
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
 import java.security.MessageDigest
 import java.util.UUID
@@ -45,16 +46,23 @@ object AuthManager {
     @Synchronized
     fun pair(pin: String): String? {
         val now = clock()
-        if (now < lockedUntilMillis) return null
+        if (now < lockedUntilMillis) {
+            Audit.record("auth.pair", "denied-locked-out")
+            return null
+        }
         val expected = Preferences.authPin
         if (expected.isEmpty() || !constantTimeEquals(pin, expected)) {
             if (++pinFailures >= MAX_PIN_FAILURES) {
                 lockedUntilMillis = now + LOCKOUT_MILLIS
                 pinFailures = 0
+                Audit.record("auth.pair", "lockout-started", mapOf("seconds" to (LOCKOUT_MILLIS / 1000).toString()))
+            } else {
+                Audit.record("auth.pair", "denied-wrong-pin")
             }
             return null
         }
         pinFailures = 0
+        Audit.record("auth.pair", "granted")
         return generateToken()
     }
 
@@ -77,5 +85,6 @@ object AuthManager {
         Preferences.authToken = ""
         pinFailures = 0
         lockedUntilMillis = 0L
+        Audit.record("auth.revoke", "success", mapOf("reason" to "pin regenerated"))
     }
 }

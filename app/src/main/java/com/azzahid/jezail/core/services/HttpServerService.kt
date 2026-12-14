@@ -20,6 +20,7 @@ import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
 import com.azzahid.jezail.core.api.LOOPBACK_HOST
 import com.azzahid.jezail.core.api.buildServer
 import com.azzahid.jezail.core.api.serverBindHost
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.models.ServerStatus
 import com.azzahid.jezail.core.utils.getLocalIpAddress
@@ -101,11 +102,13 @@ class HttpServerService : Service() {
         try {
             httpServer = buildServer(port, host).apply { start() }
             bindHost = host
+            Audit.record("server.start", "success", mapOf("host" to host, "port" to port.toString()))
             isServerRunning = true
             startForeground(NOTIFICATION_ID, createNotification(port))
             Log.i(TAG, "Server started on $host:$port")
         } catch (e: Exception) {
             isServerRunning = false
+            Audit.record("server.start", "failure", mapOf("host" to host, "port" to port.toString()))
             Log.e(TAG, "Failed to start server on port $port", e)
             startForeground(NOTIFICATION_ID, createNotification(port))
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -126,6 +129,7 @@ class HttpServerService : Service() {
         try {
             httpServer.stop(gracePeriodMillis = 1000, timeoutMillis = 5000)
             isServerRunning = false
+            Audit.record("server.stop", "success")
             Log.i(TAG, "Server stopped")
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping server", e)

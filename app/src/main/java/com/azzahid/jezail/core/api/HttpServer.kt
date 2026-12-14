@@ -12,6 +12,7 @@ import com.azzahid.jezail.core.api.routes.intentRoutes
 import com.azzahid.jezail.core.api.routes.mcpRoutes
 import com.azzahid.jezail.core.api.routes.packageRoutes
 import com.azzahid.jezail.core.data.models.AssetsResourceProvider
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.models.Failure
 import com.azzahid.jezail.core.data.models.Success
 import com.azzahid.jezail.core.data.models.respondAssetNoCache
@@ -41,6 +42,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.origin
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.httpMethod
@@ -105,25 +107,40 @@ internal fun isRequestOriginAllowed(origin: String?, host: String?): Boolean {
     return origin.trim().lowercase().substringAfter("://") == authority
 }
 
+/** Allowed requests that are audited: every state-changing call and the explicit Frida lifecycle routes. */
+internal fun isAuditedOperation(method: String, path: String): Boolean =
+    path.startsWith("/api/") && (method != "GET" || path in auditedGetPaths)
+
+private val auditedGetPaths = setOf("/api/frida/start", "/api/frida/stop", "/api/frida/install", "/api/frida/update")
+
 internal val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
     onCall { call ->
+        val path = call.request.path()
+        val method = call.request.httpMethod.value
+        val peer = call.request.origin.remoteAddress
         if (!isRequestOriginAllowed(
                 call.request.headers[HttpHeaders.Origin], call.request.headers[HttpHeaders.Host]
             )
         ) {
+            Audit.record("http.request", "denied-origin", mapOf("method" to method, "path" to path, "peer" to peer))
             call.respond(HttpStatusCode.Forbidden, Failure(error = "Forbidden origin"))
             return@onCall
         }
-        val path = call.request.path()
         if (path in authBypassPaths) return@onCall
 
         val authHeader = call.request.headers[HttpHeaders.Authorization]
         val bearerToken = authHeader?.removePrefix("Bearer ")?.trim()
-        if (bearerToken != null && AuthManager.validateToken(bearerToken)) return@onCall
-
         val cookieToken = call.request.cookies["jezail_token"]
-        if (cookieToken != null && AuthManager.validateToken(cookieToken)) return@onCall
+        val authorized = (bearerToken != null && AuthManager.validateToken(bearerToken)) ||
+            (cookieToken != null && AuthManager.validateToken(cookieToken))
+        if (authorized) {
+            if (isAuditedOperation(method, path)) {
+                Audit.record("http.request", "allowed", mapOf("method" to method, "path" to path, "peer" to peer))
+            }
+            return@onCall
+        }
 
+        Audit.record("http.request", "denied-auth", mapOf("method" to method, "path" to path, "peer" to peer))
         if (path.startsWith("/api/")) {
             call.respond(HttpStatusCode.Unauthorized, Failure(error = "Unauthorized"))
         } else {
@@ -320,22 +337,8 @@ fun Application.configureServer() {
         }
 
         exception<Throwable> { call, cause ->
-            call.respond(
-                InternalServerError,
-                Failure(
-                    error = mapOf(
-                        "type" to cause::class.simpleName,
-                        "message" to cause.message,
-                        "localizedMessage" to cause.localizedMessage,
-                        "stackTrace" to cause.stackTrace.take(5).map { it.toString() },
-                        "cause" to cause.cause?.let {
-                            mapOf(
-                                "type" to it::class.simpleName,
-                                "message" to it.message
-                            )
-                        }
-                    ).toString())
-            )
+            // Details stay in logcat; clients never receive exception types, messages or stack frames.
+            call.respond(InternalServerError, Failure(error = "Internal server error"))
             Log.e(
                 TAG,
                 "Internal Server Error (500): ${call.request.httpMethod.value} ${call.request.path()}",

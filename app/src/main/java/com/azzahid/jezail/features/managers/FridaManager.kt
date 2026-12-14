@@ -2,6 +2,7 @@ package com.azzahid.jezail.features.managers
 
 import android.content.Context
 import com.azzahid.jezail.core.api.serverBindHost
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.services.withRootFS
 import com.azzahid.jezail.core.utils.downloadFile
@@ -90,11 +91,21 @@ object FridaManager {
     }
 
     suspend fun install(context: Context) {
-        downloadAndInstall(context)
+        auditedInstall("frida.install") { downloadAndInstall(context) }
     }
 
     suspend fun updateToLatest(context: Context) {
-        downloadAndInstall(context)
+        auditedInstall("frida.update") { downloadAndInstall(context) }
+    }
+
+    private suspend fun auditedInstall(event: String, block: suspend () -> Unit) {
+        try {
+            block()
+            Audit.record(event, "success")
+        } catch (t: Throwable) {
+            Audit.record(event, "failure", mapOf("error" to (t::class.simpleName ?: "error")))
+            throw t
+        }
     }
 
     fun start(port: Int? = null) {
@@ -106,6 +117,10 @@ object FridaManager {
             "chmod +x ${FridaCommands.quote(binary.absolutePath)}",
             FridaCommands.startCommand(binary.absolutePath, chosenPort, serverBindHost(Preferences.exposeLan))
         ).exec()
+        Audit.record(
+            "frida.start", if (result.isSuccess) "success" else "failure",
+            mapOf("port" to chosenPort.toString(), "host" to serverBindHost(Preferences.exposeLan))
+        )
         if (!result.isSuccess) {
             val msg = buildString {
                 appendLine(result.err.joinToString())
@@ -129,13 +144,18 @@ object FridaManager {
     fun stop(): Boolean {
         val path = fridaBinaryPath.absolutePath
         Shell.cmd(FridaCommands.terminateCommand(path)).exec()
+        var stopped = false
         repeat(STOP_POLLS) {
-            if (!isRunning()) return true
-            Thread.sleep(STOP_POLL_MILLIS)
+            if (!stopped && !isRunning()) stopped = true
+            if (!stopped) Thread.sleep(STOP_POLL_MILLIS)
         }
-        Shell.cmd(FridaCommands.terminateCommand(path, force = true)).exec()
-        Thread.sleep(STOP_POLL_MILLIS)
-        return !isRunning()
+        if (!stopped) {
+            Shell.cmd(FridaCommands.terminateCommand(path, force = true)).exec()
+            Thread.sleep(STOP_POLL_MILLIS)
+            stopped = !isRunning()
+        }
+        Audit.record("frida.stop", if (stopped) "success" else "failure")
+        return stopped
     }
 
     fun getStatus(): Map<String, Any> {

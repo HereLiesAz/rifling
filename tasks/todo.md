@@ -97,6 +97,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] g. Tests: mismatch rejected without writing; non-pinned version refused; ABI-to-digest table complete for every supported ABI.
 
 ### P0.6 Redacted audit log
+- **Status (code written, NOT verified; CI pending):** `AuditLog` (JSON lines in `filesDir/audit.log`, 256 KiB bound, drops oldest half; sensitive keys dropped, bearer/token/PIN/UUID-shaped text redacted, control characters stripped, values capped) behind a never-throwing `Audit` facade. Emitted from `AuthPlugin` (denied-origin, denied-auth, and allowed for state-changing calls + Frida start/stop/install/update GETs; plain reads are not logged to keep the bound meaningful), `AuthManager` (denied-wrong-pin, lockout, granted, revoke), `FridaManager` (start/stop/install/update), `HttpServerService` (start/stop). 500 responses no longer carry exception type/message/stack. Not done: any UI/API to read or export the log; retention setting; audit of `/pair` HTTP attempts beyond `AuthManager` outcomes; the MCP token is not logged (never passed in).
 - [ ] a. `AuditLog`: append-only, bounded, JSON lines, app-private storage; redactor for tokens, PINs, `Authorization`, `Cookie`.
 - [ ] b. Emit from `AuthPlugin` (allow/deny, method, path, peer), `AuthManager` (pair, failure, revoke), `FridaManager` (start/stop/install + digest result), `HttpServerService` lifecycle. `/api` and `/pair` only; never MCP bearer token.
 - [ ] c. Stop returning stack traces/exception detail to clients (`HttpServer.kt:301-317`).
