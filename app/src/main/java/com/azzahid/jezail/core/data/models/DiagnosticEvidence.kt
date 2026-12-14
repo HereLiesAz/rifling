@@ -106,6 +106,19 @@ object DiagnosticExport {
                 )
             }
         }
+        // An APK set gets its own merged bill of materials unless a single supplied artifact already produced one.
+        if (!document.has("sbom")) snapshot.staticArtifactSet?.let { set ->
+            set.mergedDependencies()?.let { deps ->
+                document.add(
+                    "sbom",
+                    SbomExporter.cycloneDx(
+                        snapshot.packageName, set.combinedSha256, deps, set.mergedNativeLibraries(),
+                        SbomExporter.timestamp(nowMillis), serialNumber,
+                        scope = "the installed base and split APKs (${set.entries.size} files; hash is the combined set digest)"
+                    )
+                )
+            }
+        }
         val basePermissions = PermissionAnalyzer.analyze(baseline?.security)
         val candidatePermissions = PermissionAnalyzer.analyze(candidate?.security)
         if (basePermissions != null || candidatePermissions != null) {

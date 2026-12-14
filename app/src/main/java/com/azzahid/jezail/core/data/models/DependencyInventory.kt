@@ -91,6 +91,7 @@ object SbomExporter {
         nativeLibraries: List<String>,
         timestamp: String,
         serialNumber: String,
+        scope: String = "the supplied APK",
     ): JsonObject {
         fun prop(name: String, value: String) = JsonObject().apply { addProperty("name", name); addProperty("value", value) }
         val root = JsonObject()
@@ -112,7 +113,7 @@ object SbomExporter {
             })
         })
         metadata.add("properties", JsonArray().apply {
-            add(prop("rifling:basis", "Declared metadata files and native library entries in the supplied APK only"))
+            add(prop("rifling:basis", "Declared metadata files and native library entries in $scope only"))
             add(prop("rifling:limitations", "Not a complete dependency list: shaded, obfuscated or statically linked code carries no metadata. No vulnerability data."))
         })
         root.add("metadata", metadata)
