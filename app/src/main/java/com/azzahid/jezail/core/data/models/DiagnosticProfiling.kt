@@ -78,3 +78,26 @@ object DiagnosticTrends {
         )
     }
 }
+
+/**
+ * A profile hotspot with the original names an operator-supplied mapping offers for its obfuscated label.
+ * [originals] is empty when the mapping has no exact match and holds several names when the match is ambiguous;
+ * Rifling never picks one. The mapping is not verified to belong to the profiled build.
+ */
+data class ResolvedHotspot(
+    val label: String,
+    val inclusiveWeight: Long,
+    val selfWeight: Long,
+    val originals: List<String>,
+    val ambiguous: Boolean,
+)
+
+object DiagnosticProfileLabels {
+
+    /** Derived at analysis time; the stored profile keeps its raw labels. */
+    fun resolve(profile: DiagnosticFoldedProfile, mapping: StaticNameMapping): List<ResolvedHotspot> =
+        profile.hotspots().map { h ->
+            val originals = mapping.originals(h.label)
+            ResolvedHotspot(h.label, h.inclusiveWeight, h.selfWeight, originals, originals.size > 1)
+        }
+}

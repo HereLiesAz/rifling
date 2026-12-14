@@ -61,6 +61,9 @@ object DiagnosticExport {
         snapshot.foldedProfile?.let {
             document.add("foldedProfileHotspots", gson.toJsonTree(it.hotspots()))
             document.add("flameGraph", gson.toJsonTree(DiagnosticFlameGraph.build(it)))
+            snapshot.staticMapping?.let { mapping ->
+                document.add("foldedProfileResolvedHotspots", gson.toJsonTree(DiagnosticProfileLabels.resolve(it, mapping)))
+            }
         }
         if (snapshot.samples.any { it.processSnapshot != null }) {
             document.add("memoryTrend", gson.toJsonTree(DiagnosticTrends.memory(snapshot)))

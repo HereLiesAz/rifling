@@ -123,3 +123,42 @@ class DiagnosticProfilingTest {
         assertTrue(full.has("memoryTrend"))
     }
 }
+
+/** P2.5 (partial): obfuscated profile labels are resolved through a supplied mapping, never guessed. */
+class DiagnosticProfileLabelsTest {
+
+    private fun profile(text: String) = DiagnosticFoldedProfileReader.read(text.byteInputStream())
+
+    private val mapping = com.azzahid.jezail.core.data.models.StaticNameMapping(
+        "a".repeat(64),
+        listOf(
+            com.azzahid.jezail.core.data.models.StaticNameCandidate("a.b", "com.example.Checkout"),
+            com.azzahid.jezail.core.data.models.StaticNameCandidate("a.c", "com.example.Cart"),
+            com.azzahid.jezail.core.data.models.StaticNameCandidate("a.c", "com.example.Basket"),
+        ),
+        false
+    )
+
+    @Test
+    fun `exact matches resolve, ambiguous ones list every candidate, unknown ones stay raw`() {
+        val resolved = com.azzahid.jezail.core.data.models.DiagnosticProfileLabels
+            .resolve(profile("t;a.b;a.c;z.z 4\n"), mapping)
+            .associateBy { it.label }
+        assertEquals(listOf("com.example.Checkout"), resolved["a.b"]!!.originals)
+        assertFalse(resolved["a.b"]!!.ambiguous)
+        assertEquals(setOf("com.example.Cart", "com.example.Basket"), resolved["a.c"]!!.originals.toSet())
+        assertTrue(resolved["a.c"]!!.ambiguous)
+        assertTrue(resolved["z.z"]!!.originals.isEmpty())
+        assertFalse(resolved["z.z"]!!.ambiguous)
+    }
+
+    @Test
+    fun `weights are carried through unchanged and the stored profile is not modified`() {
+        val p = profile("t;a.b 7\n")
+        val before = p.stacks
+        val r = com.azzahid.jezail.core.data.models.DiagnosticProfileLabels.resolve(p, mapping).single()
+        assertEquals(7L, r.inclusiveWeight)
+        assertEquals(7L, r.selfWeight)
+        assertEquals(before, p.stacks)
+    }
+}
