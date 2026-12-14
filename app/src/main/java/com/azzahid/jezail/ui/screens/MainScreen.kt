@@ -116,6 +116,9 @@ fun MainScreen(
                     item { Spacer(Modifier.height(24.dp)) }
                 }
 
+                item { AssistantSection() }
+                item { Spacer(Modifier.height(24.dp)) }
+
                 item { SectionLabel("Services") }
 
                 item {

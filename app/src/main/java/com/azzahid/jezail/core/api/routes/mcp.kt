@@ -69,10 +69,7 @@ internal fun Route.mcpRoutes() {
                     McpDiagnosticProtocol.handle(body) {
                         withContext(Dispatchers.Main.immediate) {
                             val recorder = DiagnosticRecorder.get(JezailApp.appContext as Application)
-                            recorder.session.value?.takeIf {
-                                it.stopped && recorder.exported.value && !recorder.restoring.value &&
-                                    !recorder.restoreFailed.value && !recorder.saving.value && !recorder.checkpointFailed.value
-                            }
+                            recorder.exportedSnapshot()
                         }
                     }
                 }

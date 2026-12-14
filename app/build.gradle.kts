@@ -128,6 +128,8 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     implementation(libs.gson)
     implementation(libs.apksig)
+    // Azphalt reference verifier uses a provider instance, not a global registration.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     implementation("io.github.smiley4:ktor-openapi:5.2.0") {
         exclude(group = "javax.validation", module = "validation-api")

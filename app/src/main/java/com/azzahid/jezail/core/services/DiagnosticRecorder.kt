@@ -116,6 +116,15 @@ internal class DiagnosticRecorder private constructor(private val application: A
         restoreCheckpoint()
     }
 
+    /**
+     * Read the immutable, explicitly exported and checkpointed report on Main. Shared by local
+     * MCP and the assistant preview; neither may silently expose an in-progress session.
+     */
+    internal fun exportedSnapshot(): DiagnosticSession? = _session.value?.takeIf {
+        it.stopped && _exported.value && !_restoring.value && !_restoreFailed.value &&
+            !_saving.value && !_checkpointFailed.value
+    }
+
     /** Restore without resuming target observation or destroying a failed recovery file. */
     fun restoreCheckpoint() {
         if (restoreJob?.isActive == true || (!_restoring.value && !_restoreFailed.value)) return

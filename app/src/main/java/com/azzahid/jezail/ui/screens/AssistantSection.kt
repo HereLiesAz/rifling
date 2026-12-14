@@ -1,0 +1,157 @@
+package com.azzahid.jezail.ui.screens
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.azzahid.jezail.core.assistant.AzphaltModelReader
+import com.azzahid.jezail.ui.viewmodels.AssistantViewModel
+import compose.conveyance.ConveyWeight
+import compose.conveyance.foundation.ConveyField
+import compose.conveyance.foundation.ConveyOffer
+import compose.conveyance.foundation.ConveyOfferPhase
+import compose.conveyance.foundation.ConveyOutcome
+
+/** Use the actual Azphalt Store activity-result contract; display remote data handling before send. */
+@Composable
+internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
+    val state by model.state.collectAsState()
+    val selected = state.model
+    var storeError by remember { mutableStateOf(false) }
+    val browse = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            try {
+                model.acquire(data?.data, data?.getStringExtra("azphalt.extra.ID"),
+                    data?.getStringExtra("azphalt.extra.VERSION"), data?.getStringExtra("azphalt.extra.ENTITLEMENT"))
+            } catch (_: RuntimeException) {
+                model.acquire(null, null, null, null)
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Assistant · LFM3-1.7B Uncensored")
+        Text("Uses a verified Azphalt direct-chat connection. Inference occurs at its endpoint, not in Rifling.")
+        if (!state.busy) {
+            ConveyOffer(
+                purpose = "Choose the model package from Azphalt Store",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Secondary,
+                outcome = ConveyOutcome.ExternalAction("Open Azphalt Store for model selection"),
+                modifier = Modifier.fillMaxWidth(),
+                onInvoke = {
+                    storeError = false
+                    try {
+                        browse.launch(Intent(AzphaltModelReader.BROWSE_ACTION)
+                            .putExtra("app", AzphaltModelReader.HOST_ID)
+                            .putExtra("kinds", arrayOf("llm"))
+                            .putExtra("compat", "0.1")
+                            .putExtra("multiple", false))
+                    } catch (_: ActivityNotFoundException) { storeError = true }
+                    catch (_: SecurityException) { storeError = true }
+                }
+            ) { Text(if (selected == null) "Choose LFM3 model from Azphalt" else "Change model package") }
+        }
+        if (storeError) Text("Azphalt Store is not available on this device.")
+        if (selected != null) {
+            // Not rememberSaveable: secrets, prompts and configured inputs are never bundled or saved.
+            var url by remember(selected) { mutableStateOf("") }
+            var key by remember(selected) { mutableStateOf("") }
+            var prompt by remember(selected) { mutableStateOf("") }
+            Text(selected.name + " · " + selected.version)
+            Text("Requested endpoint model: " + selected.model)
+            Text("Provider: " + (selected.operator ?: "Not declared") +
+                " · Prompt handling: " + selected.promptHandling)
+            selected.terms?.let { Text("Data policy: " + it) }
+            if (selected.urlInput != null && !state.busy) ConveyField(
+                value = url,
+                onValueChange = { if (it.length <= 2048) url = it },
+                label = "Configured HTTPS base URL",
+                modifier = Modifier.fillMaxWidth()
+            )
+            val destination = remember(selected, url) {
+                runCatching { selected.chatUri(url).toString() }.getOrNull()
+            }
+            Text("Destination: " + (destination ?: "Enter the configured HTTPS URL"))
+            Text("The prompt and any displayed evidence preview leave this device when sent.")
+            if (selected.auth != "none" && !state.busy) {
+                // ConveyField does not provide password masking; use a masked native field for secrets.
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = { if (it.length <= 2048) key = it },
+                    label = { Text(if (selected.auth == "required-bearer") "Model key (required)" else "Model key (optional)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (!state.busy) {
+                ConveyField(
+                    value = prompt,
+                    onValueChange = { if (it.length <= 8192) prompt = it },
+                    label = "Prompt",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (state.preview == null) ConveyOffer(
+                    purpose = "Preview the current exported diagnostic summary locally",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    onInvoke = model::preparePreview
+                ) { Text("Attach exported report summary") }
+                else ConveyOffer(
+                    purpose = "Remove the evidence preview before sending",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    onInvoke = model::clearPreview
+                ) { Text("Remove evidence preview") }
+            }
+            state.preview?.let {
+                Text("Evidence preview · Will be sent with your prompt")
+                Text(it)
+            }
+            if (!state.busy && destination != null && prompt.isNotBlank() &&
+                (selected.auth != "required-bearer" || key.isNotBlank())) ConveyOffer(
+                purpose = "Send text to the displayed model endpoint",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Primary,
+                outcome = ConveyOutcome.ExternalAction("Send prompt and displayed preview to " + destination),
+                modifier = Modifier.fillMaxWidth(),
+                onInvoke = { model.send(url, key, prompt) }
+            ) { Text(if (state.preview == null) "Send prompt" else "Send prompt and preview") }
+            if (!state.busy) ConveyOffer(
+                purpose = "Forget model connection and in-memory assistant content",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Supporting,
+                onInvoke = {
+                    key = ""; url = ""; prompt = ""
+                    model.clear()
+                }
+            ) { Text("Disconnect model") }
+        }
+        if (state.busy) ConveyOffer(
+            purpose = "Cancel the local model operation",
+            phase = ConveyOfferPhase.Invite,
+            weight = ConveyWeight.Secondary,
+            onInvoke = model::cancel
+        ) { Text("Working · Cancel") }
+        state.error?.let { Text(it) }
+        state.reply?.let {
+            Text("Model reply · Text only; no app actions executed")
+            Text(it)
+        }
+    }
+}
