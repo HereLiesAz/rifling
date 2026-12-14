@@ -6,7 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.Closeable
 import java.io.File
+import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
@@ -23,6 +25,41 @@ internal data class LocalModelAsset(
             require(value.length <= 4096 && uri.scheme == "https" && !uri.host.isNullOrBlank() &&
                 uri.userInfo == null && uri.rawFragment == null && (uri.port == -1 || uri.port == 443))
             return uri
+        }
+    }
+}
+
+/** One HTTP response from a [ModelDownloader]; closing it releases the connection. */
+internal interface ModelResponse : Closeable {
+    val status: Int
+    val location: String?
+    val body: InputStream
+}
+
+/** The network seam of [LocalModelStore.install]: one request, redirects never followed (the store validates each hop). */
+internal fun interface ModelDownloader {
+    fun open(uri: URI): ModelResponse
+}
+
+/** Production downloader: HTTPS with fixed timeouts, no redirect following and no content encoding. */
+internal object HttpsModelDownloader : ModelDownloader {
+    override fun open(uri: URI): ModelResponse {
+        val connection = uri.toURL().openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            val code = connection.responseCode
+            return object : ModelResponse {
+                override val status = code
+                override val location: String? get() = connection.getHeaderField("Location")
+                override val body: InputStream get() = connection.inputStream
+                override fun close() = connection.disconnect()
+            }
+        } catch (e: Throwable) {
+            connection.disconnect()
+            throw e
         }
     }
 }
@@ -59,13 +96,16 @@ internal object LocalModelStore {
 
     /** Enforced at install and again before every inference, since the asset descriptor outlives the install. */
     fun requireRam(context: Context, asset: LocalModelAsset) {
+        if (asset.minRamMB == null) return
         val memory = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         require(hasEnoughRam(memory.totalMem, asset.minRamMB)) { "Insufficient device RAM" }
     }
 
     /** Download only after user approval; never upload prompts or evidence. */
-    suspend fun install(context: Context, asset: LocalModelAsset): File = withContext(Dispatchers.IO) {
+    suspend fun install(
+        context: Context, asset: LocalModelAsset, downloader: ModelDownloader = HttpsModelDownloader
+    ): File = withContext(Dispatchers.IO) {
         requireRam(context, asset)
         verified(context, asset)?.let { return@withContext it }
         val file = target(context, asset)
@@ -77,21 +117,17 @@ internal object LocalModelStore {
             var complete = false
             for (attempt in 0..5) {
                 currentCoroutineContext().ensureActive()
-                val connection = uri.toURL().openConnection() as HttpsURLConnection
+                val response = downloader.open(uri)
                 try {
-                    connection.instanceFollowRedirects = false
-                    connection.connectTimeout = 15000
-                    connection.readTimeout = 30000
-                    connection.setRequestProperty("Accept-Encoding", "identity")
-                    val status = connection.responseCode
+                    val status = response.status
                     if (status in listOf(301, 302, 303, 307, 308)) {
-                        uri = LocalModelAsset.validateUrl(uri.resolve(requireNotNull(connection.getHeaderField("Location"))).toString())
+                        uri = LocalModelAsset.validateUrl(uri.resolve(requireNotNull(response.location)).toString())
                         continue
                     }
                     require(status == 200)
                     val digest = MessageDigest.getInstance("SHA-256")
                     var count = 0L
-                    connection.inputStream.use { input ->
+                    response.body.use { input ->
                         temp.outputStream().buffered().use { output ->
                             val buffer = ByteArray(128 * 1024)
                             while (true) {
@@ -108,12 +144,12 @@ internal object LocalModelStore {
                     require(count == asset.size && "sha256-" + digest.digest().joinToString("") { "%02x".format(it) } == asset.checksum)
                     complete = true
                     break
-                } finally { connection.disconnect() }
+                } finally { response.close() }
             }
             require(complete)
             currentCoroutineContext().ensureActive()
             check(temp.renameTo(file))
-            verified(context, asset) ?: error("Invalid GGUF")
+            verified(context, asset) ?: run { file.delete(); error("Invalid GGUF") }
         } finally { temp.delete() }
     }
 }
