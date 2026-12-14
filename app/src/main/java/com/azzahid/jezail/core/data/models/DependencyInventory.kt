@@ -30,6 +30,7 @@ internal object DependencyScanner {
     private const val MAX_FILE_BYTES = 4096
     private val pom = Regex("META-INF/maven/([A-Za-z0-9_.-]{1,128})/([A-Za-z0-9_.-]{1,128})/pom\\.properties")
     private val versionFile = Regex("META-INF/([A-Za-z0-9_.-]{1,128})\\.version")
+    private val dots = setOf(".", "..")
     private val ident = Regex("[A-Za-z0-9_.-]{1,128}")
     private val version = Regex("[A-Za-z0-9_.+~-]{1,64}")
 
@@ -43,7 +44,7 @@ internal object DependencyScanner {
                 if (++seen > 100_000) break
                 if (entry.isDirectory || entry.size !in 1..MAX_FILE_BYTES.toLong()) continue
                 val name = entry.name
-                pom.matchEntire(name)?.let { m ->
+                pom.matchEntire(name)?.takeIf { m -> m.groupValues[1] !in dots && m.groupValues[2] !in dots }?.let { m ->
                     val props = parse(zip.getInputStream(entry).use { it.readNBytesBounded() })
                     val group = props["groupId"]?.takeIf { ident.matches(it) } ?: m.groupValues[1]
                     val artifact = props["artifactId"]?.takeIf { ident.matches(it) } ?: m.groupValues[2]

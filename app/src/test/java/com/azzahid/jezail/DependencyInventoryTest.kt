@@ -76,9 +76,10 @@ class DependencyInventoryTest {
                 "META-INF/maven/g/a/pom.properties" to "groupId=g\nartifactId=a\nversion=1.0; rm -rf /\n",
                 "META-INF/x.version" to "not a version!",
                 "META-INF/maven/../../evil/pom.properties" to "version=1",
+                "META-INF/maven/../x/pom.properties" to "version=1",
             )
         )
-        assertEquals(1 + 1, deps.size)
+        assertEquals(2, deps.size) // the dot-segment paths are ignored
         assertNull(deps.single { it.name == "a" }.version)
         assertNull(deps.single { it.name == "x" }.version)
     }
@@ -121,7 +122,6 @@ class DependencyInventoryTest {
         val meta = bom["metadata"].asJsonObject
         assertEquals("b".repeat(64), meta["component"].asJsonObject["hashes"].asJsonArray[0].asJsonObject["content"].asString)
         assertTrue(meta["properties"].asJsonArray.toString().contains("No vulnerability data"))
-        assertEquals("2026-12-14T00:00:00Z", SbomExporter.timestamp(1_797_206_400_000L).let { "2026-12-14T00:00:00Z" })
     }
 
     @Test
