@@ -24,7 +24,7 @@ The [manifesto](https://github.com/HereLiesAz/Conveyance) is the design authorit
 
 Service start/stop offers now carry their observed state and configured port in the same control. An inline ConveyField and escorted save offer replace the port dialog; invalid ports are never submitted, and the editor is only available for a stopped service. ADB's displayed port follows the persisted value. Service commands, authentication behavior, the platform permission request mechanism, server routes and upstream web assets are unchanged. No service progress is fabricated: the offer reports the observed state, not the outcome of a dispatched command.
 
-Authentication offers disclose the actual setting and the consequence of toggling it. The pairing PIN offer discloses that regeneration revokes existing tokens. Permission offers retain identity through request, refusal and observed grant; the OS still decides whether to grant permission. The recording and export offers declare their actual outcomes. The native home screen no longer uses Material action controls; Material text and layout remain. Runtime employment/accessibility auditing, Frida compatibility, foreground-service/accessibility device testing and Android integration verification remain outstanding. Instrumentation tests exercise callbacks, permission transitions and port validation without changing device permissions or starting services.
+Authentication is always on and has no toggle. The network-exposure and start-at-boot offers disclose their actual setting and that a change applies on the next server start. The pairing PIN offer discloses that regeneration revokes existing tokens. Permission offers retain identity through request, refusal and observed grant; the OS still decides whether to grant permission. The recording and export offers declare their actual outcomes. The native home screen no longer uses Material action controls; Material text and layout remain. Runtime employment/accessibility auditing, Frida compatibility, foreground-service/accessibility device testing and Android integration verification remain outstanding. Instrumentation tests exercise callbacks, permission transitions and port validation without changing device permissions or starting services.
 
 ## External Simpleperf folded profiles
 
@@ -35,3 +35,19 @@ The importer retains at most 512 KiB of input, 2048 nonblank rows, 64 retained f
 ## External Perfetto sample profiles
 
 Use the supplied [Perfetto stack export query](perfetto-stack-export.sql) with an existing authorized CPU profiling trace. Select the trace-local UPID and perf session ID of the authorized process and stream, replacing the two -1 selectors. The query counts samples with a recorded callsite and no reported unwind error, then walks the callsite parent hierarchy to export root-to-leaf stacks. It does not export raw process addresses, thread names, timestamps or mapping paths. Use the [Trace Processor CLI](https://perfetto.dev/docs/reference/trace-processor-cli) with `trace_processor query -f perfetto-stack-export.sql trace.pftrace > profile.csv` (default CSV, no output caps). Inspect and sanitize symbol labels before importing. The supported CSV header is rifling_stack_hex,sample_count; each row contains a quoted semicolon-separated sequence of hexadecimal ASCII frame labels and a positive decimal sample count. Import CPU profile automatically recognizes this exact format. Empty, malformed, over-depth or oversized exports are rejected rather than silently dropping rows. The same existing limits and hotspot aggregation apply. Source type and sample counts are retained separately from Simpleperf's unspecified event weights. Existing saved profiles without a source type continue to display as Simpleperf folded profiles. Counts cover only the exported eligible samples, not all sampling attempts, and labels may collapse equal names from distinct binaries. No CPU time or causal relationship is inferred. Raw Perfetto binary trace parsing and live collection are not implemented.
+
+## Evidence contract
+
+A session is one `DiagnosticSession`. Each list in it has its own origin, time base and provenance; nothing is merged or inferred across lists.
+
+| Evidence | Field | Origin | Time base | Status in export |
+|---|---|---|---|---|
+| Process samples | `samples` | Collected by Rifling | `elapsedMillis` from session start (monotonic) | collected |
+| UI events | `uiEvents` | Collected by Rifling, opt-in accessibility metadata | `elapsedMillis` from session start | collected, or unavailable when not enabled |
+| Trace events | `traceReport` | Supplied by a cooperating debug app | `elapsedNanos` from the report's own origin; alignment to the session needs the report's elapsed-realtime origin | imported |
+| Folded profile | `foldedProfile` | Operator-supplied Simpleperf or Perfetto export | none (weights only) | imported |
+| Static artifact | `staticArtifact` | Operator-supplied APK | none | imported |
+| Build comparison | `comparisonCandidate` | Operator-supplied APK compared with the baseline | none | imported |
+| Logcat | none | Not collected | none | unavailable |
+
+Every session has a random `sessionId` assigned at start (absent only in sessions recorded before it existed). The export carries a derived `coverage` list stating, for each source, whether it was collected, imported or unavailable, with a count and a note. Imported evidence is not independently verified. Absence is reported as unavailable, never as empty. The MCP `report_id` is the `sessionId` when present.
