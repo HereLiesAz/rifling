@@ -4,7 +4,7 @@ Patterns that cost time once. Review at session start.
 
 ## Verification without a local build
 - Gradle cannot resolve `de.undercouch.download` in the cloud container (plugin portal unreachable), so nothing compiles or runs locally. CI (Android CI, Local) is the only test execution. State "not verified" until it reports.
-- A new push cancels the in-flight CI run on the branch. Batch commits and push only after the previous run finishes, or no run ever completes.
+- CI concurrency is `cancel-in-progress: false`: the running job finishes, but a *pending* run is replaced by each newer push. Every push after the first while one is running therefore collapses into a single run at the latest head. Push freely, but only the in-flight commit and the final head get verified; earlier commits show `cancelled`.
 - Failing-test detail: `gh api repos/HereLiesAz/rifling/commits/<sha>/check-runs` gives the job URL; `gh api repos/HereLiesAz/rifling/actions/jobs/<job-id>/logs` returns the log. Grep for `FAILED`, `e: `, `What went wrong`.
 - Builds are events, not blockers (user instruction, 2026-12-14): keep working through the plan while CI runs.
 
