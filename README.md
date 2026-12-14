@@ -44,6 +44,10 @@ See [Azphalt assistant](docs/assistant.md) for the verified LFM3-1.7B Uncensored
 
 See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explicitly exported diagnostic reports.
 
+## Diagnostic sessions
+
+Record a bounded session for an installed app and export one JSON document: process samples, optional accessibility UI metadata and opt-in target logcat (root), imported traces and profiles, static analysis of supplied or installed APKs (base and splits), a merged timeline, a derived evidence-coverage list, a capability report, redaction before anything is saved, a session archive with fingerprints and a comparison with the previous session of the same app. See [native diagnostics](docs/native-diagnostics.md), [static build analysis](docs/static-build-analysis.md) and [compatibility and limitations](docs/compatibility.md). Nothing here has been verified on a device.
+
 ## Features
 
 <table>
