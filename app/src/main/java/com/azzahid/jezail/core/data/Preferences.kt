@@ -9,7 +9,6 @@ object Preferences {
     private const val PREFS_NAME = "jezail_prefs"
     private const val KEY_SERVER_PORT = "server_port"
     private const val KEY_ADB_PORT = "adb_port"
-    private const val KEY_AUTH_ENABLED = "auth_enabled"
     private const val KEY_AUTH_TOKEN = "auth_token"
     private const val KEY_AUTH_PIN = "auth_pin"
     private const val KEY_EXPOSE_LAN = "expose_lan"
@@ -41,10 +40,6 @@ object Preferences {
     var serverStartOnBoot: Boolean
         get() = prefs.getBoolean(KEY_START_ON_BOOT, false)
         set(value) = prefs.edit().putBoolean(KEY_START_ON_BOOT, value).apply()
-
-    var authEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AUTH_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_AUTH_ENABLED, value).apply()
 
     var authToken: String
         get() = prefs.getString(KEY_AUTH_TOKEN, "") ?: ""

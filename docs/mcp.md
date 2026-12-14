@@ -2,7 +2,7 @@
 
 Rifling exposes a read-only Model Context Protocol (MCP) endpoint at
 `http://127.0.0.1:<server-port>/api/mcp`. Start the existing HTTP server,
-enable its authentication, pair locally, and supply the existing bearer token
+pair locally (authentication is always on), and supply the existing bearer token
 as an Authorization header. The endpoint checks the loopback peer and local
 address, a loopback Host header, absence of browser Origin, enabled
 authentication and a valid explicit bearer token on every request. Cookies

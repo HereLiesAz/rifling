@@ -23,6 +23,7 @@ import com.azzahid.jezail.core.api.serverBindHost
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.models.ServerStatus
 import com.azzahid.jezail.core.utils.getLocalIpAddress
+import com.azzahid.jezail.features.managers.AuthManager
 
 class HttpServerService : Service() {
 
@@ -95,6 +96,7 @@ class HttpServerService : Service() {
         this.port = port
         httpServer.stop()
         val host = serverBindHost(Preferences.exposeLan)
+        AuthManager.ensureProvisioned()
         try {
             httpServer = buildServer(port, host).apply { start() }
             bindHost = host

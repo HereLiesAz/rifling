@@ -54,13 +54,11 @@ fun MainScreen(
     serverPort: Int,
     isRooted: Boolean,
     isAdbRunning: Boolean,
-    isAuthEnabled: Boolean,
     authPin: String,
     onStartServer: () -> Unit,
     onStopServer: () -> Unit,
     onStartAdb: () -> Unit,
     onStopAdb: () -> Unit,
-    onToggleAuth: (Boolean) -> Unit,
     onRegeneratePin: () -> Unit,
     isLanExposed: Boolean = false,
     startOnBoot: Boolean = false,
@@ -157,9 +155,7 @@ fun MainScreen(
 
                 item {
                     SecurityOffers(
-                        isAuthEnabled = isAuthEnabled,
                         authPin = authPin,
-                        onToggleAuth = onToggleAuth,
                         onRegeneratePin = onRegeneratePin,
                         isLanExposed = isLanExposed,
                         startOnBoot = startOnBoot,
@@ -312,12 +308,10 @@ internal fun ServiceRow(
     Divider()
 }
 
-/** Keep authentication state and the consequence of each existing action on its own offer. */
+/** Keep the pairing PIN and the consequence of each security action on its own offer. Authentication is always on. */
 @Composable
 internal fun SecurityOffers(
-    isAuthEnabled: Boolean,
     authPin: String,
-    onToggleAuth: (Boolean) -> Unit,
     onRegeneratePin: () -> Unit,
     isLanExposed: Boolean = false,
     startOnBoot: Boolean = false,
@@ -354,33 +348,17 @@ internal fun SecurityOffers(
             )
         }
         ConveyOffer(
-            purpose = if (isAuthEnabled) "Disable authentication" else "Enable authentication",
+            purpose = "Regenerate pairing PIN and revoke existing tokens",
             phase = ConveyOfferPhase.Invite,
-            phaseDescription = { if (isAuthEnabled) "Authentication enabled" else "Authentication disabled" },
-            outcome = ConveyOutcome.StateChange("Change server authentication requirement"),
-            weight = ConveyWeight.Secondary,
+            outcome = ConveyOutcome.StateChange("Replace the pairing PIN and revoke existing tokens"),
+            weight = ConveyWeight.Tertiary,
             modifier = Modifier.fillMaxWidth(),
-            onInvoke = { onToggleAuth(!isAuthEnabled) }
+            onInvoke = onRegeneratePin
         ) {
-            Text(
-                if (isAuthEnabled) "Authentication on · Disable (allow unauthenticated access)"
-                else "Authentication off · Enable (require pairing)"
-            )
-        }
-        if (isAuthEnabled) {
-            ConveyOffer(
-                purpose = "Regenerate pairing PIN and revoke existing tokens",
-                phase = ConveyOfferPhase.Invite,
-                outcome = ConveyOutcome.StateChange("Replace the pairing PIN and revoke existing tokens"),
-                weight = ConveyWeight.Tertiary,
-                modifier = Modifier.fillMaxWidth(),
-                onInvoke = onRegeneratePin
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Pairing PIN")
-                    Text(authPin, fontFamily = Monospace, fontSize = 24.sp)
-                    Text("Regenerate PIN · Existing tokens revoked")
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Pairing PIN")
+                Text(authPin, fontFamily = Monospace, fontSize = 24.sp)
+                Text("Regenerate PIN · Existing tokens revoked")
             }
         }
     }

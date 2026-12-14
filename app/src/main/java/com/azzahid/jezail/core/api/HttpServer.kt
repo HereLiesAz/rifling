@@ -82,13 +82,13 @@ fun buildServer(port: Int, host: String = LOOPBACK_HOST): CIOEmbeddedServer {
     }
 }
 
-private val bypassPaths = listOf("/pair", "/api/status", "/api/json", "/api/swagger")
+/** Exact paths reachable without a token: the pairing endpoint and liveness. Everything else needs one. */
+internal val authBypassPaths = setOf("/pair", "/api/status")
 
-private val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
+internal val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
     onCall { call ->
-        if (!AuthManager.isEnabled()) return@onCall
         val path = call.request.path()
-        if (bypassPaths.any { path.startsWith(it) }) return@onCall
+        if (path in authBypassPaths) return@onCall
 
         val authHeader = call.request.headers[HttpHeaders.Authorization]
         val bearerToken = authHeader?.removePrefix("Bearer ")?.trim()
@@ -116,10 +116,6 @@ fun Application.configureRouting() {
 
     routing {
         get("/pair") {
-            if (!AuthManager.isEnabled()) {
-                call.respondRedirect("/")
-                return@get
-            }
             val resource = pairFiles.getResource("index.html")
             if (resource != null) call.respondAssetNoCache(resource)
             else call.respond(NotFound, Failure(error = "Pairing page not found"))

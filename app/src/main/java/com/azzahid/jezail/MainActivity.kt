@@ -57,7 +57,6 @@ class MainActivity : ComponentActivity() {
                     serverPort = uiState.serverStatus.port,
                     isRooted = uiState.isRooted,
                     isAdbRunning = uiState.isAdbRunning,
-                    isAuthEnabled = uiState.isAuthEnabled,
                     isLanExposed = uiState.isLanExposed,
                     startOnBoot = uiState.startOnBoot,
                     authPin = uiState.authPin,
@@ -77,7 +76,6 @@ class MainActivity : ComponentActivity() {
                     onStopAdb = {
                         viewModel.stopAdb()
                     },
-                    onToggleAuth = { enabled -> viewModel.toggleAuth(enabled) },
                     onToggleLan = { enabled -> viewModel.setLanExposed(enabled) },
                     onToggleStartOnBoot = { enabled -> viewModel.setStartOnBoot(enabled) },
                     onRegeneratePin = { viewModel.regeneratePin() },

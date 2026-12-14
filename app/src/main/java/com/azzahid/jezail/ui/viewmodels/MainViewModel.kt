@@ -35,12 +35,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             Log.i(TAG, "ViewModel initializing")
+            AuthManager.ensureProvisioned()
             val isRooted = runCatching { Shell.getShell().isRoot }.getOrElse {
                 Log.e(TAG, "Error checking root status", it); false
             }
             _uiState.value = _uiState.value.copy(
                 isRooted = isRooted,
-                isAuthEnabled = AuthManager.isEnabled(),
                 isLanExposed = Preferences.exposeLan,
                 startOnBoot = Preferences.serverStartOnBoot,
                 authPin = Preferences.authPin
@@ -118,14 +118,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAdbStatus() {
         if (_uiState.value.isRooted) updateAdbStatus()
-    }
-
-    fun toggleAuth(enabled: Boolean) {
-        AuthManager.setEnabled(enabled)
-        _uiState.value = _uiState.value.copy(
-            isAuthEnabled = enabled,
-            authPin = Preferences.authPin
-        )
     }
 
     /** Takes effect the next time the server is started. */

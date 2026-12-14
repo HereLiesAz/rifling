@@ -79,7 +79,7 @@ See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explic
 - **ADB** server control & key management
 - Certificate management (system/user)
 - APK download, backup & XAPK install
-- PIN-based auth with Bearer tokens
+- Mandatory PIN pairing with Bearer tokens (no unauthenticated mode; wrong PINs are throttled; Swagger and OpenAPI JSON also require a token)
 - **Refrida** Web IDE for live instrumentation
 
 </td>

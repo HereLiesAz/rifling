@@ -19,16 +19,28 @@ import org.junit.runner.RunWith
 class SecurityPermissionOfferTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun authenticationReportsTheActualSettingAndInvokesTheInverse() {
-        val enabled = mutableStateOf(false)
+    @Test fun pairingPinIsShownAndRegenerationIsInvoked() {
+        var regenerations = 0
+        compose.setContent {
+            ConveySystem {
+                SecurityOffers("123456", { regenerations++ })
+            }
+        }
+        compose.onNodeWithText("123456").assertExists()
+        compose.onNodeWithText("Regenerate PIN · Existing tokens revoked").performClick()
+        compose.runOnIdle { assertEquals(1, regenerations) }
+    }
+
+    @Test fun networkExposureReportsTheActualSettingAndInvokesTheInverse() {
+        val exposed = mutableStateOf(false)
         val calls = mutableListOf<Boolean>()
         compose.setContent {
             ConveySystem {
-                SecurityOffers(enabled.value, "123456", { calls.add(it); enabled.value = it }, {})
+                SecurityOffers("123456", {}, isLanExposed = exposed.value, onToggleLan = { calls.add(it); exposed.value = it })
             }
         }
-        compose.onNodeWithText("Authentication off · Enable (require pairing)").performClick()
-        compose.onNodeWithText("Authentication on · Disable (allow unauthenticated access)").performClick()
+        compose.onNodeWithText("Local only · Expose to the network (applies on next start)").performClick()
+        compose.onNodeWithText("Network exposure on · Restrict to this device (applies on next start)").performClick()
         compose.runOnIdle { assertEquals(listOf(true, false), calls) }
     }
 
