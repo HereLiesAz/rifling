@@ -149,10 +149,10 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] d. Tests: index corruption; fingerprint mismatch; eviction; delete while active; 32 MiB quota.
 
 ### P1.4 Search, filters, bookmarks, comparison
-- [ ] a. MCP `rifling_report_search`: optional `source`, `from_ms`, `to_ms` (additive).
+- [ ] a. (code written, CI pending) MCP `rifling_report_search`: optional `source`, `from_ms`, `to_ms` (additive; AND; rows lacking the field never match; page tool rejects them; `docs/mcp.md`). Not ticked until CI passes `McpDiagnosticProtocolTest`.
 - [ ] b. (code written, CI pending; no UI test) `DiagnosticBookmark` + `DiagnosticSession.withBookmark` (max 32, label 1-80 printable chars, non-decreasing time), `DiagnosticRecorder.addBookmark`, a label field and offer while recording, redaction of labels, MCP `bookmarks` section, checkpoint validation, `BookmarksTest`. Original item text: `DiagnosticBookmark(elapsedMillis, label)` nullable bounded list; labels length-limited/redacted.
 - [x] c. `DiagnosticSessionComparison.compare(a, b)` over summary stats, coverage, per-site profiles (needs P1.5).
-- [ ] d. Tests: filter combinations; bookmark limits; differing coverage.
+- [ ] d. Tests: filter combinations (written in `McpDiagnosticProtocolTest`, CI pending); bookmark limits (`BookmarksTest`); differing coverage (`DiagnosticSessionComparisonTest`).
 
 ### P1.7 Tests + gate
 - **Status (partial; CI pending for the newest tests):** export assembly is pure (`DiagnosticExport.toJson`, a); fixtures are built inline per test (b, no shared builder yet); round trips, ordering, missing evidence, filtering and a schema-pinning test (`DiagnosticExportSchemaTest`: documented top-level keys, row field names, coverage order, parse-back) exist (c). Not done: recorder start/stop/interrupt state-machine tests (needs an Android-free seam around `DiagnosticRecorder`), androidTest for restore with a fake store, the exit-gate fixture run on a device.

@@ -4,6 +4,9 @@ import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.api.routes.McpAccess
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticSample
+import com.azzahid.jezail.core.data.models.DiagnosticUiEvent
+import com.azzahid.jezail.core.data.models.DiagnosticUiKind
+import com.azzahid.jezail.core.data.models.LogcatEntry
 import com.azzahid.jezail.core.data.models.ProcessObservation
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -96,6 +99,80 @@ class McpDiagnosticProtocolTest {
         assertTrue(last["matches"]!!.jsonArray.isEmpty())
         assertTrue(search(256, "observation")["matches"]!!.jsonArray.isEmpty())
         assertTrue(search(256, "RUN.*")["matches"]!!.jsonArray.isEmpty())
+    }
+
+    private val filterReport = report.copy(
+        uiEvents = listOf(DiagnosticUiEvent(500, DiagnosticUiKind.CLICK)),
+        logcat = listOf(LogcatEntry(700, "E", 1, "tag", "boom")),
+        samples = listOf(DiagnosticSample(0, ProcessObservation.RUNNING), DiagnosticSample(1000, ProcessObservation.RUNNING)))
+
+    private suspend fun filtered(section: String, extra: String, query: String = "collected"): JsonObject {
+        val request = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_search","arguments":{"report_id":"fixture.app:1234:null","section":"$section","query":"$query"$extra}}}"""
+        return McpDiagnosticProtocol.handle(request) { filterReport }!!
+    }
+
+    private suspend fun filteredIndices(section: String, extra: String, query: String = "collected") =
+        filtered(section, extra, query)["result"]!!.jsonObject["structuredContent"]!!.jsonObject["matches"]!!
+            .jsonArray.map { it.jsonObject["item"]!!.jsonObject["elapsedMillis"]!!.jsonPrimitive.long }
+
+    @Test fun searchWithoutFiltersIsUnchanged() = runBlocking {
+        assertEquals(listOf(0L, 500L, 700L, 1000L), filteredIndices("timeline", ""))
+    }
+
+    @Test fun searchFiltersBySourceCaseInsensitively() = runBlocking {
+        assertEquals(listOf(700L), filteredIndices("timeline", ""","source":"logcat""""))
+        assertEquals(listOf(0L, 1000L), filteredIndices("timeline", ""","source":"PROCESS_SAMPLES""""))
+        assertEquals(emptyList<Long>(), filteredIndices("timeline", ""","source":"TRACE_EVENTS""""))
+    }
+
+    @Test fun searchFiltersByTimeRangeInclusively() = runBlocking {
+        assertEquals(listOf(700L, 1000L), filteredIndices("timeline", ""","from_ms":600"""))
+        assertEquals(listOf(0L, 500L, 700L), filteredIndices("timeline", ""","to_ms":700"""))
+        assertEquals(listOf(500L, 700L), filteredIndices("timeline", ""","from_ms":500,"to_ms":700"""))
+        assertEquals(listOf(500L), filteredIndices("timeline", ""","from_ms":500,"to_ms":500"""))
+        assertEquals(listOf(1000L), filteredIndices("process_samples", ""","from_ms":1,"to_ms":1000""", "running"))
+    }
+
+    @Test fun searchFilterCombinationsNarrowTogether() = runBlocking {
+        assertEquals(listOf(700L), filteredIndices("timeline", ""","source":"logcat","from_ms":600,"to_ms":900"""))
+        assertEquals(emptyList<Long>(), filteredIndices("timeline", ""","source":"logcat","from_ms":701"""))
+    }
+
+    @Test fun rowsThatCannotAnswerAFilterNeverMatch() = runBlocking {
+        // Sample rows have elapsedMillis but no source; a source filter must exclude them rather than ignore the filter.
+        assertEquals(emptyList<Long>(), filteredIndices("process_samples", ""","source":"PROCESS_SAMPLES""""))
+    }
+
+    @Test fun filtersKeepOriginalIndicesAndScanCursor() = runBlocking {
+        val structured = filtered("timeline", ""","source":"logcat"""")["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals(2, structured["matches"]!!.jsonArray.single().jsonObject["index"]!!.jsonPrimitive.int)
+        assertEquals(4, structured["scanned"]!!.jsonPrimitive.int)
+        assertEquals(JsonNull, structured["next_offset"])
+    }
+
+    @Test fun invalidFiltersAreRejectedBeforeLoadingReport() = runBlocking {
+        for (extra in listOf(
+            ""","from_ms":-1""", ""","to_ms":-1""", ""","from_ms":"5"""", ""","to_ms":1.5""", ""","from_ms":900,"to_ms":100""",
+            ""","source":""""", ""","source":" """", ""","source":"${"x".repeat(161)}"""", ""","source":5""", ""","from_ms":null"""
+        )) {
+            val request = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_search","arguments":{"report_id":"fixture.app:1234:null","section":"timeline","query":"a"$extra}}}"""
+            val response = McpDiagnosticProtocol.handle(request) { error("Invalid filter accessed evidence: $extra") }!!
+            assertEquals(extra, -32602, response["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        }
+    }
+
+    @Test fun pageToolRejectsSearchFilters() = runBlocking {
+        val request = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_page","arguments":{"report_id":"fixture.app:1234:null","section":"timeline","source":"LOGCAT"}}}"""
+        val response = McpDiagnosticProtocol.handle(request) { error("Rejected page accessed evidence") }!!
+        assertEquals(-32602, response["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+    }
+
+    @Test fun searchSchemaAdvertisesFiltersAsOptional() = runBlocking {
+        val list = McpDiagnosticProtocol.handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""") { error("no evidence") }!!
+        val search = list["result"]!!.jsonObject["tools"]!!.jsonArray
+            .first { it.jsonObject["name"]!!.jsonPrimitive.content == "rifling_report_search" }.jsonObject["inputSchema"]!!.jsonObject
+        assertTrue(listOf("source", "from_ms", "to_ms").all { it in search["properties"]!!.jsonObject })
+        assertEquals(listOf("report_id", "section", "query"), search["required"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 
     @Test fun searchRejectsInvalidQueriesBeforeLoadingReport() = runBlocking {
