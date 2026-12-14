@@ -30,7 +30,7 @@ class MappingAssociationTest {
     }
 
     @Test fun `an artifact without a class list cannot be compared`() {
-        for (classes in listOf(null, emptyList())) {
+        for (classes in listOf<List<String>?>(null, emptyList())) {
             assertEquals(MappingAssociationStatus.NO_DEX_CLASSES, MappingAssociation.check(mapping("a.b"), artifact(classes))!!.status)
         }
     }
