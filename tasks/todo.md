@@ -191,6 +191,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] P4.3 Feed session comparison and `build_changes`/`build_security_changes` into the assistant (needs P1.4).
 - [ ] P4.4 Route-level tests: `McpAccess.bearer`, token rotation, 429 concurrency, 512 KiB cap, `exportedSnapshot()` gating.
 - [ ] P4.5 (after P0 gate) Sealed `ApprovedAction` allowlist; UI confirmation showing exact action; one-shot token bound to parameters + package; gate on `DiagnosticBuildKind.DEBUGGABLE`; model text reaches executor only as a proposal object; never reuse `JezailApp` REST routes.
+- **P4.6 status (tests written, NOT verified; CI pending):** `AssistantInjectionTest` pins that hostile preview/prompt text cannot add a message or change the system prompt, that no preview means no evidence, that oversized inputs are refused, that report row text never reaches the summary the model sees, and that tool-call-shaped replies are plain text. Still open: unauthorized-action rejection (needs P4.5), unsupported-capability messaging, native `safe_content` marker test.
 - [ ] P4.6 Tests: injected instructions in `ui_events`/`trace_events`/symbol names stay inside the data block; unauthorized action rejected; unsupported-capability messaging; Kotlin port or native test for `safe_content`.
 - **Gate:** local inference runs on a supported device, emits evidence-linked findings, cannot extend its permissions.
 
