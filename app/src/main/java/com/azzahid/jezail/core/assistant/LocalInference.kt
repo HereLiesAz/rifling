@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -42,7 +43,12 @@ internal object LocalInference {
     }
 
     suspend fun complete(context: Context, model: AzphaltModel, prompt: String, preview: String?): String =
-        withTimeout(TIMEOUT_MILLIS) { generate(context, model, prompt, preview) }
+        try {
+            withTimeout(TIMEOUT_MILLIS) { generate(context, model, prompt, preview) }
+        } catch (e: TimeoutCancellationException) {
+            // A timeout is a failure the operator should see, not a silent cancellation.
+            throw IllegalStateException("Local inference timed out", e)
+        }
 
     private suspend fun generate(context: Context, model: AzphaltModel, prompt: String, preview: String?): String =
         withContext(Dispatchers.IO) {
