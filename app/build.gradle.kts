@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.websockets)
     implementation(libs.gson)
+    implementation(libs.apksig)
 
     implementation("io.github.smiley4:ktor-openapi:5.2.0") {
         exclude(group = "javax.validation", module = "validation-api")

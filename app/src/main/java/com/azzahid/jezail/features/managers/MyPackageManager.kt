@@ -498,7 +498,8 @@ object MyPackageManager {
             info.services.orEmpty().count { it.exported },
             info.receivers.orEmpty().count { it.exported },
             info.providers.orEmpty().count { it.exported },
-            signerHashes
+            signerHashes,
+            ApkSignatureInspector.inspect(apk, Build.VERSION.SDK_INT)
         ).also { it.validate() }
     }
 

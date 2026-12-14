@@ -307,17 +307,19 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         security.requestedPermissions?.take(8)?.forEach { Text(it) }
                         security.currentSignerSha256?.forEach { Text("Current signer SHA-256: $it") }
                         if (security.currentSignerSha256 == null) Text("Signer fingerprints unavailable")
+                        SignatureVerificationSummary("Baseline", security.signatureVerification)
                     }
                     if (baseline != null && candidate != null) {
                         val comparison = remember(baseline, candidate) { BuildComparison.compare(baseline, candidate) }
                         Text("Build comparison · Read only")
                         Text("Candidate SHA-256: " + comparison.candidateSha256)
                         Text(if (comparison.identicalArchives) "Archive fingerprints match" else "Archive fingerprints differ")
-                        Text("Manifest, DEX and native-library contents; signer metadata is not signature validation.")
+                        Text("Manifest, DEX and native-library contents; certificate fingerprints and signature verification are separate.")
                         val security = comparison.securityChanges
                         if (security == null) Text("Security comparison unavailable · Reimport both builds")
                         else {
                             Text("Manifest declaration differences")
+                            SignatureVerificationSummary("Candidate", security.candidateSignatureVerification)
                             security.properties.forEach { Text("${it.property}: ${it.baseline} → ${it.candidate}") }
                             Text(when (security.signerFingerprintsMatch) {
                                 true -> "Current signer fingerprints match"
@@ -500,4 +502,18 @@ private fun buildLabel(kind: DiagnosticBuildKind?): String = when (kind) {
     DiagnosticBuildKind.ORDINARY_RELEASE -> "Ordinary release"
     DiagnosticBuildKind.PROFILEABILITY_UNKNOWN -> "Profileability unknown"
     null -> "Build capability unavailable"
+}
+
+/** Display the exact platform scope and verified schemes without implying trust or installability. */
+@Composable
+private fun SignatureVerificationSummary(label: String, verification: com.azzahid.jezail.core.data.models.ApkSignatureVerification?) {
+    if (verification == null) {
+        Text(label + " signature check not recorded · Reimport APK")
+        return
+    }
+    Text(label + " signature check (API " + verification.checkedApi + "): " + verification.status.name)
+    if (verification.verifiedSchemes.isNotEmpty()) Text("Verified schemes: " + verification.verifiedSchemes.joinToString())
+    verification.errorCount?.let { Text("Verifier errors: $it") }
+    verification.verifiedSignerSha256?.forEach { Text("Verified signer SHA-256: $it") }
+    Text("Not a trust or installation compatibility decision.")
 }

@@ -12,11 +12,13 @@ data class BuildSecurityMetadata(
     val exportedServices: Int,
     val exportedReceivers: Int,
     val exportedProviders: Int,
-    val currentSignerSha256: List<String>?
+    val currentSignerSha256: List<String>?,
+    val signatureVerification: ApkSignatureVerification? = null
 ) {
     /** Missing lists are unknown, not empty. No certificate trust assertion is made. */
     fun validate() {
         require(targetSdk >= 0)
+        signatureVerification?.validate()
         require(listOf(exportedActivities, exportedServices, exportedReceivers, exportedProviders).all { it >= 0 })
         requestedPermissions?.let {
             require(it.size <= 512 && it.distinct().size == it.size)
@@ -37,7 +39,9 @@ data class BuildSecurityChanges(
     val properties: List<BuildSecurityChange>,
     val permissionsAdded: List<String>?,
     val permissionsRemoved: List<String>?,
-    val signerFingerprintsMatch: Boolean?
+    val signerFingerprintsMatch: Boolean?,
+    val baselineSignatureVerification: ApkSignatureVerification? = null,
+    val candidateSignatureVerification: ApkSignatureVerification? = null
 ) {
     companion object {
         /** Compare parsed declarations; absence of evidence cannot establish equality. */
@@ -64,7 +68,8 @@ data class BuildSecurityChanges(
                 before.currentSignerSha256.toSet() == after.currentSignerSha256.toSet() else null
             return BuildSecurityChanges(changes,
                 if (a != null && b != null) (b - a).sorted() else null,
-                if (a != null && b != null) (a - b).sorted() else null, signers)
+                if (a != null && b != null) (a - b).sorted() else null, signers,
+                before.signatureVerification, after.signatureVerification)
         }
     }
 }

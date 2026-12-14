@@ -21,6 +21,7 @@ service = "6.0.0"
 xz = "1.10"
 
 [libraries]
+apksig = { module = "com.android.tools.build:apksig", version.ref = "agp" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-espresso-core-v360 = { module = "androidx.test.espresso:espresso-core", version.ref = "espressoCoreVersion" }
 androidx-junit-v120 = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
