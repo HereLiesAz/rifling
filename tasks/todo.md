@@ -250,7 +250,8 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 | P0.6 (partial) | c96a781 | `Audit` calls in `AuthPlugin`, `AuthManager`, `FridaManager`, `HttpServerService` | `AuditLogTest`, `AuditIntegrationTest` | Same CI run, success at 45a8a38. |
 | P1.2, P1.3, P1.6, P2.1, P2.6 (partial), P4.1 (partial) | 3c73d8e, 14f3007, 8b1376e, a4f820b, 7af2106, d4087f2 | `DiagnosticRecorder.beginRequested/export/queueCheckpoint`, `DiagnosticExport`, `McpDiagnosticProtocol` | `DiagnosticEvidenceTest`, `DiagnosticTimelineTest`, `DiagnosticRedactionTest`, `DiagnosticCapabilitiesTest`, `DiagnosticProfilingTest`, `LocalModelStoreTest` | Android CI (Local) **success at 7af2106**. No device run; instrumented tests compiled only. |
 | P1.5, P2.5 (partial), P3.3 (partial), P4.4 (partial), P4.6 (partial), Frida lifecycle tests | 9ef00c5, 3f0d70b, 2b16017, 50d4367, e82ae2d, f48f0e7 | `DiagnosticRecorder.archiveQuietly`, `DiagnosticExport`, `FridaManager` (shell seam) | `DiagnosticArchiveStoreTest`, `DiagnosticProfileLabelsTest`, `PermissionAnalysisTest`, `McpAccessTest`, `AssistantInjectionTest`, `FridaManagerTest` | Android CI (Local) **success at c2ebe50**. No device run. |
-| P4.2 validator, P5.3/P1.4c, P3.1, P1.3 logcat | c3a764a, dca554d, 81ae4df, 03112e7 | `McpDiagnosticProtocol.rowAt` (validator not yet wired), `DiagnosticRecorder.export/importInstalledApkSet/begin loop`, UI offers | `FindingsParserTest`, `DiagnosticSessionComparisonTest`, `StaticArtifactSetTest`, `LogcatTest` | **Pending CI** |
+| P4.2 validator, P5.3/P1.4c, P3.1, P1.3 logcat | c3a764a, dca554d, 81ae4df, 03112e7 | `McpDiagnosticProtocol.rowAt` (validator not yet wired), `DiagnosticRecorder.export/importInstalledApkSet/begin loop`, UI offers | `FindingsParserTest`, `DiagnosticSessionComparisonTest`, `StaticArtifactSetTest`, `LogcatTest` | Android CI (Local) **success at 7fac60d** (JVM tests; no device run). The root APK copy and the logcat polling were never executed. |
+| P4.5 core, export schema pin, P1.7 (partial) | 3c81650, ffdd2c0 | none yet for P4.5 (not wired); `DiagnosticExport` for the schema test | `ApprovedActionsTest`, `DiagnosticExportSchemaTest` | **Pending CI** |
 
 ## Review
 
@@ -258,7 +259,7 @@ Written 2026-12-14, mid-implementation. Status is by evidence, not by effort.
 
 **Verified (JVM unit tests green in Android CI; no device run):** P0.1 a/b/c/e; P0.2 slice 1; P0.3 (partial); P0.4 and P0.5 (partial, including the Frida lifecycle through a fake shell); P0.6 (partial); P1.2; P1.3 timeline; P1.5; P1.6; P2.1; P2.5/P2.6 (partial); P3.3 permission analysis; P4.1 (partial); P4.4/P4.6 (partial). See the Evidence log for the commit at which each run passed.
 
-**Written, not yet verified by CI at the time of writing:** P4.2 validator, P5.3 session comparison, P3.1 APK sets, P1.3 logcat capture.
+**JVM-verified in CI at 7fac60d, never run on a device:** P4.2 validator (not wired), P5.3 session comparison, P3.1 APK sets, P1.3 logcat capture. **Written after that run, CI pending:** P4.5 core, export schema test.
 
 **Not started or blocked:** P0.2 g/h (scoping authorization to a session and target: needs a design decision), token expiry, P0.7 device checks, P2.2 backend lifecycle, P2.3/P2.4 (trace v5), P3.2, P3.4-P3.6 (D4 sub-question), P4.3/P4.5, P5.1/P5.2/P5.5, P6.2/P6.4/P6.5.
 
