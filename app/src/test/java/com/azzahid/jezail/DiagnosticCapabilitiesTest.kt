@@ -80,6 +80,18 @@ class DiagnosticCapabilitiesTest {
     }
 
     @Test
+    fun `logcat needs root`() {
+        assertEquals(Availability.AVAILABLE, availability(inputs(root = true), DiagnosticBackend.LOGCAT))
+        assertEquals(Availability.UNSUPPORTED, availability(inputs(root = false), DiagnosticBackend.LOGCAT))
+        assertEquals(Availability.UNKNOWN, availability(inputs(root = null), DiagnosticBackend.LOGCAT))
+        // Independent of the target's build type: the log lines are the target's own.
+        assertEquals(
+            Availability.AVAILABLE,
+            availability(inputs(kind = DiagnosticBuildKind.ORDINARY_RELEASE, root = true), DiagnosticBackend.LOGCAT)
+        )
+    }
+
+    @Test
     fun `frida needs root and a pinned abi`() {
         assertEquals(Availability.AVAILABLE, availability(inputs(), DiagnosticBackend.FRIDA_SERVER))
         assertEquals(Availability.AVAILABLE, availability(inputs(abis = listOf("x86_64")), DiagnosticBackend.FRIDA_SERVER))

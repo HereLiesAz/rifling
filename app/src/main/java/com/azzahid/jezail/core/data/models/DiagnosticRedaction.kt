@@ -6,7 +6,8 @@ import com.azzahid.jezail.core.data.TextRedactor
 data class RedactionReport(val policy: String, val customPatterns: Int, val replacements: Int)
 
 /**
- * Applies a [TextRedactor] to the free-form text a session persists: process names and folded-profile labels.
+ * Applies a [TextRedactor] to the free-form text a session persists: process names, folded-profile labels and
+ * logcat tags and messages (messages get the stricter free-text detectors).
  *
  * Out of scope on purpose: trace symbol names and static symbols are not rewritten, because offline native
  * matching and mapping lookups depend on exact names; they come from typed, bounded readers and are
@@ -29,7 +30,13 @@ object DiagnosticRedaction {
             )
         }
         val profile = session.foldedProfile?.let { redactProfile(it, redactor) }
-        val redacted = session.copy(samples = samples, foldedProfile = profile)
+        val logcat = session.logcat?.map {
+            it.copy(
+                tag = redactor.redact(it.tag, TextRedactor.Mode.SYMBOL),
+                message = redactor.redact(it.message, TextRedactor.Mode.FREE_TEXT)
+            )
+        }
+        val redacted = session.copy(samples = samples, foldedProfile = profile, logcat = logcat)
         return Result(
             redacted,
             RedactionReport(TextRedactor.POLICY_ID, redactor.customPatternCount, redactor.replacements)

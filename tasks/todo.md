@@ -136,8 +136,8 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ### P1.3 Unified timeline (D5: full logcat)
 - [ ] a. `DiagnosticTimeline.build(session)`: `TimelineEntry(source, status, elapsedMillis?, refIndex, kind)`. Unaligned trace events flagged, never fabricated. Folded profile as session-level summary entry only (no timestamps).
-- [ ] b. `LogcatObservation` with message text: scoped to the target pid/package only, bounded (entries and bytes), explicit opt-in like `captureUi`, root/READ_LOGS authorization check. Passes through P1.6 redaction before checkpoint, export and MCP exposure. Recorder coroutine beside the sampler (`DiagnosticRecorder.kt:270-307`).
-- [ ] b2. Revise `trace-format.md` / `native-diagnostics.md` statements that log messages are not retained.
+- [x] b. (code written, NOT verified; CI pending) `LogcatEntry`/`LogcatParser`/`LogcatCollector` and the recorder loop (opt-in, root, target PIDs only, `logcat -d -v threadtime -v epoch` polled per sample, de-duplicated, bounded), redaction in checkpoint/archive/export, timeline + coverage + capability + MCP `logcat` section + UI opt-in; `LogcatTest`. NOT device-tested; format and rotation behaviour on real devices unverified. Original item text: `LogcatObservation` with message text: scoped to the target pid/package only, bounded (entries and bytes), explicit opt-in like `captureUi`, root/READ_LOGS authorization check. Passes through P1.6 redaction before checkpoint, export and MCP exposure. Recorder coroutine beside the sampler (`DiagnosticRecorder.kt:270-307`).
+- [x] b2. Documented in `native-diagnostics.md` (Target logcat) and `compatibility.md`; the trace document format still accepts no log messages (a cooperating app's trace is a different source). Original item text: revise statements that log messages are not retained.
 - [ ] c. MCP section `timeline` (additive).
 - [ ] d. Tests: ordering with ties; unaligned events; profile-only session; logcat bounds; secrets in log text redacted in checkpoint, export and MCP search.
 

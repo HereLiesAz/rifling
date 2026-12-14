@@ -66,9 +66,11 @@ class DiagnosticEvidenceTest {
     }
 
     @Test
-    fun `logcat is never reported as collected`() {
-        val session = DiagnosticSession("example.app", 1L, samples = listOf(DiagnosticSample(0, ProcessObservation.RUNNING)))
-        assertEquals(EvidenceStatus.UNAVAILABLE, status(session, EvidenceSource.LOGCAT))
+    fun `logcat is collected only when the operator opted in`() {
+        val off = DiagnosticSession("example.app", 1L, samples = listOf(DiagnosticSample(0, ProcessObservation.RUNNING)))
+        assertEquals(EvidenceStatus.UNAVAILABLE, status(off, EvidenceSource.LOGCAT))
+        val on = off.copy(logcat = emptyList())
+        assertEquals(EvidenceStatus.COLLECTED, status(on, EvidenceSource.LOGCAT))
     }
 
     @Test

@@ -29,7 +29,9 @@ import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.CapabilityInputs
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
+import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.features.managers.FridaCommands
+import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
@@ -55,6 +57,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     companion object {
+        private const val MAX_LOG_PIDS = 8
+        private const val MAX_LOG_LINES_PER_POLL = 2000
         @Volatile private var instance: DiagnosticRecorder? = null
         fun get(application: Application): DiagnosticRecorder =
             instance ?: synchronized(this) {
@@ -84,7 +88,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private var generation = 0L
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
     private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
-    private data class StartRequest(val packageName: String, val target: InstalledTarget, val captureUi: Boolean)
+    private data class StartRequest(
+        val packageName: String, val target: InstalledTarget, val captureUi: Boolean, val captureLogcat: Boolean = false
+    )
     private var pendingStart: StartRequest? = null
     private var activeTarget: InstalledTarget? = null
     private val _starting = MutableStateFlow(false)
@@ -252,7 +258,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Request a visible foreground recording; never start at boot or from accessibility. */
-    fun start(packageName: String, captureUi: Boolean) {
+    fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false) {
         if (_starting.value || _serviceActive.value || _restoring.value || _restoreFailed.value ||
             _saving.value || _checkpointFailed.value) return
         if (_exporting.value || _importing.value || recording?.isActive == true) return
@@ -270,7 +276,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
             _message.value = "UI event recording requires accessibility and an authorized debug build."
             return
         }
-        pendingStart = StartRequest(packageName, target, captureUi)
+        if (captureLogcat && Shell.getCachedShell()?.isRoot != true) {
+            _message.value = "Logcat capture requires root."
+            return
+        }
+        pendingStart = StartRequest(packageName, target, captureUi, captureLogcat)
         _serviceActive.value = true
         _starting.value = true
         _message.value = ""
@@ -299,9 +309,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         activeTarget = target
         val currentGeneration = ++generation
         val started = SystemClock.elapsedRealtime()
+        val startedEpoch = System.currentTimeMillis()
+        val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
         publish(DiagnosticSession(
-            packageName, System.currentTimeMillis(),
+            packageName, startedEpoch,
             startedAtElapsedRealtimeMillis = started,
+            logcat = if (request.captureLogcat) emptyList() else null,
             uiEvents = if (request.captureUi) emptyList() else null,
             targetBuildKind = target.kind,
             targetLastUpdateTime = target.lastUpdateTime,
@@ -348,6 +361,16 @@ internal class DiagnosticRecorder private constructor(private val application: A
                         processSnapshot = processes
                     )
                     _session.value?.append(sample)?.let { publish(it) }
+                    if (logcatCollector != null) {
+                        val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
+                        if (pids.isNotEmpty()) {
+                            val lines = withContext(Dispatchers.IO) { pids.flatMap(::dumpLogcat) }
+                            val added = logcatCollector.accept(lines, pids.toSet())
+                            val current = _session.value
+                            val next = current?.withLogcat(added, logcatCollector.truncated)
+                            if (next != null && next !== current && generation == currentGeneration) publish(next)
+                        }
+                    }
                     if (_session.value?.stopped == false) delay(1000)
                 }
             } finally {
@@ -358,6 +381,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
         return true
     }
+
+    /** The target pid's recent log lines (threadtime with epoch). Failure yields nothing, never a guess. */
+    private fun dumpLogcat(pid: Int): List<String> = runCatching {
+        LibsuShellRunner.run("logcat -d -v threadtime -v epoch -t $MAX_LOG_LINES_PER_POLL --pid=$pid").out
+    }.getOrDefault(emptyList())
 
     /** Cancel a start request without creating an empty session. */
     fun cancelStart(reason: String? = null) {

@@ -56,7 +56,10 @@ data class DiagnosticSession(
     /** What the device and target allowed when the session began; null for sessions recorded before this existed. */
     val capabilities: DiagnosticCapabilityReport? = null,
     /** Base and split APKs analysed together; independent of the single-APK [staticArtifact]. */
-    val staticArtifactSet: StaticArtifactSet? = null
+    val staticArtifactSet: StaticArtifactSet? = null,
+    /** The target's own log lines when the operator opted in (root); null when not enabled. Redacted before saving. */
+    val logcat: List<LogcatEntry>? = null,
+    val logcatTruncated: Boolean = false
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
@@ -65,6 +68,13 @@ data class DiagnosticSession(
         val changes = DiagnosticProcessChanges.between(samples.lastOrNull()?.processSnapshot, sample.processSnapshot)
         val next = samples + sample.copy(processChanges = changes)
         return copy(samples = next, stopped = next.size >= MAX_SAMPLES)
+    }
+
+    /** Append log lines to an active, opted-in session; a session that did not opt in never gains any. */
+    fun withLogcat(added: List<LogcatEntry>, truncated: Boolean): DiagnosticSession {
+        val current = logcat ?: return this
+        if (stopped || (added.isEmpty() && truncated == logcatTruncated)) return this
+        return copy(logcat = current + added, logcatTruncated = logcatTruncated || truncated)
     }
 
     /** Append only to an active, opted-in session; retain no event payload. */

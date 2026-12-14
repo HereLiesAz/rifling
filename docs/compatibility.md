@@ -28,6 +28,7 @@ Rifling reports this per session as `capabilities` in the export (see `Diagnosti
 | Cooperating-app trace import (the producer refuses to run in a non-debuggable app) | Yes | No | No | Unknown |
 | Imported Simpleperf / Perfetto profile (operator-supplied) | Yes | Yes | Yes | Yes |
 | Static analysis of a supplied APK | Yes | Yes | Yes | Yes |
+| Target logcat (opt-in, root) | Yes | Yes | Yes | Yes |
 | Live Simpleperf / Perfetto capture | Not implemented | Not implemented | Not implemented | Not implemented |
 | Frida server (pinned 17.31.1) | Root and arm64 or x86_64 only; Rifling does not consume Frida events | same | same | same |
 
@@ -40,7 +41,7 @@ A profileable release build is classified from the public `isProfileableByShell`
 - Memory trend data is virtual size (VSZ), not resident or heap memory.
 - Process observations show a process name was present, not that the app was used or tested.
 - Free-form text is redacted on a best-effort basis before it is saved or exported; trace symbol names and static symbols are not rewritten.
-- Logcat is not collected.
+- Logcat is collected only when the operator opts in, with root, for the target's own processes; busy apps can lose lines between polls (rotation), the text is redacted best-effort, and the path has not been run on a device.
 - Obfuscated builds need an operator-supplied mapping; lookup is by name and does not verify that the mapping belongs to the artifact.
 - A supplied APK is analysed on its own. The installed base and split APKs of the recorded package can be analysed together (root required): each keeps its own name, role, digest and inventory and the set has a combined digest. Operator-supplied split documents, cross-artifact comparison and per-artifact build fingerprints are not implemented. Package identity of a set is a claim that its APKs share one install directory and that the base matches the package name; it is not a signature check.
 - The Frida pin supports `arm64` and `x86_64` only. The pinned digests were computed from the official release assets and not cross-checked against an independent source.

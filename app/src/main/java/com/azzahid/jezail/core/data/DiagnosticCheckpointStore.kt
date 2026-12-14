@@ -2,6 +2,8 @@ package com.azzahid.jezail.core.data
 
 import android.util.AtomicFile
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.LogcatCollector
+import com.azzahid.jezail.core.data.models.LogcatParser
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
 import com.google.gson.GsonBuilder
@@ -109,6 +111,15 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                     require(it.kind == "ELF_DEFINED_FUNCTION" && it.container in artifact.nativeLibraries)
                     require(it.virtualAddress >= 0 && it.byteSize >= 0)
                 }
+            }
+        }
+        session.logcat?.let { lines ->
+            require(lines.size <= LogcatCollector.MAX_ENTRIES)
+            var previousLine = 0L
+            lines.forEach { line ->
+                require(line.elapsedMillis >= previousLine && line.priority.length == 1 && line.priority[0] in "VDIWEFA")
+                require(line.tag.length <= LogcatParser.MAX_TAG && line.message.length <= LogcatParser.MAX_MESSAGE)
+                previousLine = line.elapsedMillis
             }
         }
         session.staticArtifactSet?.let { set ->

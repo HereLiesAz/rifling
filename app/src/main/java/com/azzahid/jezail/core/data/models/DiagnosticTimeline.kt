@@ -40,6 +40,9 @@ data class DiagnosticTimeline(
             session.uiEvents?.forEachIndexed { i, e ->
                 entries += TimelineEntry(EvidenceSource.UI_EVENTS, EvidenceStatus.COLLECTED, e.elapsedMillis, i, e.kind.name)
             }
+            session.logcat?.forEachIndexed { i, e ->
+                entries += TimelineEntry(EvidenceSource.LOGCAT, EvidenceStatus.COLLECTED, e.elapsedMillis, i, e.priority)
+            }
             val unaligned = mutableListOf<UnalignedTraceEvent>()
             session.traceReport?.let { report ->
                 val aligned = DiagnosticSymbolAnalysis.alignment(session, report) == DiagnosticClockAlignment.CONSISTENT_CLAIM

@@ -4,7 +4,7 @@ import com.azzahid.jezail.features.managers.FridaPin
 
 /** Evidence paths Rifling can offer. Presence here describes the device and target, not that data was collected. */
 enum class DiagnosticBackend {
-    PROCESS_ACCOUNTING, UI_METADATA, COOPERATING_TRACE, PROFILE_IMPORT, STATIC_ANALYSIS, LIVE_PROFILING, FRIDA_SERVER
+    PROCESS_ACCOUNTING, UI_METADATA, COOPERATING_TRACE, PROFILE_IMPORT, STATIC_ANALYSIS, LIVE_PROFILING, LOGCAT, FRIDA_SERVER
 }
 
 enum class Availability { AVAILABLE, UNSUPPORTED, UNKNOWN }
@@ -65,6 +65,11 @@ object DiagnosticCapabilities {
             cap(DiagnosticBackend.PROFILE_IMPORT, Availability.AVAILABLE, "operator-supplied Simpleperf or Perfetto export"),
             cap(DiagnosticBackend.STATIC_ANALYSIS, Availability.AVAILABLE, "operator-supplied APK; no target access needed"),
             cap(DiagnosticBackend.LIVE_PROFILING, Availability.UNSUPPORTED, "live Simpleperf/Perfetto capture is not implemented"),
+            when (i.rootAvailable) {
+                true -> cap(DiagnosticBackend.LOGCAT, Availability.AVAILABLE, "target-process log lines through root; opt-in, redacted before saving")
+                false -> cap(DiagnosticBackend.LOGCAT, Availability.UNSUPPORTED, "root is not available")
+                null -> cap(DiagnosticBackend.LOGCAT, Availability.UNKNOWN, "root availability not determined")
+            },
             when {
                 i.supportedAbis.none { FridaPin.abiFor(it) != null } ->
                     cap(DiagnosticBackend.FRIDA_SERVER, Availability.UNSUPPORTED, "no pinned Frida build for this device's ABI")

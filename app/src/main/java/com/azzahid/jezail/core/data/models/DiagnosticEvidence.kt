@@ -53,7 +53,13 @@ object DiagnosticCoverage {
         } else {
             EvidenceCoverage(EvidenceSource.BUILD_COMPARISON, EvidenceStatus.UNAVAILABLE, note = "needs a baseline and a candidate")
         },
-        EvidenceCoverage(EvidenceSource.LOGCAT, EvidenceStatus.UNAVAILABLE, note = "not collected"),
+        session.logcat?.let {
+            EvidenceCoverage(
+                EvidenceSource.LOGCAT, EvidenceStatus.COLLECTED, it.size,
+                "target processes only; message text redacted before saving" +
+                    if (session.logcatTruncated) "; truncated at ${LogcatCollector.MAX_ENTRIES} lines" else ""
+            )
+        } ?: EvidenceCoverage(EvidenceSource.LOGCAT, EvidenceStatus.UNAVAILABLE, note = "logcat capture not enabled"),
     )
 }
 

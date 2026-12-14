@@ -58,6 +58,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val accessibilityConnected by model.accessibilityConnected.collectAsState()
     val context = LocalContext.current
     var captureUi by rememberSaveable { mutableStateOf(false) }
+    var captureLogcat by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
     val snapshot = session
@@ -138,6 +139,16 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     "UI events off · Opt in for an authorized debug build")
             }
             Text("Click, scroll and window timing only; no screen contents or text.")
+            ConveyOffer(
+                purpose = "Choose target log capture for the next session",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Secondary,
+                outcome = ConveyOutcome.StateChange("Change next session's log capture selection"),
+                onInvoke = { captureLogcat = !captureLogcat }
+            ) {
+                Text(if (captureLogcat) "Logcat on · Root · This app's own log text, redacted when saved · Turn off" else
+                    "Logcat off · Opt in to record this app's log lines (root)")
+            }
             ConveyField(
                 value = query,
                 onValueChange = { query = it },
@@ -156,7 +167,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     subtitle = { Text(app.packageName + " · " + buildLabel(target.buildKind)) },
                     trailing = { Text(if (app.isRunning) "Observed" else "Not observed") },
                     state = if (selected == app.packageName) ConveyState.Selected else ConveyState.Rest,
-                    onClick = { selected = app.packageName; captureUi = false }
+                    onClick = { selected = app.packageName; captureUi = false; captureLogcat = false }
                 )
             }
             if (matches.size > 8) Text("${matches.size} matches · 8 shown")
@@ -198,8 +209,9 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             modifier = Modifier.fillMaxWidth(),
             onInvoke = {
                 selectedApp?.let {
-                    model.start(it.packageName, captureUi && buildKind == DiagnosticBuildKind.DEBUGGABLE)
+                    model.start(it.packageName, captureUi && buildKind == DiagnosticBuildKind.DEBUGGABLE, captureLogcat)
                     captureUi = false
+                    captureLogcat = false
                 }
             },
             onInterrupt = model::stop

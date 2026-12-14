@@ -28,7 +28,8 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     fun refresh() = recorder.refresh()
     fun restoreCheckpoint() = recorder.restoreCheckpoint()
     fun retryCheckpoint() = recorder.retryCheckpoint()
-    fun start(packageName: String, captureUi: Boolean = false) = recorder.start(packageName, captureUi)
+    fun start(packageName: String, captureUi: Boolean = false, captureLogcat: Boolean = false) =
+        recorder.start(packageName, captureUi, captureLogcat)
     fun stop() = recorder.stop()
     fun importTrace(uri: Uri) = recorder.importTrace(uri)
     fun importFoldedProfile(uri: Uri) = recorder.importFoldedProfile(uri)
