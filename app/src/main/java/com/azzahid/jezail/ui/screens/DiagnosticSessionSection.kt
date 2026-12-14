@@ -266,6 +266,21 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 }
                 if (latest.totalCount > 8) Text("Showing up to 8 processes · export retains up to 64 per sample")
             }
+            if (active) {
+                var bookmarkLabel by rememberSaveable { mutableStateOf("") }
+                ConveyField(
+                    value = bookmarkLabel, onValueChange = { bookmarkLabel = it.take(80) },
+                    label = "Bookmark label", modifier = Modifier.fillMaxWidth()
+                )
+                ConveyOffer(
+                    purpose = "Bookmark this moment of the recording",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    outcome = ConveyOutcome.StateChange("Add a labelled bookmark at the current time; the label is redacted when saved"),
+                    onInvoke = { model.addBookmark(bookmarkLabel); bookmarkLabel = "" }
+                ) { Text("Add bookmark (${recorded.bookmarks?.size ?: 0} of 32)") }
+            }
+            recorded.bookmarks?.takeLast(5)?.forEach { Text("Bookmark ${it.elapsedMillis / 1000}s · ${it.label}") }
             if (recorded.stopped) {
                 if (!exported) {
                     ConveyOffer(

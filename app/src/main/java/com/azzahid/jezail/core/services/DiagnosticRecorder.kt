@@ -409,6 +409,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
         LibsuShellRunner.run("logcat -d -v threadtime -v epoch -t $MAX_LOG_LINES_PER_POLL --pid=$pid").out
     }.getOrDefault(emptyList())
 
+    /** Bookmark the current moment of an active recording. */
+    fun addBookmark(label: String) {
+        val session = _session.value?.takeIf { !it.stopped } ?: return
+        val origin = session.startedAtElapsedRealtimeMillis ?: return
+        session.withBookmark(SystemClock.elapsedRealtime() - origin, label).takeIf { it !== session }?.let { publish(it) }
+    }
+
     /** Cancel a start request without creating an empty session. */
     fun cancelStart(reason: String? = null) {
         pendingStart = null

@@ -1,6 +1,7 @@
 package com.azzahid.jezail.core.data
 
 import android.util.AtomicFile
+import com.azzahid.jezail.core.data.models.DiagnosticBookmark
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.core.data.models.LogcatParser
@@ -115,6 +116,11 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                     require(it.virtualAddress >= 0 && it.byteSize >= 0)
                 }
             }
+        }
+        session.bookmarks?.let { marks ->
+            require(marks.size <= DiagnosticBookmark.MAX_BOOKMARKS)
+            var last = 0L
+            marks.forEach { require(it.elapsedMillis >= last && it.label.length in 1..DiagnosticBookmark.MAX_LABEL); last = it.elapsedMillis }
         }
         session.logcat?.let { lines ->
             require(lines.size <= LogcatCollector.MAX_ENTRIES)

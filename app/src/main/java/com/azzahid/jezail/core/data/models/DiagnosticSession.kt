@@ -12,6 +12,14 @@ data class DiagnosticSample(
     val processChanges: DiagnosticProcessChanges? = null
 )
 
+/** An operator's note on a moment of the recording. The label is free text and is redacted before saving. */
+data class DiagnosticBookmark(val elapsedMillis: Long, val label: String) {
+    companion object {
+        const val MAX_BOOKMARKS = 32
+        const val MAX_LABEL = 80
+    }
+}
+
 /** Content-free accessibility metadata timestamped when delivered to Rifling. */
 enum class DiagnosticUiKind { CLICK, SCROLL, WINDOW_TRANSITION }
 data class DiagnosticUiEvent(val elapsedMillis: Long, val kind: DiagnosticUiKind)
@@ -59,7 +67,9 @@ data class DiagnosticSession(
     val staticArtifactSet: StaticArtifactSet? = null,
     /** The target's own log lines when the operator opted in (root); null when not enabled. Redacted before saving. */
     val logcat: List<LogcatEntry>? = null,
-    val logcatTruncated: Boolean = false
+    val logcatTruncated: Boolean = false,
+    /** Operator bookmarks, oldest first; null when none were added. */
+    val bookmarks: List<DiagnosticBookmark>? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
@@ -68,6 +78,18 @@ data class DiagnosticSession(
         val changes = DiagnosticProcessChanges.between(samples.lastOrNull()?.processSnapshot, sample.processSnapshot)
         val next = samples + sample.copy(processChanges = changes)
         return copy(samples = next, stopped = next.size >= MAX_SAMPLES)
+    }
+
+    /**
+     * Add a bookmark to an active session. Labels are trimmed, 1 to 80 printable characters; at most 32 are kept and
+     * their times never go backwards. A stopped session, an invalid label or a full list leaves the session unchanged.
+     */
+    fun withBookmark(elapsedMillis: Long, label: String): DiagnosticSession {
+        val text = label.trim()
+        val current = bookmarks.orEmpty()
+        if (stopped || text.isEmpty() || text.length > DiagnosticBookmark.MAX_LABEL || text.any { it.isISOControl() }) return this
+        if (current.size >= DiagnosticBookmark.MAX_BOOKMARKS || elapsedMillis < (current.lastOrNull()?.elapsedMillis ?: 0L)) return this
+        return copy(bookmarks = current + DiagnosticBookmark(elapsedMillis, text))
     }
 
     /** Append log lines to an active, opted-in session; a session that did not opt in never gains any. */

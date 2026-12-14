@@ -150,7 +150,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ### P1.4 Search, filters, bookmarks, comparison
 - [ ] a. MCP `rifling_report_search`: optional `source`, `from_ms`, `to_ms` (additive).
-- [ ] b. `DiagnosticBookmark(elapsedMillis, label)` nullable bounded list; labels length-limited/redacted.
+- [ ] b. (code written, CI pending; no UI test) `DiagnosticBookmark` + `DiagnosticSession.withBookmark` (max 32, label 1-80 printable chars, non-decreasing time), `DiagnosticRecorder.addBookmark`, a label field and offer while recording, redaction of labels, MCP `bookmarks` section, checkpoint validation, `BookmarksTest`. Original item text: `DiagnosticBookmark(elapsedMillis, label)` nullable bounded list; labels length-limited/redacted.
 - [x] c. `DiagnosticSessionComparison.compare(a, b)` over summary stats, coverage, per-site profiles (needs P1.5).
 - [ ] d. Tests: filter combinations; bookmark limits; differing coverage.
 

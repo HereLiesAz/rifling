@@ -25,7 +25,7 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups"
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -244,6 +244,7 @@ internal object McpDiagnosticProtocol {
             "timeline" -> timeline.entries
             "timeline_unaligned" -> timeline.unalignedTraceEvents
             "logcat" -> report.logcat
+            "bookmarks" -> report.bookmarks
             "correlation_groups" -> analysis?.correlationGroups
             "apk_artifacts" -> report.staticArtifactSet?.entries?.map { e ->
                 mapOf(
