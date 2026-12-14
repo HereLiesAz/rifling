@@ -85,6 +85,15 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 require(snapshot.totalCount >= snapshot.processes.size)
             }
         }
+        session.uiEvents?.let { events ->
+            require(events.size <= DiagnosticSession.MAX_UI_EVENTS)
+            var previousEvent = 0L
+            events.forEach { event ->
+                require(event.elapsedMillis >= previousEvent)
+                requireNotNull(event.kind)
+                previousEvent = event.elapsedMillis
+            }
+        }
         session.traceReport?.let { report ->
             require(session.stopped && report.schemaVersion == 1)
             require(report.packageName == session.packageName)

@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Rifling</string>
+    <string name="diagnostic_accessibility_label">Rifling UI diagnostics</string>
+    <string name="diagnostic_accessibility_description">Optional local click, scroll and window event timing for a selected debug app during a visible recording. No text or view contents are collected.</string>
 </resources>

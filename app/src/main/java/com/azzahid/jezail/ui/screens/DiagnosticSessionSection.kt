@@ -1,5 +1,7 @@
 package com.azzahid.jezail.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.viewmodels.DiagnosticSessionViewModel
@@ -43,13 +46,18 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val restoreFailed by model.restoreFailed.collectAsState()
     val saving by model.saving.collectAsState()
     val checkpointFailed by model.checkpointFailed.collectAsState()
+    val starting by model.starting.collectAsState()
+    val serviceActive by model.serviceActive.collectAsState()
+    val accessibilityConnected by model.accessibilityConnected.collectAsState()
+    val context = LocalContext.current
+    var captureUi by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
     val snapshot = session
     val active = snapshot?.stopped == false
     val awaitingExport = snapshot?.stopped == true && !exported
     val selectedApp = apps.firstOrNull { it.packageName == selected }
-    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null && !saving && !checkpointFailed }
+    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null && !saving && !checkpointFailed && !starting && !serviceActive }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) model.export(uri) }
@@ -90,7 +98,25 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             Text("Local checkpoint saved")
         }
 
-        if (!active && !awaitingExport) {
+        if (!active && !awaitingExport && !starting && !serviceActive) {
+            ConveyOffer(
+                purpose = "Open Android accessibility settings for optional debug UI events",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Supporting,
+                outcome = ConveyOutcome.ExternalAction("Open system accessibility settings"),
+                onInvoke = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            ) { Text(if (accessibilityConnected) "Accessibility connected · Settings" else "Enable optional accessibility in Settings") }
+            ConveyOffer(
+                purpose = "Choose UI event metadata for the next authorized debug session",
+                phase = ConveyOfferPhase.Invite,
+                weight = ConveyWeight.Secondary,
+                outcome = ConveyOutcome.StateChange("Change next session's UI metadata selection"),
+                onInvoke = { captureUi = !captureUi }
+            ) {
+                Text(if (captureUi) "UI events on · Debug builds only · Turn off" else
+                    "UI events off · Opt in for an authorized debug build")
+            }
+            Text("Click, scroll and window timing only; no screen contents or text.")
             ConveyField(
                 value = query,
                 onValueChange = { query = it },
@@ -124,7 +150,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
         }
 
         val recordPhase = when {
-            active -> ConveyOfferPhase.Progress
+            active || starting -> ConveyOfferPhase.Progress
             awaitingExport -> ConveyOfferPhase.Success
             else -> ConveyOfferPhase.Invite
         }
@@ -133,14 +159,19 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             phase = recordPhase,
             weight = ConveyWeight.Heroic,
             outcome = ConveyOutcome.StateChange("Record a bounded local process session"),
-            state = if (active) ConveyState.Yielding else ConveyState.Rest,
-            gate = if (!active && !awaitingExport) gate else null,
+            state = if (active || starting) ConveyState.Yielding else ConveyState.Rest,
+            gate = if (!active && !awaitingExport && !starting) gate else null,
             modifier = Modifier.fillMaxWidth(),
-            onInvoke = { selectedApp?.let { model.start(it.packageName) } },
+            onInvoke = {
+                selectedApp?.let {
+                    model.start(it.packageName, captureUi)
+                    captureUi = false
+                }
+            },
             onInterrupt = model::stop
         ) { phase ->
             when (phase) {
-                ConveyOfferPhase.Progress -> Text("Stop ${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples")
+                ConveyOfferPhase.Progress -> Text(if (starting) "Cancel recording startup" else "Stop ${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples")
                 ConveyOfferPhase.Success -> Text("${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples recorded")
                 else -> Text("Record ${selectedApp?.name ?: "installed app"}")
             }
@@ -148,6 +179,12 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
 
         snapshot?.let { recorded ->
             if (recorded.interrupted) Text("Recovered interrupted session · recording stopped")
+            recorded.uiEvents?.let { events ->
+                Text("${events.size} UI events" + if (recorded.uiEventsTruncated) " · event limit reached" else "")
+                events.takeLast(8).asReversed().forEach { event ->
+                    Text("${event.elapsedMillis}ms · ${event.kind.name}")
+                }
+            }
             recorded.samples.takeLast(10).asReversed().forEach { sample ->
                 Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name} · query ${sample.queryDurationMillis}ms")
                 sample.processChanges?.let { changes ->

@@ -12,6 +12,10 @@ data class DiagnosticSample(
     val processChanges: DiagnosticProcessChanges? = null
 )
 
+/** Content-free accessibility metadata timestamped when delivered to Rifling. */
+enum class DiagnosticUiKind { CLICK, SCROLL, WINDOW_TRANSITION }
+data class DiagnosticUiEvent(val elapsedMillis: Long, val kind: DiagnosticUiKind)
+
 /** A bounded process recording for one selected installed application. */
 data class DiagnosticSession(
     val packageName: String,
@@ -19,7 +23,10 @@ data class DiagnosticSession(
     val samples: List<DiagnosticSample> = emptyList(),
     val stopped: Boolean = false,
     val traceReport: DiagnosticTraceReport? = null,
-    val interrupted: Boolean = false
+    val interrupted: Boolean = false,
+    val startedAtElapsedRealtimeMillis: Long? = null,
+    val uiEvents: List<DiagnosticUiEvent>? = null,
+    val uiEventsTruncated: Boolean = false
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
@@ -30,8 +37,18 @@ data class DiagnosticSession(
         return copy(samples = next, stopped = next.size >= MAX_SAMPLES)
     }
 
+    /** Append only to an active, opted-in session; retain no event payload. */
+    fun appendUiEvent(event: DiagnosticUiEvent): DiagnosticSession {
+        val events = uiEvents ?: return this
+        if (stopped || uiEventsTruncated) return this
+        require(event.elapsedMillis >= (events.lastOrNull()?.elapsedMillis ?: 0L))
+        if (events.size >= MAX_UI_EVENTS) return copy(uiEventsTruncated = true)
+        return copy(uiEvents = events + event)
+    }
+
     companion object {
         const val MAX_SAMPLES = 600
+        const val MAX_UI_EVENTS = 2048
 
         /** Match the selected package or its colon-delimited private process names only. */
         fun classify(packageName: String, runningNames: Set<String>?): ProcessObservation = when {

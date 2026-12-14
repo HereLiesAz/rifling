@@ -51,6 +51,27 @@
                 android:value="HTTP server for penetration testing" />
         </service>
 
+        <service
+            android:name=".core.services.DiagnosticRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated visible local diagnostic recording" />
+        </service>
+
+        <service
+            android:name=".core.services.DiagnosticAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="@string/diagnostic_accessibility_label">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/diagnostic_accessibility" />
+        </service>
+
         <receiver
             android:name=".core.receivers.BootReceiver"
             android:enabled="true"
