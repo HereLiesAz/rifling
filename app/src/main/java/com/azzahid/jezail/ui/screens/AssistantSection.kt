@@ -44,7 +44,7 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Assistant · LFM3-1.7B Uncensored")
-        Text("Uses a verified Azphalt direct-chat connection. Inference occurs at its endpoint, not in Rifling.")
+        Text("Choose a verified Azphalt on-device model asset for offline inference, or an optional direct-chat endpoint.")
         if (!state.busy) {
             ConveyOffer(
                 purpose = "Choose the model package from Azphalt Store",
@@ -57,7 +57,7 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
                     try {
                         browse.launch(Intent(AzphaltModelReader.BROWSE_ACTION)
                             .putExtra("app", AzphaltModelReader.HOST_ID)
-                            .putExtra("kinds", arrayOf("llm"))
+                            .putExtra("kinds", arrayOf("asset", "llm"))
                             .putExtra("compat", "0.1")
                             .putExtra("multiple", false))
                     } catch (_: ActivityNotFoundException) { storeError = true }
@@ -72,6 +72,19 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
             var key by remember(selected) { mutableStateOf("") }
             var prompt by remember(selected) { mutableStateOf("") }
             Text(selected.name + " · " + selected.version)
+            val local = selected.local
+            if (local != null) {
+                Text("On-device model · CPU inference · " + local.license)
+                Text("Weights: " + local.url)
+                Text("Prompts and attached evidence stay on this device.")
+                if (!state.busy && !state.localReady) ConveyOffer(
+                    purpose = "Download and verify the selected model weights",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Primary,
+                    onInvoke = model::installLocal
+                ) { Text("Install verified weights") }
+                if (state.localReady) Text("Verified weights ready")
+            } else {
             Text("Requested endpoint model: " + selected.model)
             Text("Provider: " + (selected.operator ?: "Not declared") +
                 " · Prompt handling: " + selected.promptHandling)
@@ -99,6 +112,10 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            }
+            val destination = if (local != null) "On-device" else remember(selected, url) {
+                runCatching { selected.chatUri(url).toString() }.getOrNull()
+            }
             if (!state.busy) {
                 ConveyField(
                     value = prompt,
@@ -123,12 +140,12 @@ internal fun AssistantSection(model: AssistantViewModel = viewModel()) {
                 Text("Evidence preview · Will be sent with your prompt")
                 Text(it)
             }
-            if (!state.busy && destination != null && prompt.isNotBlank() &&
+            if (!state.busy && destination != null && (local == null || state.localReady) && prompt.isNotBlank() &&
                 (selected.auth != "required-bearer" || key.isNotBlank())) ConveyOffer(
-                purpose = "Send text to the displayed model endpoint",
+                purpose = if (local != null) "Generate text on this device" else "Send text to the displayed model endpoint",
                 phase = ConveyOfferPhase.Invite,
                 weight = ConveyWeight.Primary,
-                outcome = ConveyOutcome.ExternalAction("Send prompt and displayed preview to " + destination),
+                outcome = ConveyOutcome.ExternalAction(if (local != null) "Run local inference" else "Send prompt and displayed preview to " + destination),
                 modifier = Modifier.fillMaxWidth(),
                 onInvoke = { model.send(url, key, prompt) }
             ) { Text(if (state.preview == null) "Send prompt" else "Send prompt and preview") }

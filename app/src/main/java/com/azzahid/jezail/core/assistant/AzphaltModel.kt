@@ -17,7 +17,8 @@ internal data class AzphaltModel(
     val auth: String,
     val operator: String?,
     val promptHandling: String,
-    val terms: String?
+    val terms: String?,
+    val local: LocalModelAsset? = null
 ) {
     /** Resolve only the single URL input declared by the signed package; require HTTPS. */
     fun chatUri(userUrl: String): URI {
@@ -68,6 +69,7 @@ internal object AzphaltModelReader {
     /** Parse the narrow direct-chat contract only after archive signature and trust checks. */
     internal fun parseVerifiedManifest(m: JsonObject, expectedId: String?, expectedVersion: String?): AzphaltModel {
         require(m.str("azphalt") == "0.1" && m.str("compat") in setOf(">=0.1", ">=0.1.0", "0.1", "0.1.0"))
+        if (m.str("kind") == "asset") return parseLocalAsset(m, expectedId, expectedVersion)
         require(m.str("kind") == "llm")
         require(listOf("entry", "runtime", "app", "mcp", "assets", "capabilities").all {
             m[it] == null || m[it] == JsonArray(emptyList())
@@ -111,6 +113,38 @@ internal object AzphaltModelReader {
         }
         return AzphaltModel(id, version, name, model, base, ref, auth,
             handling.str("operator")?.take(160), prompts, handling.str("terms")?.take(512))
+    }
+
+    /** Accept the signed, data-only on-device model header; never execute package code. */
+    private fun parseLocalAsset(m: JsonObject, expectedId: String?, expectedVersion: String?): AzphaltModel {
+        val id = requireNotNull(m.str("id"))
+        val version = requireNotNull(m.str("version"))
+        val name = requireNotNull(m.str("name"))
+        require(id == expectedId && version == expectedVersion && isRequestedModel(name, id))
+        require(listOf(id, version, name).all { it.length in 1..200 && it.none(Char::isISOControl) })
+        require(m["targetApps"]?.jsonArray.orEmpty().let { it.isEmpty() || it.any { t -> t.jsonPrimitive.content == HOST_ID } })
+        require(listOf("entry", "runtime", "app", "mcp", "llm", "capabilities", "contributes").all {
+            m[it] == null || m[it] == JsonArray(emptyList())
+        })
+        val asset = m["assets"]!!.jsonArray.single().jsonObject
+        require(asset.str("type") == "model" && asset["path"]?.jsonPrimitive?.content == "")
+        require(asset["files"] == null)
+        val url = requireNotNull(asset.str("remoteUrl"))
+        LocalModelAsset.validateUrl(url)
+        val checksum = requireNotNull(asset.str("checksum"))
+        require(checksum.matches(Regex("sha256-[a-f0-9]{64}")))
+        val size = requireNotNull(asset["byteSize"]?.jsonPrimitive?.longOrNull)
+        require(size in 4..LocalModelAsset.MAX_BYTES)
+        val license = asset["modelLicense"]?.jsonObject
+        val spdx = license?.str("spdx") ?: requireNotNull(m.str("license"))
+        val licenseDisclosure = listOfNotNull(spdx, license?.str("attribution"), license?.str("url")).joinToString(" · ")
+        val req = asset["requirements"]?.jsonObject
+        require(req?.str("runtime") in listOf(null, "llama.cpp"))
+        require(req?.str("accelerator") in listOf(null, "cpu"))
+        val local = LocalModelAsset(url, checksum, size, licenseDisclosure,
+            req?.get("minRamMB")?.jsonPrimitive?.longOrNull)
+        return AzphaltModel(id, version, name, name, "", null, "none", null,
+            "on-device", null, local)
     }
 
     /** Use a conservative display-name match, not an invented store ID or a substitute model. */

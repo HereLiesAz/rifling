@@ -28,6 +28,27 @@ class AzphaltAssistantTest {
     private fun parse(m: JsonObject = manifest) =
         AzphaltModelReader.parseVerifiedManifest(m, id, "1.0.0")
 
+    @Test fun selectsSignedModelAssetWithoutEndpoint() {
+        val asset = Json.parseToJsonElement("""
+            {
+              "azphalt":"0.1","compat":">=0.1","kind":"asset",
+              "id":"example.lfm3-1-7b-uncensored","version":"1.0.0","name":"LFM3-1.7B Uncensored",
+              "license":"MIT","assets":[{"type":"model","path":"","remoteUrl":"https://models.example.org/model.gguf",
+              "checksum":"sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","byteSize":1024,
+              "modelLicense":{"spdx":"MIT"}}]
+            }
+        """.trimIndent()).jsonObject
+        val result = parse(asset)
+        assertEquals("on-device", result.promptHandling)
+        assertEquals(1024L, result.local!!.size)
+        assertEquals("MIT", result.local!!.license)
+        assertEquals("", result.baseUrl)
+        assertEquals(2, AssistantChatClient.localMessages(result, "Explain", null).size)
+        val wrong = JsonObject(asset + ("assets" to JsonArray(listOf(JsonObject(asset["assets"]!!.jsonArray.single().jsonObject +
+            ("checksum" to JsonPrimitive("not-a-digest")))))))
+        assertThrows(IllegalArgumentException::class.java) { parse(wrong) }
+    }
+
     @Test fun selectsTheDeclaredModelAndEndpointWithoutSubstitution() {
         val model = parse()
         assertEquals("example/LFM3-1.7B-Uncensored", model.model)
