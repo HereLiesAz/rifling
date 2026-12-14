@@ -162,9 +162,12 @@ internal object McpDiagnosticProtocol {
         put("isError", true)
     }
 
-    /** Stable within the immutable exported session; changing sessions invalidates old page requests. */
-    private fun reportId(report: DiagnosticSession) =
-        report.packageName + ":" + report.startedAtEpochMillis + ":" + report.startedAtElapsedRealtimeMillis
+    /**
+     * Stable within the immutable exported session; changing sessions invalidates old page requests.
+     * Uses the session identifier; sessions recorded before identifiers existed fall back to the old composite.
+     */
+    private fun reportId(report: DiagnosticSession) = report.sessionId
+        ?: (report.packageName + ":" + report.startedAtEpochMillis + ":" + report.startedAtElapsedRealtimeMillis)
 
     private fun summary(report: DiagnosticSession?): JsonObject {
         if (report == null) return buildJsonObject { put("available", false) }

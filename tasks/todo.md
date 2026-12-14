@@ -118,6 +118,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] Contract table in `docs/native-diagnostics.md`: time origins (session `elapsedMillis` vs trace `elapsedNanos`), stack types, provenance per list. No code.
 
 ### P1.2 Session identity, provenance, coverage
+- **Status (code written, NOT verified; CI pending):** `DiagnosticSession.sessionId` (nullable, random UUID assigned at start; old checkpoints read with null; checkpoint schema unchanged at 1, no trace-format change); `DiagnosticCoverage` derives COLLECTED/IMPORTED/UNAVAILABLE per source at export time; export assembly extracted to pure `DiagnosticExport.toJson` (also P1.7a) and now includes `coverage`; MCP `report_id` uses `sessionId` with the old composite as fallback. Not done: per-event provenance, correlation identifiers, enriching coverage with enabled-vs-attempted backends (P2.1).
 - [ ] a. `DiagnosticSession`: nullable `sessionId`, `schemaVersion` (assign in `beginRequested`, `DiagnosticRecorder.kt:260`).
 - [ ] b. `DiagnosticEvidence.kt`: `EvidenceSource`, `EvidenceStatus {COLLECTED, IMPORTED, UNAVAILABLE}`, derived `DiagnosticCoverage` (computed at export, not stored).
 - [ ] c. MCP `reportId` uses `sessionId`, falls back to the old composite (`McpDiagnosticProtocol.kt:166`).

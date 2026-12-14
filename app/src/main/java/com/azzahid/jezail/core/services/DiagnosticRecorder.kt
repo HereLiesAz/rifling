@@ -22,7 +22,9 @@ import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
+import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.google.gson.Gson
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -262,7 +264,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
             startedAtElapsedRealtimeMillis = started,
             uiEvents = if (request.captureUi) emptyList() else null,
             targetBuildKind = target.kind,
-            targetLastUpdateTime = target.lastUpdateTime
+            targetLastUpdateTime = target.lastUpdateTime,
+            sessionId = UUID.randomUUID().toString()
         ))
         _exportFailed.value = false
         _importFailed.value = false
@@ -477,20 +480,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     val resolver = application.contentResolver
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                            val gson = Gson()
-                            val document = gson.toJsonTree(snapshot).asJsonObject
-                            DiagnosticSymbolAnalysis.analyze(snapshot)?.let { analysis ->
-                                document.add("symbolAnalysis", gson.toJsonTree(analysis))
-                            }
-                            snapshot.foldedProfile?.let { profile ->
-                                document.add("foldedProfileHotspots", gson.toJsonTree(profile.hotspots()))
-                            }
-                            val baseline = snapshot.staticArtifact?.buildFingerprint
-                            val candidate = snapshot.comparisonCandidate
-                            if (baseline != null && candidate != null) {
-                                document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
-                            }
-                            gson.toJson(document, writer)
+                            Gson().toJson(DiagnosticExport.toJson(snapshot), writer)
                         }
                     }
                 }

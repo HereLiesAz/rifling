@@ -50,7 +50,9 @@ data class DiagnosticSession(
     val targetBuildKind: DiagnosticBuildKind? = null,
     val targetLastUpdateTime: Long? = null,
     val comparisonCandidate: BuildFingerprint? = null,
-    val foldedProfile: DiagnosticFoldedProfile? = null
+    val foldedProfile: DiagnosticFoldedProfile? = null,
+    /** Random identifier assigned when a session begins; null only for sessions recorded before it existed. */
+    val sessionId: String? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
