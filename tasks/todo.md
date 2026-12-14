@@ -51,7 +51,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] a. Remove `LaunchedEffect(isRooted)` auto-start (`MainActivity.kt:55-59`).
 - [x] b. `BootReceiver.kt`: start only if new pref `serverStartOnBoot` (default false).
 - [x] c. `HttpServer.buildServer(port, host)`; default `host = "127.0.0.1"`. Pref `exposeLan` (default false) + toggle in `MainScreen`.
-- [ ] d. Notification and `ServerStatus.url` (`HttpServerService`) show the real bind address.
+- [ ] d. (code written, CI pending) Notification and `ServerStatus.url` (`HttpServerService`) show the real bind address: the text is now built by the pure `ServerAddress` (device IP read only for an all-interfaces bind), covered by `ServerAddressTest`. The notification itself was never rendered on a device.
 - [x] e. Tests: Preferences defaults; BootReceiver starts nothing by default; engine config host is loopback unless `exposeLan`.
 - Done when: fresh install on a rooted device exposes nothing until the user starts it, and it listens on loopback only.
 - **Status: a, b, c, e checked (unit tests green in CI at 45a8a38; see Evidence log). d (notification/status text) has no test; device check pending (P0.7 c).** Earlier note: local Gradle cannot resolve `de.undercouch.download` (plugin portal not reachable from this container), so `ServerExposureTest` has not run. Boxes stay unchecked until CI (Android CI, Local) reports on this commit and a device check passes. Unverified API assumption: `EmbeddedServer.engineConfig.connectors` in Ktor 3.2.3.

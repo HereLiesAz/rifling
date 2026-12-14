@@ -16,7 +16,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.azzahid.jezail.MainActivity
-import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
 import com.azzahid.jezail.core.api.LOOPBACK_HOST
 import com.azzahid.jezail.core.api.buildServer
 import com.azzahid.jezail.core.api.serverBindHost
@@ -68,10 +67,6 @@ class HttpServerService : Service() {
     private var httpServer = buildServer(port)
     private var isServerRunning = false
     private var bindHost = LOOPBACK_HOST
-    private val localIp: String get() = getLocalIpAddress()
-
-    /** The address clients can actually reach: the device IP only when bound to all interfaces. */
-    private val reachableAddress: String get() = if (bindHost == ALL_INTERFACES_HOST) localIp else bindHost
     private val binder = HttpServerBinder()
 
     inner class HttpServerBinder : Binder() {
@@ -155,7 +150,7 @@ class HttpServerService : Service() {
     }
 
     private fun createNotification(port: Int): Notification {
-        val statusText = if (isServerRunning) "$reachableAddress:$port" else "Stopped"
+        val statusText = ServerAddress.notificationText(isServerRunning, bindHost, port, ::getLocalIpAddress)
 
         fun pendingServiceIntent(action: String, requestCode: Int) = PendingIntent.getService(
             this,
@@ -199,11 +194,6 @@ class HttpServerService : Service() {
         super.onDestroy()
     }
 
-    fun getServerStatus() = ServerStatus(
-        isRunning = isServerRunning,
-        port = port,
-        ipAddress = reachableAddress,
-        url = if (isServerRunning) "http://$reachableAddress:$port" else null
-    )
+    fun getServerStatus() = ServerAddress.status(isServerRunning, bindHost, port, ::getLocalIpAddress)
 
 }
