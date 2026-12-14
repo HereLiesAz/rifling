@@ -56,7 +56,13 @@ data class DiagnosticTraceEvent(
     val symbolName: String? = null,
     val entryStack: DiagnosticStack? = null,
     val exceptionStack: DiagnosticStack? = null,
-    val sampleStack: DiagnosticStack? = null
+    val sampleStack: DiagnosticStack? = null,
+    /** Version 5: host-assigned grouping identifier; an assertion by the app, not verified. */
+    val correlationId: Int? = null,
+    /** Version 5, opt-in: 64-bit truncated SHA-256 (16 lowercase hex) of each argument the host passed. */
+    val argumentDigests: List<String>? = null,
+    /** Version 5, opt-in: digest of the return value. */
+    val returnDigest: String? = null
 )
 
 /** A self-reported, local trace. Its claimed package and origin are not authentication. */
@@ -66,7 +72,9 @@ data class DiagnosticTraceReport(
     val startedAtEpochMillis: Long,
     val events: List<DiagnosticTraceEvent>,
     val startedAtElapsedRealtimeMillis: Long? = null,
-    val artifactSha256: String? = null
+    val artifactSha256: String? = null,
+    /** Version 5: the app opted in to value digests. Digests may appear only when this is true. */
+    val valuesObserved: Boolean = false
 )
 
 /**
@@ -79,6 +87,8 @@ object DiagnosticTraceReader {
     const val MAX_EVENTS = 4096
     const val MAX_STACK_DEPTH = 32
     const val MAX_STACK_FRAMES = 1024
+    const val MAX_DIGESTS = 16
+    private val DIGEST = Regex("[a-f0-9]{16}")
 
     /** The caller owns the input stream. */
     fun read(input: InputStream, expectedPackage: String): DiagnosticTraceReport {
@@ -97,10 +107,11 @@ object DiagnosticTraceReader {
             var started: Long? = null
             var origin: Long? = null
             var artifact: String? = null
+            var valuesObserved = false
             var events: List<DiagnosticTraceEvent>? = null
             fields(reader) { name ->
                 when (name) {
-                    "schemaVersion" -> schema = number(reader, 1, 4).toInt()
+                    "schemaVersion" -> schema = number(reader, 1, 5).toInt()
                     "packageName" -> {
                         require(reader.peek() == JsonToken.STRING)
                         pkg = reader.nextString()
@@ -111,6 +122,10 @@ object DiagnosticTraceReader {
                     "artifactSha256" -> {
                         require(reader.peek() == JsonToken.STRING)
                         artifact = reader.nextString()
+                    }
+                    "valuesObserved" -> {
+                        require(reader.peek() == JsonToken.BOOLEAN)
+                        valuesObserved = reader.nextBoolean()
                     }
                     "events" -> {
                         val result = mutableListOf<DiagnosticTraceEvent>()
@@ -130,7 +145,7 @@ object DiagnosticTraceReader {
             require(reader.peek() == JsonToken.END_DOCUMENT)
             DiagnosticTraceReport(
                 requireNotNull(schema), requireNotNull(pkg), requireNotNull(started),
-                requireNotNull(events), origin, artifact
+                requireNotNull(events), origin, artifact, valuesObserved
             ).also { validateRelationships(it) }
         }
     }
@@ -152,6 +167,9 @@ object DiagnosticTraceReader {
         var entryStack: DiagnosticStack? = null
         var exceptionStack: DiagnosticStack? = null
         var sampleStack: DiagnosticStack? = null
+        var correlation: Int? = null
+        var digests: List<String>? = null
+        var returnDigest: String? = null
         fields(reader) { name ->
             when (name) {
                 "category" -> category = enumValue<TraceCategory>(reader)
@@ -172,6 +190,21 @@ object DiagnosticTraceReader {
                 "entryStack" -> entryStack = stack(reader)
                 "exceptionStack" -> exceptionStack = stack(reader)
                 "sampleStack" -> sampleStack = stack(reader)
+                "correlationId" -> correlation = number(reader, 0, Int.MAX_VALUE.toLong()).toInt()
+                "argumentDigests" -> {
+                    val rows = mutableListOf<String>()
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        require(rows.size < MAX_DIGESTS && reader.peek() == JsonToken.STRING)
+                        rows.add(reader.nextString())
+                    }
+                    reader.endArray()
+                    digests = rows.toList()
+                }
+                "returnDigest" -> {
+                    require(reader.peek() == JsonToken.STRING)
+                    returnDigest = reader.nextString()
+                }
                 else -> throw IllegalArgumentException("Unsupported trace event field")
             }
         }
@@ -179,7 +212,8 @@ object DiagnosticTraceReader {
         require(status == null || kind == TraceCategory.NETWORK)
         return DiagnosticTraceEvent(
             kind, requireNotNull(site), requireNotNull(elapsed), duration,
-            arguments, result, outcome, status, bytes, depth, parent, symbol, entryStack, exceptionStack, sampleStack
+            arguments, result, outcome, status, bytes, depth, parent, symbol, entryStack, exceptionStack, sampleStack,
+            correlation, digests, returnDigest
         )
     }
 
@@ -251,7 +285,8 @@ object DiagnosticTraceReader {
 
     /** Validate version-specific links and identifiers. Backward references cannot form event cycles. */
     internal fun validateRelationships(report: DiagnosticTraceReport) {
-        require(report.schemaVersion in 1..4 && report.events.size <= MAX_EVENTS)
+        require(report.schemaVersion in 1..5 && report.events.size <= MAX_EVENTS)
+        require(!report.valuesObserved || report.schemaVersion >= 5)
         val artifact = report.artifactSha256
         require(artifact == null || (report.schemaVersion >= 4 && SHA256.matches(artifact)))
         val origin = report.startedAtElapsedRealtimeMillis
@@ -289,6 +324,17 @@ object DiagnosticTraceReader {
                 }
             }
             require(parent == null || parent in 0 until index)
+            val digests = event.argumentDigests
+            val returnDigest = event.returnDigest
+            require(report.schemaVersion >= 5 || (event.correlationId == null && digests == null && returnDigest == null))
+            require(report.valuesObserved || (digests == null && returnDigest == null)) { "Value digests need an explicit opt-in marker" }
+            if (digests != null) {
+                require(digests.size <= MAX_DIGESTS && digests.all { DIGEST.matches(it) })
+                require(event.argumentCount == null || event.argumentCount == digests.size)
+            }
+            if (returnDigest != null) {
+                require(DIGEST.matches(returnDigest) && event.resultKind != null && event.resultKind != TraceValueKind.VOID)
+            }
             if (symbol != null) {
                 require(symbol.length <= 160 && SYMBOL.matches(symbol))
                 val previous = symbols.putIfAbsent(event.category to event.siteId, symbol)

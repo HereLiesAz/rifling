@@ -140,7 +140,7 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             profile.validate()
         }
         session.traceReport?.let { report ->
-            require(session.stopped && report.schemaVersion in 1..4)
+            require(session.stopped && report.schemaVersion in 1..5)
             require(report.packageName == session.packageName)
             DiagnosticTraceReader.validateRelationships(report)
         }
