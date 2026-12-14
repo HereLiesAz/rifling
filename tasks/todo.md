@@ -24,9 +24,9 @@ Rules (from the audit's completion protocol):
 |---|---|---|---|
 | D1 | LAN access: remove, or keep as explicit opt-in toggle? | P0.1, P0.4 | Opt-in toggle, off by default; `adb forward` documented |
 | D2 | Auth-off mode: delete, or keep behind a visible unsafe flag? | P0.2 | Delete; migrate stored `auth_enabled=false` to on |
-| D3 | Frida: pin one version + per-ABI SHA-256, or fetch digests from release metadata? | P0.5 | Pin in a bundled resource |
-| D4 | P3.4–P3.6 (variant workspace, build, sign): in-app, or external Gradle task/CLI? Conflicts with `static-build-analysis.md` "no rewriting" | P3.4+ | External tool; app only compares |
-| D5 | Logcat capture: metadata-only (tag, priority, count, pid)? Trace-format rule forbids retaining messages | P1.3 | Metadata-only |
+| D3 | **Decided: no pinned version.** Code tracks `releases/latest` (`FridaManager.kt:26-41`); no version is fixed. P0.5 verifies the asset digest published in the release metadata instead (weaker: same trust root as the binary; catches corruption and CDN tampering, not upstream compromise) | P0.5 | — |
+| D4 | **Decided: in-app.** Conflicts with `static-build-analysis.md` "no rewriting"; that doc is revised in the same change. Open sub-question: what "build" means on-device (see P3.4–P3.6) | P3.4+ | — |
+| D5 | **Decided: not metadata-only; full logcat (message text) capture.** Conflicts with the trace-format rule against retaining log messages; that doc is revised. Redaction (P1.6) must run before persistence and export | P1.3 | — |
 | D6 | Trace schema v5 (value digests + correlation ids): accept one-way door for older readers? | P2.3, P2.4 | One bump, documented in `trace-format.md` |
 | D7 | Emulator matrix scope and who owns central-workflow changes in `HereLiesAz/workflows` | P5.5, P6.5 | API 24/30/34/36 x x86_64 in CI; arm64 manual |
 
@@ -84,13 +84,13 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - Risk: Wi-Fi Frida (`-H device:27042`) and the Refrida UI break; document `adb forward`.
 
 ### P0.5 Frida integrity (D3)
-- [ ] a. Bundled pinned version + per-ABI SHA-256 table.
+- [ ] a. (D3: no pin) Read the asset SHA-256 from the release metadata for the resolved tag and device ABI; refuse install if the asset publishes no digest.
 - [ ] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
-- [ ] c. Size cap in `NetworkUtils.downloadFile`; refuse unpinned versions; `/update` no longer tracks "latest".
+- [ ] c. Size cap in `NetworkUtils.downloadFile`. Record installed version + digest; reject a changed digest for an already-recorded version; a newer version needs explicit user confirmation (no silent `/update`).
 - [ ] d. Review install at `/data/local/tmp` (world-writable parent): tighten location/permissions.
 - [ ] e. Re-verify an existing install before start.
 - [ ] f. Pin web UI + Refrida build-time downloads (`app/build.gradle.kts:161-207`) by tag + checksum.
-- [ ] g. Tests: mismatch rejected without writing; ABI map completeness.
+- [ ] g. Tests: mismatch rejected without writing; missing digest refused; changed digest for same version rejected.
 
 ### P0.6 Redacted audit log
 - [ ] a. `AuditLog`: append-only, bounded, JSON lines, app-private storage; redactor for tokens, PINs, `Authorization`, `Cookie`.
@@ -119,18 +119,19 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] e. Do NOT add session metadata to `DiagnosticTraceReport` (reader rejects unknown fields).
 - [ ] f. Tests: id uniqueness/persistence; coverage derivation; old checkpoint still reads.
 
-### P1.6 Redaction (before P1.3 logcat and P2.3)
+### P1.6 Redaction (before P1.3 logcat and P2.3; now the primary control for logcat message text)
 - [ ] a. `DiagnosticRedaction` pure policy: denylist regexes, hash-or-drop for symbols, profile labels, process names. Policy in Preferences.
 - [ ] b. Apply in `publish` before `queueCheckpoint` (`:153`) and in the export transform (`:481-493`); record policy id + counts in export.
 - [ ] c. Re-merge duplicate folded stacks after label redaction (`DiagnosticFoldedProfile.validate` needs distinct stacks).
 - [ ] d. Define scope: trace symbols vs static symbols (redaction breaks `DiagnosticNativeMatch` exact-name matching).
 - [ ] e. Tests: ordering; duplicate merge; checkpoint and export both redacted; old checkpoint compat.
 
-### P1.3 Unified timeline (D5)
+### P1.3 Unified timeline (D5: full logcat)
 - [ ] a. `DiagnosticTimeline.build(session)`: `TimelineEntry(source, status, elapsedMillis?, refIndex, kind)`. Unaligned trace events flagged, never fabricated. Folded profile as session-level summary entry only (no timestamps).
-- [ ] b. Metadata-only `LogcatObservation`, bounded, explicit opt-in like `captureUi`, root/READ_LOGS authorization check. Recorder coroutine beside the sampler (`DiagnosticRecorder.kt:270-307`).
+- [ ] b. `LogcatObservation` with message text: scoped to the target pid/package only, bounded (entries and bytes), explicit opt-in like `captureUi`, root/READ_LOGS authorization check. Passes through P1.6 redaction before checkpoint, export and MCP exposure. Recorder coroutine beside the sampler (`DiagnosticRecorder.kt:270-307`).
+- [ ] b2. Revise `trace-format.md` / `native-diagnostics.md` statements that log messages are not retained.
 - [ ] c. MCP section `timeline` (additive).
-- [ ] d. Tests: ordering with ties; unaligned events; profile-only session; logcat bounds.
+- [ ] d. Tests: ordering with ties; unaligned events; profile-only session; logcat bounds; secrets in log text redacted in checkpoint, export and MCP search.
 
 ### P1.5 Session archives
 - [ ] a. `DiagnosticArchiveStore`: directory under `noBackupFilesDir`, one `AtomicFile` per sessionId, index with SHA-256 + size; reuse `DiagnosticCheckpoint.validate`.
@@ -167,7 +168,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] P3.1 `ArtifactSet(artifacts: [ArtifactEntry(name, role BASE|SPLIT, sha256, inventory)])`; `importApkSet`; feed `MyPackageManager.getApkPaths` into it; per-artifact key (paths collide on `AndroidManifest.xml`/`classes.dex`, `BuildComparison.kt:18`); size budget per artifact + total; checkpoint-compatible. Tests: duplicate paths, mismatched `split=`, malformed zips.
 - [ ] P3.2 DEX class-def/proto reader (`DexIndex`), ELF `DT_NEEDED`/imports, line-aware retrace, mapping-to-APK association check.
 - [ ] P3.3 `DependencyInventory`, permission protection-level classification, `SbomExporter` (CycloneDX), advisory data bundled and versioned (no network).
-- [ ] P3.4–P3.6 (D4) Default: external Gradle task/CLI producing a provenance manifest (commit, toolchain, artifact SHA-256, keystore alias only); app compares via existing `BuildComparison`. Keys never enter the app. Do not start before D4.
+- [ ] P3.4–P3.6 (D4: in-app) Workspace in app-private storage for developer-owned projects: manifest changes, source-level probes, change log with originals preserved, provenance manifest (inputs, toolchain, artifact SHA-256), build + sign with developer-controlled signing keys (Android Keystore, never exported), compare via existing `BuildComparison`. Revise `static-build-analysis.md` "no rewriting" in the same change. **Open: P3.4 says source-controlled projects, but on-device Gradle is impractical. Confirm "build" means repackage + apksig re-sign of a developer-supplied artifact with an edited manifest, not compiling source.** Do not start P3.4 until confirmed.
 - [ ] P3.7 Tests: split handling, malformed input, rollback, known-good vs tampered signature, reproducible comparison fixture.
 - **Gate:** owned fixture analyzed, built, verified, compared; original untouched.
 
