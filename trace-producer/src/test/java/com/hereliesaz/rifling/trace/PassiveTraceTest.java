@@ -293,4 +293,41 @@ public class PassiveTraceTest {
         assertEquals(PassiveTrace.MAX_DIGESTS + 1, event.get("argumentCount").getAsInt());
         assertFalse(event.has("argumentDigests"));
     }
+
+    private static final PassiveTrace.Site NET = new PassiveTrace.Site(
+        PassiveTrace.Category.NETWORK, 9, "example.net");
+
+    @Test public void networkStatusAndBytesAreRecordedOnlyInsideAnObservedNetworkOperation() throws Exception {
+        PassiveTrace trace = recorder();
+        trace.observe(NET, 1, () -> {
+            trace.annotateNetwork(204, 1234L);
+            return "body-never-recorded";
+        });
+        trace.stop();
+        String text = export(trace);
+        assertFalse(text.contains("body-never-recorded"));
+        JsonObject event = rows(trace).get(0).getAsJsonObject();
+        assertEquals(204, event.get("httpStatus").getAsInt());
+        assertEquals(1234L, event.get("bytesTransferred").getAsLong());
+        assertEquals(0L, trace.omittedCount());
+    }
+
+    @Test public void networkAnnotationsOutsideTheirScopeAreRefusedAndCounted() throws Exception {
+        PassiveTrace trace = recorder();
+        trace.annotateNetwork(200, 1L);                         // no operation in flight
+        trace.observe(OUTER, 0, () -> { trace.annotateNetwork(200, 1L); return 1; });  // wrong category
+        trace.observe(NET, 0, () -> {
+            trace.annotateNetwork(99, 1L);                      // status out of range
+            trace.annotateNetwork(200, -1L);                    // negative bytes
+            trace.annotateNetwork(200, 5L);                     // accepted
+            trace.annotateNetwork(500, 6L);                     // a second annotation does not overwrite
+            return 1;
+        });
+        trace.stop();
+        JsonArray rows = rows(trace);
+        assertFalse(rows.get(0).getAsJsonObject().has("httpStatus"));
+        assertEquals(200, rows.get(1).getAsJsonObject().get("httpStatus").getAsInt());
+        assertEquals(5L, rows.get(1).getAsJsonObject().get("bytesTransferred").getAsLong());
+        assertEquals(5L, trace.omittedCount());
+    }
 }

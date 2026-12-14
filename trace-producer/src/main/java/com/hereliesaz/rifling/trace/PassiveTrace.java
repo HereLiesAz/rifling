@@ -65,10 +65,12 @@ public final class PassiveTrace {
         final int index;
         final long start;
         final JsonObject metadata;
-        Event(int index, long start, JsonObject metadata) {
+        final Category category;
+        Event(int index, long start, JsonObject metadata, Category category) {
             this.index = index;
             this.start = start;
             this.metadata = metadata;
+            this.category = category;
         }
     }
 
@@ -170,6 +172,27 @@ public final class PassiveTrace {
     }
 
     /**
+     * From inside an observed {@link Category#NETWORK} operation, record the HTTP status and the byte count the host
+     * measured. Only these two numbers are kept: no URL, header, body or host name. Calls outside an observed network
+     * operation, with a non-NETWORK site, or with out-of-range values are counted as omitted and change nothing.
+     */
+    public synchronized void annotateNetwork(int httpStatus, long bytesTransferred) {
+        Integer current = parent.get();
+        if (!recording || current == null || current < 0 || current >= events.size()) {
+            omitted++;
+            return;
+        }
+        Event event = events.get(current);
+        if (event.category != Category.NETWORK || httpStatus < 100 || httpStatus > 599 || bytesTransferred < 0
+                || event.metadata.has("httpStatus")) {
+            omitted++;
+            return;
+        }
+        event.metadata.addProperty("httpStatus", httpStatus);
+        event.metadata.addProperty("bytesTransferred", bytesTransferred);
+    }
+
+    /**
      * Mark every event started inside {@code block} on this thread with a host-assigned correlation identifier,
      * for example one per user action or request. The identifier is the host's assertion; it is not verified.
      */
@@ -263,7 +286,7 @@ public final class PassiveTrace {
                 // Optional diagnostic metadata must not suppress the original operation.
             }
         }
-        Event event = new Event(events.size(), now, metadata);
+        Event event = new Event(events.size(), now, metadata, site.category);
         events.add(event);
         inFlight++;
         return event;
