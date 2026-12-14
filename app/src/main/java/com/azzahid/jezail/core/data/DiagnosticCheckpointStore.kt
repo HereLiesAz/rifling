@@ -1,0 +1,99 @@
+package com.azzahid.jezail.core.data
+
+import android.util.AtomicFile
+import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
+import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
+import com.google.gson.GsonBuilder
+import com.google.gson.Strictness
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.OutputStreamWriter
+
+/** One local recovery checkpoint; export state belongs to the same atomic record. */
+internal data class DiagnosticCheckpoint(
+    val schemaVersion: Int = 1,
+    val session: DiagnosticSession,
+    val exported: Boolean
+) {
+    /** A process restart cannot continue a previous monotonic recording. */
+    fun recovered(): DiagnosticCheckpoint =
+        if (session.stopped) this else copy(
+            session = session.copy(stopped = true, interrupted = true),
+            exported = false
+        )
+}
+
+/**
+ * Atomic, bounded checkpoint for the current recording in private no-backup storage.
+ * Call on an IO dispatcher. Writes are serialized with reads in this process.
+ * An unreadable committed checkpoint is an error, not an invitation to overwrite it.
+ */
+internal class DiagnosticCheckpointStore(private val file: File) {
+    private val atomic = AtomicFile(file)
+    private val gson = GsonBuilder().setStrictness(Strictness.STRICT).create()
+
+    /** Null means no committed checkpoint exists. A corrupt checkpoint is preserved. */
+    fun read(): DiagnosticCheckpoint? = synchronized(lock) {
+        val stream = try {
+            atomic.openRead()
+        } catch (error: FileNotFoundException) {
+            if (file.exists() || File(file.path + ".bak").exists()) throw error
+            return@synchronized null
+        }
+        stream.use { input ->
+            require(input.channel.size() in 1..MAX_BYTES) { "Invalid checkpoint size" }
+            val checkpoint = input.bufferedReader(Charsets.UTF_8).use {
+                requireNotNull(gson.fromJson(it, DiagnosticCheckpoint::class.java))
+            }
+            validate(checkpoint)
+            checkpoint
+        }
+    }
+
+    /** Commit the entire snapshot, or retain the preceding successful checkpoint. */
+    fun write(checkpoint: DiagnosticCheckpoint) = synchronized(lock) {
+        validate(checkpoint)
+        val stream = atomic.startWrite()
+        try {
+            val writer = OutputStreamWriter(stream, Charsets.UTF_8)
+            gson.toJson(checkpoint, writer)
+            writer.flush()
+            require(stream.channel.size() <= MAX_BYTES) { "Checkpoint exceeds size limit" }
+            atomic.finishWrite(stream)
+        } catch (error: Throwable) {
+            atomic.failWrite(stream)
+            throw error
+        }
+    }
+
+    /** This is a private app-generated format, not a document-import interface. */
+    private fun validate(checkpoint: DiagnosticCheckpoint) {
+        require(checkpoint.schemaVersion == 1)
+        val session = checkpoint.session
+        require(session.packageName.isNotBlank() && session.startedAtEpochMillis > 0)
+        require(!checkpoint.exported || session.stopped)
+        require(!session.interrupted || session.stopped)
+        require(session.samples.size <= DiagnosticSession.MAX_SAMPLES)
+        var previous = 0L
+        for (sample in session.samples) {
+            require(sample.elapsedMillis >= previous && sample.queryDurationMillis >= 0)
+            previous = sample.elapsedMillis
+            requireNotNull(sample.observation)
+            sample.processSnapshot?.let { snapshot ->
+                require(snapshot.processes.size <= DiagnosticProcessSnapshot.MAX_PROCESSES)
+                require(snapshot.totalCount >= snapshot.processes.size)
+            }
+        }
+        session.traceReport?.let { report ->
+            require(session.stopped && report.schemaVersion == 1)
+            require(report.packageName == session.packageName)
+            require(report.events.size <= DiagnosticTraceReader.MAX_EVENTS)
+        }
+    }
+
+    companion object {
+        private val lock = Any()
+        private const val MAX_BYTES = 32L * 1024 * 1024
+    }
+}

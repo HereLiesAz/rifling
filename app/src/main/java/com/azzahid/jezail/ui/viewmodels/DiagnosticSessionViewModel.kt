@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.azzahid.jezail.core.data.DiagnosticCheckpoint
+import com.azzahid.jezail.core.data.DiagnosticCheckpointStore
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
@@ -15,10 +17,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Local process diagnostics. No injection, private data reads or remote submission. */
 class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(application) {
@@ -43,6 +47,90 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     val importFailed = _importFailed.asStateFlow()
     private var recording: Job? = null
     private var generation = 0L
+
+    private val store = DiagnosticCheckpointStore(File(application.noBackupFilesDir, "diagnostic-session.json"))
+    private val _restoring = MutableStateFlow(true)
+    val restoring = _restoring.asStateFlow()
+    private val _restoreFailed = MutableStateFlow(false)
+    val restoreFailed = _restoreFailed.asStateFlow()
+    private val _saving = MutableStateFlow(false)
+    val saving = _saving.asStateFlow()
+    private val _checkpointFailed = MutableStateFlow(false)
+    val checkpointFailed = _checkpointFailed.asStateFlow()
+    private var restoreJob: Job? = null
+    private var checkpointRevision = 0L
+    private data class CheckpointRequest(val revision: Long, val checkpoint: DiagnosticCheckpoint)
+    private val checkpoints = Channel<CheckpointRequest>(Channel.CONFLATED)
+
+    init {
+        // A single writer preserves order. Rapid updates may coalesce to the latest snapshot.
+        viewModelScope.launch {
+            for (request in checkpoints) {
+                val succeeded = try {
+                    withContext(Dispatchers.IO) { store.write(request.checkpoint) }
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (request.revision == checkpointRevision) {
+                    _saving.value = false
+                    _checkpointFailed.value = !succeeded
+                }
+            }
+        }
+        restoreCheckpoint()
+    }
+
+    /** Restore without resuming target observation or destroying a failed recovery file. */
+    fun restoreCheckpoint() {
+        if (restoreJob?.isActive == true || (!_restoring.value && !_restoreFailed.value)) return
+        _restoring.value = true
+        _restoreFailed.value = false
+        restoreJob = viewModelScope.launch {
+            try {
+                val original = withContext(Dispatchers.IO) { store.read() }
+                if (original != null) {
+                    val recovered = original.recovered()
+                    _session.value = recovered.session
+                    _exported.value = recovered.exported
+                    if (recovered != original) queueCheckpoint()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _restoreFailed.value = true
+            } finally {
+                _restoring.value = false
+            }
+        }
+    }
+
+    /** Publish a complete state transition, then queue its private checkpoint. */
+    private fun publish(session: DiagnosticSession, exported: Boolean = false) {
+        _session.value = session
+        _exported.value = exported
+        queueCheckpoint()
+    }
+
+    /** Retry the latest in-memory snapshot; never discard an unreadable recovery file. */
+    fun retryCheckpoint() {
+        if (!_restoring.value && !_restoreFailed.value && !_saving.value) queueCheckpoint()
+    }
+
+    private fun queueCheckpoint() {
+        val session = _session.value ?: return
+        val revision = ++checkpointRevision
+        _saving.value = true
+        val queued = checkpoints.trySend(
+            CheckpointRequest(revision, DiagnosticCheckpoint(session = session, exported = _exported.value))
+        ).isSuccess
+        if (!queued) {
+            _saving.value = false
+            _checkpointFailed.value = true
+        }
+    }
 
     private fun installedUid(packageName: String): Int? =
         runCatching { pm.getApplicationInfo(packageName, 0).uid }.getOrNull()
@@ -73,6 +161,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
      * replaced until a completed snapshot has been successfully exported.
      */
     fun start(packageName: String) {
+        if (_restoring.value || _restoreFailed.value || _saving.value || _checkpointFailed.value) return
         if (_exporting.value || _importing.value || recording?.isActive == true) return
         if (_session.value != null && !_exported.value) return
         val uid = installedUid(packageName)
@@ -82,8 +171,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
         }
         val currentGeneration = ++generation
         val started = SystemClock.elapsedRealtime()
-        _session.value = DiagnosticSession(packageName, System.currentTimeMillis())
-        _exported.value = false
+        publish(DiagnosticSession(packageName, System.currentTimeMillis()))
         _exportFailed.value = false
         _importFailed.value = false
         _message.value = ""
@@ -104,7 +192,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
                         SystemClock.elapsedRealtime() - queryStarted,
                         processSnapshot = processes
                     )
-                    _session.value = _session.value?.append(sample)
+                    _session.value?.append(sample)?.let { publish(it) }
                     if (installedUid(packageName) != uid) {
                         _message.value = "Target is no longer an installed app."
                         break
@@ -113,7 +201,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
                 }
             } finally {
                 if (generation == currentGeneration) {
-                    _session.value = _session.value?.copy(stopped = true)
+                    _session.value?.takeUnless { it.stopped }?.let { publish(it.copy(stopped = true)) }
                 }
             }
         }
@@ -121,10 +209,11 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
 
     /** Stop the recording without launching or modifying the target application. */
     fun stop() {
+        val active = _session.value?.takeUnless { it.stopped } ?: return
         generation++
         recording?.cancel()
         recording = null
-        _session.value = _session.value?.copy(stopped = true)
+        publish(active.copy(stopped = true))
     }
 
     /**
@@ -146,7 +235,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
                     }
                 }
                 if (_session.value === snapshot) {
-                    _session.value = snapshot.copy(traceReport = report)
+                    publish(snapshot.copy(traceReport = report))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -172,7 +261,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
                         stream.bufferedWriter(Charsets.UTF_8).use { it.write(Gson().toJson(snapshot)) }
                     }
                 }
-                _exported.value = true
+                publish(snapshot, exported = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

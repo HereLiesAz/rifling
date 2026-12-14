@@ -39,13 +39,17 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val exportFailed by model.exportFailed.collectAsState()
     val importing by model.importing.collectAsState()
     val importFailed by model.importFailed.collectAsState()
+    val restoring by model.restoring.collectAsState()
+    val restoreFailed by model.restoreFailed.collectAsState()
+    val saving by model.saving.collectAsState()
+    val checkpointFailed by model.checkpointFailed.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
     val snapshot = session
     val active = snapshot?.stopped == false
     val awaitingExport = snapshot?.stopped == true && !exported
     val selectedApp = apps.firstOrNull { it.packageName == selected }
-    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null }
+    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null && !saving && !checkpointFailed }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) model.export(uri) }
@@ -57,6 +61,34 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Process diagnostics")
         Text("Installed apps · Process accounting and imported trace metadata")
+
+        if (restoring) {
+            Text("Recovering local session")
+            return@Column
+        }
+        if (restoreFailed) {
+            ConveyOffer(
+                purpose = "Retry recovery without replacing the existing checkpoint",
+                phase = ConveyOfferPhase.Failure,
+                weight = ConveyWeight.Secondary,
+                outcome = ConveyOutcome.StateChange("Read the existing checkpoint again"),
+                onInvoke = model::restoreCheckpoint
+            ) { Text("Local recovery failed · Retry") }
+            return@Column
+        }
+        if (checkpointFailed) {
+            ConveyOffer(
+                purpose = "Retry saving the current local checkpoint",
+                phase = if (saving) ConveyOfferPhase.Progress else ConveyOfferPhase.Failure,
+                weight = ConveyWeight.Secondary,
+                outcome = ConveyOutcome.StateChange("Save the latest local session"),
+                onInvoke = model::retryCheckpoint
+            ) { Text(if (saving) "Retrying checkpoint" else "Local save failed · Retry") }
+        } else if (saving) {
+            Text("Saving local checkpoint")
+        } else if (snapshot != null) {
+            Text("Local checkpoint saved")
+        }
 
         if (!active && !awaitingExport) {
             ConveyField(
@@ -115,6 +147,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
         }
 
         snapshot?.let { recorded ->
+            if (recorded.interrupted) Text("Recovered interrupted session · recording stopped")
             recorded.samples.takeLast(10).asReversed().forEach { sample ->
                 Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name} · query ${sample.queryDurationMillis}ms")
                 sample.processChanges?.let { changes ->

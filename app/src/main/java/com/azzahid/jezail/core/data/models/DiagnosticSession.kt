@@ -18,7 +18,8 @@ data class DiagnosticSession(
     val startedAtEpochMillis: Long,
     val samples: List<DiagnosticSample> = emptyList(),
     val stopped: Boolean = false,
-    val traceReport: DiagnosticTraceReport? = null
+    val traceReport: DiagnosticTraceReport? = null,
+    val interrupted: Boolean = false
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
