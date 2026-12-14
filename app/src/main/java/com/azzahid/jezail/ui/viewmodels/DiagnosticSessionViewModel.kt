@@ -29,6 +29,8 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
 
     fun refresh() = recorder.refresh()
     fun deleteArchived(sessionId: String) = recorder.deleteArchived(sessionId)
+    fun setArchiveRetention(text: String): Boolean = recorder.setArchiveRetention(text)
+    val archiveRetention: Int get() = com.azzahid.jezail.core.data.Preferences.archiveRetentionCount
     fun restoreCheckpoint() = recorder.restoreCheckpoint()
     fun retryCheckpoint() = recorder.retryCheckpoint()
     fun start(packageName: String, captureUi: Boolean = false, captureLogcat: Boolean = false) =

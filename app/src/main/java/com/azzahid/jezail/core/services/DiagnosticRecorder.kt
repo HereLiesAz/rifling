@@ -24,6 +24,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.ArchiveEntry
+import com.azzahid.jezail.core.data.ArchiveRetentionInput
 import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
@@ -246,6 +247,24 @@ internal class DiagnosticRecorder private constructor(private val application: A
         scope.launch {
             _archived.value = withContext(Dispatchers.IO) { runCatching { archive.list() }.getOrDefault(emptyList()) }
         }
+    }
+
+    /**
+     * Set how many archived sessions are kept and apply it now: the oldest beyond the new limit are deleted and the
+     * audit log records how many. Returns false, changing nothing, when [text] is not a whole number from 0 to 200.
+     */
+    fun setArchiveRetention(text: String): Boolean {
+        val count = ArchiveRetentionInput.parse(text) ?: return false
+        Preferences.archiveRetentionCount = count
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching { archive.enforceRetention(count).size }.getOrNull()
+            }
+            Audit.record("archive.retention", if (deleted == null) "failure" else "success",
+                mapOf("keep" to count.toString(), "deleted" to (deleted ?: 0).toString()))
+            refreshArchive()
+        }
+        return true
     }
 
     /** Delete one archived session and its file; the audit log records that it happened. */

@@ -169,6 +169,20 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     ) { Text("${entry.packageName} · $saved · ${entry.sizeBytes / 1024} KiB · SHA-256 ${entry.sha256.take(12)} · Delete") }
                 }
                 if (archived.size > 5) Text("Showing the newest 5 of ${archived.size}")
+                var retention by rememberSaveable { mutableStateOf(model.archiveRetention.toString()) }
+                var retentionRejected by rememberSaveable { mutableStateOf(false) }
+                ConveyField(
+                    value = retention, onValueChange = { retention = it.take(3); retentionRejected = false },
+                    label = "Archived sessions to keep (0 to 200)", modifier = Modifier.fillMaxWidth()
+                )
+                ConveyOffer(
+                    purpose = "Set how many archived sessions are kept",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    outcome = ConveyOutcome.StateChange("Keep only the newest sessions up to this number; older archived sessions are deleted now"),
+                    onInvoke = { retentionRejected = !model.setArchiveRetention(retention) }
+                ) { Text("Apply retention limit") }
+                if (retentionRejected) Text("Enter a whole number from 0 to 200")
             }
             ConveyField(
                 value = query,
