@@ -4,6 +4,7 @@ import android.util.AtomicFile
 import com.azzahid.jezail.core.data.models.DiagnosticBookmark
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.ScenarioReader
+import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.core.data.models.LogcatParser
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
@@ -107,7 +108,8 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 require(fingerprint.sha256 == artifact.sha256)
             }
             artifact.nativeNeeds?.let { needs ->
-                require(needs.size <= 256 && needs.all { it.container.length <= 256 && it.needed.size <= 64 && it.needed.all { n -> n.length in 1..160 } })
+                require(needs.size <= 256 && needs.all { it.container.length <= 256 && it.needed.size <= 64 && it.needed.all { n -> n.length in 1..160 } &&
+                    (it.imports == null || (it.imports.size <= StaticArtifactReader.MAX_ELF_IMPORTS && it.imports.all { n -> n.length in 1..160 })) })
             }
             artifact.dexClasses?.let { classes ->
                 require(classes.size <= 4096 && classes.all { it.name.length in 1..160 && it.dexFile.length <= 256 })
