@@ -1,5 +1,26 @@
 # Rifling assistant: Azphalt LFM3-1.7B Uncensored
 
+## On-device model assets
+
+Select a signed Azphalt `kind: "asset"` package for the requested model, containing one remote
+`type: "model"` asset with an empty path, HTTPS URL, SHA-256 digest and byte size. This uses the
+[Azphalt model asset specification](https://github.com/HereLiesAz/azphalt/blob/main/spec/extension-manifest.md#assets),
+not the off-device sandbox-weights tier. The native UI displays the license and download URL before
+the user installs. Installation streams to private no-backup storage, checks size and checksum,
+and checks GGUF magic. Cached bytes are verified again before each inference. No model weights are
+bundled and no setup script is run. Cancellation is cooperative at download reads and decode batches;
+native model loading itself is not interruptible. Downloads restart rather than resume.
+
+The CPU-only JNI engine uses llama.cpp at commit
+`cc08aba60c975b2031df3118d4cc5ecc68ab4833` (MIT), built for arm64-v8a and x86_64.
+Its single-turn LFM3 text template is based on upstream `models/templates/LFM3.jinja`;
+the context is limited to 4096 tokens and output to 1024 tokens. Native inference has no
+network, tool dispatch or shell interface. Only explicitly approved report summaries enter context.
+Model weights stay cached after disconnect; prompts and replies remain session-only.
+The actual store handoff and native runtime require Android device validation.
+
+## Optional remote connection
+
 The native assistant obtains a selected `kind: "llm"` connection package from Azphalt Store using
 the documented `com.hereliesaz.azphalt.action.BROWSE` activity-result contract (host
 `com.hereliesaz.rifling`, compatibility 0.1, one package). Select the LFM3-1.7B Uncensored
@@ -9,12 +30,12 @@ or automatically configured endpoint.
 
 ## Supported deployment
 
-This first integration supports an already deployed, pinned-model, HTTPS
+The optional remote integration supports an already deployed, pinned-model, HTTPS
 `openai-chat` endpoint declared in the signed Azphalt package. It supports the declared
 none/optional/required bearer mode and a declared nonsecret base-URL input. It displays
 the package's exact model ID, destination, operator and prompt-handling disclosure before
 any request. The selected endpoint runs inference outside Rifling; its actual weights
-cannot be independently verified by this client. Sandbox-only packages, local weights,
+cannot be independently verified by this client. Sandbox-only packages and
 A2A/Moyai-only packages, paid entitlements and unrelated models are rejected. No package
 setup script is executed or downloaded model weights run. The selected connection and
 prompt credentials remain in memory; selection is required again after process death.

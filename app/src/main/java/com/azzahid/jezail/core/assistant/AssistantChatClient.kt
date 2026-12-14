@@ -34,6 +34,11 @@ internal object AssistantChatClient {
         }.toString()
     }
 
+    /** Reuse the exact message construction for native inference; no tools are passed. */
+    internal fun localMessages(model: AzphaltModel, prompt: String, preview: String?): Array<String> =
+        Json.parseToJsonElement(body(model, prompt, preview)).jsonObject["messages"]!!.jsonArray
+            .map { it.jsonObject["content"]!!.jsonPrimitive.content }.toTypedArray()
+
     /** A response is untrusted display text, even when it includes tool-call-like fields. */
     internal fun parseReply(text: String): String {
         val doc = strictObject(text.toByteArray(Charsets.UTF_8))

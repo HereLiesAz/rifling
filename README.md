@@ -38,7 +38,7 @@ Jezail is an all-in-one Android application that runs entirely on your rooted de
 
 ## In-app assistant
 
-See [Azphalt assistant](docs/assistant.md) for the verified LFM3-1.7B Uncensored direct-chat model connection and optional diagnostic summary preview.
+See [Azphalt assistant](docs/assistant.md) for the verified LFM3-1.7B Uncensored on-device model asset, optional direct-chat connection and diagnostic summary preview.
 
 ## Local MCP diagnostics
 

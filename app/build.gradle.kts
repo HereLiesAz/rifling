@@ -33,10 +33,18 @@ val canonicalVersionName = listOf("versionMajor", "versionMinor", "versionPatch"
 android {
     namespace = "com.azzahid.jezail"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     defaultConfig {
         applicationId = "com.hereliesaz.rifling"
         minSdk = 24
+        ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCodeOverride")
             .orElse(providers.gradleProperty("versionCode"))
