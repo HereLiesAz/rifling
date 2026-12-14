@@ -98,8 +98,9 @@ class EvidenceSelectorTest {
         val items = EvidenceSelector.select(session, PreviewBuilder.MAX_CHARS - 220 - summary.toString().length)
         val doc = """{"findings":[${items.joinToString(",") { """{"claim":"c","section":"${it.section}","index":${it.index},"confidence":"low","limitation":"l"}""" }}]}"""
         val result = FindingsParser.parse(doc, session)
-        assertEquals(items.size.coerceAtMost(FindingsParser.MAX_FINDINGS), result.resolved.size + result.rejected)
-        assertEquals(0, result.rejected.coerceAtMost(0))
+        assertTrue(items.size in 1..FindingsParser.MAX_FINDINGS)
+        assertEquals(0, result.rejected)
+        assertEquals(items.size, result.resolved.size)
     }
 
     @Test
