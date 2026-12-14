@@ -4,14 +4,19 @@ package com.azzahid.jezail.core.data.models
 enum class ProcessObservation { RUNNING, NOT_OBSERVED, UNAVAILABLE }
 
 /** A single observation at a monotonic offset from the beginning of a session. */
-data class DiagnosticSample(val elapsedMillis: Long, val observation: ProcessObservation)
+data class DiagnosticSample(
+    val elapsedMillis: Long,
+    val observation: ProcessObservation,
+    val queryDurationMillis: Long = 0
+)
 
-/** A bounded, metadata-only recording for one selected debuggable application. */
+/** A bounded process recording for one selected installed application. */
 data class DiagnosticSession(
     val packageName: String,
     val startedAtEpochMillis: Long,
     val samples: List<DiagnosticSample> = emptyList(),
-    val stopped: Boolean = false
+    val stopped: Boolean = false,
+    val traceReport: DiagnosticTraceReport? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {

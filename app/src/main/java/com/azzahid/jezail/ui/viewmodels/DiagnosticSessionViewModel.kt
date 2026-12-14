@@ -1,13 +1,13 @@
 package com.azzahid.jezail.ui.viewmodels
 
 import android.app.Application
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
 import com.azzahid.jezail.core.data.models.SimplePackageInfo
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.google.gson.Gson
@@ -37,15 +37,17 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     val exported = _exported.asStateFlow()
     private val _exportFailed = MutableStateFlow(false)
     val exportFailed = _exportFailed.asStateFlow()
+    private val _importing = MutableStateFlow(false)
+    val importing = _importing.asStateFlow()
+    private val _importFailed = MutableStateFlow(false)
+    val importFailed = _importFailed.asStateFlow()
     private var recording: Job? = null
     private var generation = 0L
 
-    private fun isDebuggable(packageName: String): Boolean =
-        runCatching {
-            pm.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        }.getOrDefault(false)
+    private fun isInstalled(packageName: String): Boolean =
+        runCatching { pm.getApplicationInfo(packageName, 0) }.isSuccess
 
-    /** Reuse the installed-app inventory, limiting selection to debug builds. */
+    /** Reuse the installed-app inventory without excluding release or system apps. */
     fun refresh() {
         if (_loading.value) return
         _loading.value = true
@@ -54,13 +56,12 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
             try {
                 _apps.value = withContext(Dispatchers.IO) {
                     MyPackageManager.getAllInstalledApps(getApplication<Application>())
-                        .filter { isDebuggable(it.packageName) }
                         .sortedBy { it.name.lowercase() }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _message.value = "Could not load installed debug apps."
+                _message.value = "Could not load installed apps."
             } finally {
                 _loading.value = false
             }
@@ -68,14 +69,14 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     }
 
     /**
-     * Start explicit recording for an installed debug build. An existing recording cannot be
+     * Start explicit recording for an installed app. An existing recording cannot be
      * replaced until a completed snapshot has been successfully exported.
      */
     fun start(packageName: String) {
-        if (_exporting.value || recording?.isActive == true) return
+        if (_exporting.value || _importing.value || recording?.isActive == true) return
         if (_session.value != null && !_exported.value) return
-        if (_apps.value.none { it.packageName == packageName } || !isDebuggable(packageName)) {
-            _message.value = "Target is no longer an installed debug app."
+        if (_apps.value.none { it.packageName == packageName } || !isInstalled(packageName)) {
+            _message.value = "Target is no longer an installed app."
             return
         }
         val currentGeneration = ++generation
@@ -83,12 +84,14 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
         _session.value = DiagnosticSession(packageName, System.currentTimeMillis())
         _exported.value = false
         _exportFailed.value = false
+        _importFailed.value = false
         _message.value = ""
         recording = viewModelScope.launch {
             try {
                 while (generation == currentGeneration && _session.value?.stopped == false) {
+                    val queryStarted = SystemClock.elapsedRealtime()
                     val names = withContext(Dispatchers.IO) {
-                        if (!isDebuggable(packageName)) null
+                        if (!isInstalled(packageName)) null
                         else runCatching {
                             MyPackageManager.getRunningPackageNames(requireSuccess = true)
                         }.getOrNull()
@@ -96,11 +99,12 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
                     if (generation != currentGeneration || _session.value?.stopped != false) break
                     val sample = DiagnosticSample(
                         SystemClock.elapsedRealtime() - started,
-                        DiagnosticSession.classify(packageName, names)
+                        DiagnosticSession.classify(packageName, names),
+                        SystemClock.elapsedRealtime() - queryStarted
                     )
                     _session.value = _session.value?.append(sample)
-                    if (!isDebuggable(packageName)) {
-                        _message.value = "Target is no longer an installed debug app."
+                    if (!isInstalled(packageName)) {
+                        _message.value = "Target is no longer an installed app."
                         break
                     }
                     if (_session.value?.stopped == false) delay(1000)
@@ -121,10 +125,41 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
         _session.value = _session.value?.copy(stopped = true)
     }
 
+    /**
+     * Attach a metadata report explicitly supplied by a cooperating application.
+     * Only a stopped, unexported session with the same claimed target can accept a report.
+     * This is document intake, not attachment to or execution inside another process.
+     */
+    fun importTrace(uri: Uri) {
+        val snapshot = _session.value?.takeIf { it.stopped && it.traceReport == null } ?: return
+        if (_exported.value || _exporting.value || _importing.value) return
+        _importing.value = true
+        _importFailed.value = false
+        viewModelScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    val resolver = getApplication<Application>().contentResolver
+                    checkNotNull(resolver.openInputStream(uri)).use {
+                        DiagnosticTraceReader.read(it, snapshot.packageName)
+                    }
+                }
+                if (_session.value === snapshot) {
+                    _session.value = snapshot.copy(traceReport = report)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _importFailed.value = true
+            } finally {
+                _importing.value = false
+            }
+        }
+    }
+
     /** Write a completed immutable snapshot to the document selected by the operator. */
     fun export(uri: Uri) {
         val snapshot = _session.value?.takeIf { it.stopped } ?: return
-        if (_exporting.value || _exported.value) return
+        if (_exporting.value || _importing.value || _exported.value) return
         _exporting.value = true
         _exportFailed.value = false
         viewModelScope.launch {

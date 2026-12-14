@@ -37,34 +37,39 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val exporting by model.exporting.collectAsState()
     val exported by model.exported.collectAsState()
     val exportFailed by model.exportFailed.collectAsState()
+    val importing by model.importing.collectAsState()
+    val importFailed by model.importFailed.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf("") }
     val snapshot = session
     val active = snapshot?.stopped == false
     val awaitingExport = snapshot?.stopped == true && !exported
     val selectedApp = apps.firstOrNull { it.packageName == selected }
-    val gate = ConveyGate("diagnostics.debugApp") { selectedApp != null }
+    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) model.export(uri) }
+    val traceImporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) model.importTrace(uri) }
     LaunchedEffect(Unit) { model.refresh() }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Process diagnostics")
-        Text("Authorized debug builds · Process presence")
+        Text("Installed apps · Process presence and imported trace metadata")
 
         if (!active && !awaitingExport) {
             ConveyField(
                 value = query,
                 onValueChange = { query = it },
-                label = "Debug app",
+                label = "Installed app",
                 modifier = Modifier.fillMaxWidth().conveyGateLocation(gate)
             )
             val matches = apps.filter {
                 it.name.contains(query, ignoreCase = true) ||
                     it.packageName.contains(query, ignoreCase = true)
             }
-            if (matches.isEmpty() && !loading) Text("No matching debug apps")
+            if (matches.isEmpty() && !loading) Text("No matching installed apps")
             matches.take(8).forEach { app ->
                 ConveyListItem(
                     title = { Text(app.name) },
@@ -76,7 +81,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             }
             if (matches.size > 8) Text("${matches.size} matches · 8 shown")
             ConveyOffer(
-                purpose = "Refresh installed debug apps",
+                purpose = "Refresh installed apps",
                 phase = if (loading) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
                 state = if (loading) ConveyState.Yielding else ConveyState.Rest,
                 weight = ConveyWeight.Supporting,
@@ -92,7 +97,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             else -> ConveyOfferPhase.Invite
         }
         ConveyOffer(
-            purpose = "Record process observations for the selected debug app",
+            purpose = "Record process observations for the selected installed app",
             phase = recordPhase,
             weight = ConveyWeight.Heroic,
             outcome = ConveyOutcome.StateChange("Record a bounded local process session"),
@@ -105,31 +110,64 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             when (phase) {
                 ConveyOfferPhase.Progress -> Text("Stop ${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples")
                 ConveyOfferPhase.Success -> Text("${snapshot?.packageName.orEmpty()} · ${snapshot?.samples?.size ?: 0} samples recorded")
-                else -> Text("Record ${selectedApp?.name ?: "debug app"}")
+                else -> Text("Record ${selectedApp?.name ?: "installed app"}")
             }
         }
 
         snapshot?.let { recorded ->
             recorded.samples.takeLast(10).asReversed().forEach { sample ->
-                Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name}")
+                Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name} · query ${sample.queryDurationMillis}ms")
             }
             if (recorded.stopped) {
+                if (!exported) {
+                    ConveyOffer(
+                        purpose = "Import a trace from the cooperating application",
+                        phase = when {
+                            importing -> ConveyOfferPhase.Progress
+                            recorded.traceReport != null -> ConveyOfferPhase.Success
+                            importFailed -> ConveyOfferPhase.Failure
+                            else -> ConveyOfferPhase.Invite
+                        },
+                        state = if (importing) ConveyState.Yielding else ConveyState.Rest,
+                        weight = ConveyWeight.Secondary,
+                        outcome = ConveyOutcome.StateChange("Attach a metadata-only trace to this session"),
+                        onInvoke = { traceImporter.launch(arrayOf("application/json", "text/plain")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { phase ->
+                        Text(when (phase) {
+                            ConveyOfferPhase.Progress -> "Reading trace"
+                            ConveyOfferPhase.Success -> "${recorded.traceReport?.events?.size ?: 0} supplied trace events"
+                            ConveyOfferPhase.Failure -> "Trace rejected · Retry with matching metadata report"
+                            else -> "Import cooperating app trace"
+                        })
+                    }
+                }
+                recorded.traceReport?.let { report ->
+                    Text("Supplied trace · Not independently verified")
+                    report.events.groupingBy { it.category }.eachCount().forEach { (category, count) ->
+                        Text("${category.name} · $count events")
+                    }
+                    report.events.takeLast(10).asReversed().forEach { event ->
+                        Text("${event.elapsedNanos / 1_000_000}ms · ${event.category.name} · site ${event.siteId}" +
+                            (event.durationNanos?.let { " · ${it / 1_000_000}ms duration" } ?: ""))
+                    }
+                }
                 ConveyOffer(
                     purpose = "Export recorded session as JSON",
                     phase = when {
-                        exporting -> ConveyOfferPhase.Progress
+                        exporting || importing -> ConveyOfferPhase.Progress
                         exported -> ConveyOfferPhase.Success
                         exportFailed -> ConveyOfferPhase.Failure
                         else -> ConveyOfferPhase.Invite
                     },
-                    state = if (exporting) ConveyState.Yielding else ConveyState.Rest,
+                    state = if (exporting || importing) ConveyState.Yielding else ConveyState.Rest,
                     weight = ConveyWeight.Primary,
                     outcome = ConveyOutcome.ExternalAction("Write the recorded session to a user-selected document"),
                     onInvoke = { exporter.launch("diagnostic-${recorded.startedAtEpochMillis}.json") },
                     modifier = Modifier.fillMaxWidth()
                 ) { phase ->
                     Text(when (phase) {
-                        ConveyOfferPhase.Progress -> "Exporting JSON"
+                        ConveyOfferPhase.Progress -> if (importing) "Waiting for trace" else "Exporting JSON"
                         ConveyOfferPhase.Success -> "JSON exported"
                         ConveyOfferPhase.Failure -> "Export failed · Retry"
                         else -> "Export JSON"

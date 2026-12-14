@@ -1,10 +1,10 @@
 # Native process diagnostics
 
-The native home screen offers an explicit local recording for installed debug builds that the operator is authorized to test. Choose a target, record, exercise the target, stop and export a JSON document. The package inventory and process-name query reuse the existing package manager.
+The native home screen offers an explicit local recording for any visible installed app. Choose a target, record, exercise the target, stop and export a JSON document. The package inventory and process-name query reuse the existing package manager.
 
-Each sample contains elapsed monotonic milliseconds and an observation (`RUNNING`, `NOT_OBSERVED`, or `UNAVAILABLE`). Exact package names and private colon-suffixed process names count as observed. A missing or failed query is not evidence that the application stopped. A process name is not proof of foreground use, successful testing, or task completion. Short-lived processes between samples may be missed.
+Each sample contains elapsed monotonic milliseconds, process-query duration (not target method duration), and an observation (`RUNNING`, `NOT_OBSERVED`, or `UNAVAILABLE`). Exact package names and private colon-suffixed process names count as observed. A missing or failed query is not evidence that the application stopped. A process name is not proof of foreground use, successful testing, or task completion. Short-lived processes between samples may be missed.
 
-The recorder holds at most 600 samples in the activity ViewModel, at roughly one-second intervals. It survives configuration changes, but Android may terminate the app in the background; recordings are not durable until exported. Export uses Android's document picker. No app payloads, credentials, memory, private files, network traffic, or reporting requests are collected or sent. A new recording cannot replace the previous session until export succeeds.
+The recorder holds at most 600 samples in the activity ViewModel, at roughly one-second intervals. It survives configuration changes, but Android may terminate the app in the background; recordings are not durable until exported. Export uses Android's document picker. No app payloads, credentials, memory, private files, intercepted network traffic, or reporting requests are collected or sent. A cooperating app can explicitly export the metadata-only report described in [Trace format](trace-format.md); Rifling imports that document into a stopped session before export. The recorder does not inject into arbitrary apps, hook methods or intercept traffic. A new recording cannot replace the previous session until export succeeds.
 
 ## Conveyance
 
