@@ -17,7 +17,9 @@ internal object LocalInference {
     suspend fun complete(context: Context, model: AzphaltModel, prompt: String, preview: String?): String =
         withContext(Dispatchers.IO) {
             check(loaded) { "Local inference is not available on this ABI" }
-            val file = LocalModelStore.verified(context, requireNotNull(model.local)) ?: error("Install verified weights first")
+            val local = requireNotNull(model.local)
+            LocalModelStore.requireRam(context, local)
+            val file = LocalModelStore.verified(context, local) ?: error("Install verified weights first")
             val scope = currentCoroutineContext()
             val messages = AssistantChatClient.localMessages(model, prompt, preview)
                 .map { it.toByteArray(Charsets.UTF_8) }.toTypedArray()

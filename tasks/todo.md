@@ -182,6 +182,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ## P4 — AI and scoped MCP
 
+- **P4.1 status (code written, NOT verified; CI pending):** `LocalModelStoreTest` (verified-asset acceptance and every rejection path: missing, wrong magic, wrong size, tampered digest, per-checksum addressing, cancellation, URL validation) and a RAM requirement now enforced before every inference via `LocalModelStore.requireRam` (previously install-only). Still open: injectable downloader + `install` tests, wall-clock timeout, UTF-8 truncation at the output cut, GGUF androidTest, thermal/low-memory guard, audit-text addendum.
 - [ ] P4.1 (start now) Reconcile merged inference: injectable downloader + `LocalModelStore` JVM tests (bad magic/size/checksum, cancel, `.part` cleanup, `validateUrl`); RAM check inside `LocalInference.complete` (currently install-only, `LocalModelAsset.kt:91`); wall-clock timeout; UTF-8 truncation at cut; tiny-GGUF androidTest (not executed in CI until P5.5); correct stale audit text via an addendum in the Evidence log, not by editing the audit.
 - [ ] P4.2 `core/assistant/Findings.kt` (claim, section, index, reportId, confidence, limitation); bounded evidence selector; expose `McpDiagnosticProtocol.sectionRows` internally; strict JSON parse; drop findings whose (section, index) do not resolve; UI shows resolved rows. `reportId` becomes content-bound after P1.2/P1.5.
 - [ ] P4.3 Feed session comparison and `build_changes`/`build_security_changes` into the assistant (needs P1.4).
