@@ -201,6 +201,14 @@ internal object McpDiagnosticProtocol {
         )) as JsonObject
     }
 
+    internal fun isSection(name: String) = name in sections
+
+    /** One original row of a section, or null when the section or index does not exist. */
+    internal fun rowAt(report: DiagnosticSession, section: String, index: Int): JsonElement? {
+        if (!isSection(section) || index < 0) return null
+        return sectionRows(report, section)?.getOrNull(index)?.let { json(it) }
+    }
+
     /** Explicit allowlist of existing evidence and analysis functions, never an arbitrary JSON path. */
     private fun sectionRows(report: DiagnosticSession, section: String): List<*>? {
         val baseline = report.staticArtifact
