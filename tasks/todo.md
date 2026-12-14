@@ -209,6 +209,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ## P6 — Compatibility and release
 
+- **P6.1/P6.3 status:** `docs/compatibility.md` states the declared matrix, per-build-type capabilities and known limitations; it says explicitly that nothing is device-verified. The executed CI matrix (API x ABI) is still open (needs D7).
 - [ ] P6.1 Matrix (API 24/29/31/34/36 x arm64-v8a/x86_64) in CI + `docs/compatibility.md`. armeabi-v7a/x86 are excluded by `abiFilters`; document that.
 - [ ] P6.2 Run fixtures across debug and profileable (`src/profileable/AndroidManifest.xml` or build type).
 - [ ] P6.3 Consolidate ordinary-release limitations from `native-diagnostics.md:11-15` into a limitations table.
