@@ -203,6 +203,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 - [ ] P5.1 Fixture modules (`:fixture-jvm`, `:fixture-native`, obfuscated R8 variant + mapping; Flutter AOT if feasible) + `expected.json` specified independently of the collector.
 - [ ] P5.2 Scenario spec + runner next to `DiagnosticRecorder`: operations, assertions, cancellation.
+- **P5.3 / P1.4c status (code written, NOT verified; CI pending):** `DiagnosticSessionComparison.compare` (explicit `Tolerance`, coverage differences first, metrics with null on a missing side, per-site occurrence/failure deltas, hotspot-share deltas only for same-source profiles). Production caller: an export includes `sessionComparison` against the newest archived session of the same package (`DiagnosticRecorder.previousArchived`). Not done: artifact baseline comparisons beyond `BuildComparison`, UI to choose the baseline, tolerance settings, golden-JSON fixtures.
 - [ ] P5.3 Session/artifact baseline comparison with tolerances and coverage diff (needs P1.4); golden JSON.
 - [ ] P5.4 Per-capability unit, integration, device, and negative-authorization tests (tracked in each task above).
 - [ ] P5.5 CI:
