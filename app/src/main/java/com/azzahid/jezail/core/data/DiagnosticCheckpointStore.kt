@@ -94,6 +94,19 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 previousEvent = event.elapsedMillis
             }
         }
+        session.staticArtifact?.let { artifact ->
+            require(session.stopped && artifact.sha256.matches(Regex("[a-f0-9]{64}")))
+            require(artifact.dexFiles.size + artifact.nativeLibraries.size <= 256)
+            require(artifact.symbols.size <= 4096 && artifact.skippedEntries.size <= 256)
+            artifact.symbols.forEach {
+                require(it.name.length <= 160 && it.container.length <= 256)
+            }
+        }
+        session.staticMapping?.let { mapping ->
+            require(session.staticArtifact != null && mapping.sha256.matches(Regex("[a-f0-9]{64}")))
+            require(mapping.candidates.size <= 8192)
+            mapping.candidates.forEach { require(it.original.length <= 160 && it.obfuscated.length <= 160) }
+        }
         session.traceReport?.let { report ->
             require(session.stopped && report.schemaVersion in 1..2)
             require(report.packageName == session.packageName)

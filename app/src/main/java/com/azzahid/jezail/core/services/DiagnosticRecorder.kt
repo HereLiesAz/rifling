@@ -14,6 +14,8 @@ import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
+import com.azzahid.jezail.core.data.models.StaticArtifactReader
+import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import com.azzahid.jezail.core.data.models.SimplePackageInfo
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.google.gson.Gson
@@ -350,6 +352,50 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 if (_session.value === snapshot) {
                     publish(snapshot.copy(traceReport = report))
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _importFailed.value = true
+            } finally {
+                _importing.value = false
+            }
+        }
+    }
+
+    /** Attach an explicitly selected APK for the session's package; no installed APK is copied. */
+    fun importArtifact(uri: Uri) = attachStatic { snapshot ->
+        val scratch = File.createTempFile("rifling-artifact-", ".apk", application.cacheDir)
+        try {
+            checkNotNull(application.contentResolver.openInputStream(uri)).use {
+                StaticArtifactReader.copyBounded(it, scratch)
+            }
+            val archive = pm.getPackageArchiveInfo(scratch.absolutePath, 0)
+            require(archive?.packageName == snapshot.packageName) { "APK package does not match" }
+            snapshot.copy(staticArtifact = StaticArtifactReader.read(scratch), staticMapping = null)
+        } finally {
+            scratch.delete()
+        }
+    }
+
+    /** Attach a mapping supplied by the developer. Its build association remains a claim. */
+    fun importMapping(uri: Uri) = attachStatic { snapshot ->
+        requireNotNull(snapshot.staticArtifact)
+        val mapping = checkNotNull(application.contentResolver.openInputStream(uri)).use {
+            StaticNameMappingReader.read(it)
+        }
+        snapshot.copy(staticMapping = mapping)
+    }
+
+    /** Serialize static attachment with trace import and export, preserving the original on failure. */
+    private fun attachStatic(read: (DiagnosticSession) -> DiagnosticSession) {
+        val snapshot = _session.value?.takeIf { it.stopped } ?: return
+        if (_exported.value || _exporting.value || _importing.value) return
+        _importing.value = true
+        _importFailed.value = false
+        scope.launch {
+            try {
+                val next = withContext(Dispatchers.IO) { read(snapshot) }
+                if (_session.value === snapshot) publish(next)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

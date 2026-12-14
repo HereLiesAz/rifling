@@ -67,6 +67,12 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val traceImporter = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) model.importTrace(uri) }
+    val apkImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> if (uri != null) model.importArtifact(uri)
+    }
+    val mappingImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> if (uri != null) model.importMapping(uri)
+    }
     LaunchedEffect(Unit) { model.refresh() }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -207,6 +213,23 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             if (recorded.stopped) {
                 if (!exported) {
                     ConveyOffer(
+                        purpose = "Inspect a developer-supplied APK for the recorded package",
+                        phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Secondary,
+                        outcome = ConveyOutcome.StateChange("Attach static name inventory; replacing the APK clears its mapping"),
+                        onInvoke = { apkImporter.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")) }
+                    ) { Text(if (importing) "Reading document" else if (recorded.staticArtifact == null) "Import authorized build APK" else "Replace build APK and clear its mapping") }
+                    if (recorded.staticArtifact != null) {
+                        ConveyOffer(
+                            purpose = "Import R8 or ProGuard mapping from this build",
+                            phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                            weight = ConveyWeight.Secondary,
+                            outcome = ConveyOutcome.StateChange("Attach supplied name candidates"),
+                            onInvoke = { mappingImporter.launch(arrayOf("text/plain", "application/octet-stream")) }
+                        ) { Text(if (importing) "Reading document" else "Import build mapping") }
+                    }
+                    if (importFailed) Text("Document rejected · Existing evidence retained")
+                    ConveyOffer(
                         purpose = "Import a trace from the cooperating application",
                         phase = when {
                             importing -> ConveyOfferPhase.Progress
@@ -223,10 +246,38 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         Text(when (phase) {
                             ConveyOfferPhase.Progress -> "Reading trace"
                             ConveyOfferPhase.Success -> "${recorded.traceReport?.events?.size ?: 0} supplied trace events"
-                            ConveyOfferPhase.Failure -> "Trace rejected · Retry with matching metadata report"
+                            ConveyOfferPhase.Failure -> "Document rejected · Retry trace import"
                             else -> "Import cooperating app trace"
                         })
                     }
+                }
+                recorded.staticArtifact?.let { artifact ->
+                    var staticQuery by rememberSaveable(artifact.sha256) { mutableStateOf("") }
+                    Text("Static build inventory · Package matches; build identity unverified")
+                    Text("SHA-256: " + artifact.sha256)
+                    Text("${artifact.dexFiles.size} DEX files · ${artifact.nativeLibraries.size} native libraries · ${artifact.symbols.size} names")
+                    if (artifact.truncated) Text("Inventory incomplete · ${artifact.skippedEntries.size} skipped entries")
+                    recorded.staticMapping?.let { mapping ->
+                        Text("Supplied mapping · ${mapping.candidates.size} candidates · Build association unverified")
+                        if (mapping.truncated) Text("Mapping truncated")
+                    }
+                    ConveyField(
+                        value = staticQuery, onValueChange = { staticQuery = it },
+                        label = "Filter static symbols", modifier = Modifier.fillMaxWidth()
+                    )
+                    val names = artifact.symbols.filter {
+                        it.name.contains(staticQuery, ignoreCase = true) || it.container.contains(staticQuery, ignoreCase = true)
+                    }
+                    names.take(12).forEach { symbol ->
+                        Text("${symbol.kind} · ${symbol.name}")
+                        Text(symbol.container)
+                        if (symbol.kind == "DEX_METHOD_REFERENCE") {
+                            val originals = recorded.staticMapping?.originals(symbol.name).orEmpty()
+                            originals.take(4).forEach { Text("Supplied candidate: $it") }
+                            if (originals.size > 1) Text("Ambiguous name · ${originals.size} candidates")
+                        }
+                    }
+                    if (names.size > 12) Text("${names.size} matches · 12 shown")
                 }
                 recorded.traceReport?.let { report ->
                     Text("Supplied trace · Not independently verified")
@@ -252,6 +303,21 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                             Text("${profile.site.category} · site ${profile.site.siteId}" +
                                 (profile.suppliedSymbol?.let { " · supplied: $it" } ?: ""))
                             Text("${profile.suggestedRole} · ${profile.occurrences} events · ${profile.failures} reported failures")
+                            profile.suppliedSymbol?.let { name ->
+                                val exact = recorded.staticArtifact?.symbols.orEmpty().filter {
+                                    it.name == name && when (profile.site.category.name) {
+                                        "JAVA_KOTLIN" -> it.kind == "DEX_METHOD_REFERENCE"
+                                        "NATIVE", "FLUTTER" -> it.kind == "ELF_DEFINED_FUNCTION"
+                                        else -> false
+                                    }
+                                }
+                                if (exact.isNotEmpty()) Text("Static name matches: ${exact.size} · Not verified identity")
+                                if (profile.site.category.name == "JAVA_KOTLIN") {
+                                    val originals = recorded.staticMapping?.originals(name).orEmpty()
+                                    originals.take(4).forEach { Text("Supplied original candidate: $it") }
+                                    if (originals.size > 1) Text("Ambiguous mapping · ${originals.size} candidates")
+                                }
+                            }
                             profile.lowerMedianNanos?.let {
                                 Text("Lower median ${it}ns · ${profile.measuredDurations} timed events")
                             }
@@ -287,7 +353,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     modifier = Modifier.fillMaxWidth()
                 ) { phase ->
                     Text(when (phase) {
-                        ConveyOfferPhase.Progress -> if (importing) "Waiting for trace" else "Exporting JSON"
+                        ConveyOfferPhase.Progress -> if (importing) "Waiting for document" else "Exporting JSON"
                         ConveyOfferPhase.Success -> "JSON exported"
                         ConveyOfferPhase.Failure -> "Export failed · Retry"
                         else -> "Export JSON"

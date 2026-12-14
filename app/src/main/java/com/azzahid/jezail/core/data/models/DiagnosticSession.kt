@@ -26,7 +26,9 @@ data class DiagnosticSession(
     val interrupted: Boolean = false,
     val startedAtElapsedRealtimeMillis: Long? = null,
     val uiEvents: List<DiagnosticUiEvent>? = null,
-    val uiEventsTruncated: Boolean = false
+    val uiEventsTruncated: Boolean = false,
+    val staticArtifact: StaticArtifactInventory? = null,
+    val staticMapping: StaticNameMapping? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {

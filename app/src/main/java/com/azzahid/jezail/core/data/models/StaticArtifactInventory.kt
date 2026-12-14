@@ -1,0 +1,233 @@
+package com.azzahid.jezail.core.data.models
+
+import java.io.File
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+/** Names present in a supplied artifact, not recovered source or observed calls. */
+data class StaticSymbol(val container: String, val name: String, val kind: String)
+data class StaticArtifactInventory(
+    val sha256: String,
+    val dexFiles: List<String>,
+    val nativeLibraries: List<String>,
+    val symbols: List<StaticSymbol>,
+    val skippedEntries: List<String>,
+    val truncated: Boolean
+)
+
+/** Bounded static metadata reader; no execution or instruction decoding. */
+internal object StaticArtifactReader {
+    const val MAX_ARCHIVE_BYTES = 128L * 1024 * 1024
+    private const val MAX_ENTRY_BYTES = 32 * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
+    private const val MAX_ENTRIES = 256
+    private const val MAX_SYMBOLS = 4096
+    private const val MAX_TABLE_ROWS = 1_000_000
+    private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
+    private val libPath = Regex("lib/[A-Za-z0-9_-]+/[A-Za-z0-9_.+-]+\\.so")
+    private val identifier = Regex("[A-Za-z0-9_.$<>]+")
+
+    /** Copy the chosen document into private scratch storage with a hard limit. */
+    fun copyBounded(input: InputStream, target: File) {
+        target.outputStream().use { output ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                require(total <= MAX_ARCHIVE_BYTES)
+                output.write(buffer, 0, n)
+            }
+        }
+    }
+
+    /** Inspect only conventional code entries, never unpack archive paths to disk. */
+    fun read(apk: File): StaticArtifactInventory {
+        require(apk.length() in 1..MAX_ARCHIVE_BYTES)
+        val digest = MessageDigest.getInstance("SHA-256")
+        apk.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        val dex = mutableListOf<String>()
+        val libraries = mutableListOf<String>()
+        val skipped = mutableListOf<String>()
+        val symbols = linkedSetOf<StaticSymbol>()
+        var truncated = false
+        var total = 0L
+        var dexSymbolCount = 0
+        var elfSymbolCount = 0
+        ZipFile(apk).use { zip ->
+            val all = zip.entries()
+            var entryCount = 0
+            val seen = mutableSetOf<String>()
+            while (all.hasMoreElements()) {
+                val entry = all.nextElement()
+                require(++entryCount <= 100_000)
+                val name = entry.name
+                val isDex = dexPath.matches(name)
+                if (!isDex && !libPath.matches(name)) continue
+                require(name.length <= 256 && seen.add(name))
+                if (dex.size + libraries.size >= MAX_ENTRIES) {
+                    truncated = true
+                    break
+                }
+                if (isDex) dex.add(name) else libraries.add(name)
+                val remaining = MAX_SYMBOLS / 2 - if (isDex) dexSymbolCount else elfSymbolCount
+                if (remaining <= 0 || entry.size !in 1..MAX_ENTRY_BYTES.toLong() ||
+                    total + entry.size > MAX_TOTAL_BYTES) {
+                    skipped.add(name)
+                    truncated = true
+                    continue
+                }
+                val content = zip.getInputStream(entry).use { input ->
+                    val data = ByteArray(entry.size.toInt())
+                    var cursor = 0
+                    while (cursor < data.size) {
+                        val n = input.read(data, cursor, data.size - cursor)
+                        require(n > 0)
+                        cursor += n
+                    }
+                    require(input.read() == -1)
+                    data
+                }
+                total += content.size
+                try {
+                    val available = minOf(remaining, 1024)
+                    val result = if (isDex) dexNames(content, available) else elfNames(content, available)
+                    val kind = if (isDex) "DEX_METHOD_REFERENCE" else "ELF_DEFINED_FUNCTION"
+                    result.first.forEach { symbols.add(StaticSymbol(name, it, kind)) }
+                    if (isDex) dexSymbolCount += result.first.size else elfSymbolCount += result.first.size
+                    if (result.second) truncated = true
+                } catch (_: IllegalArgumentException) {
+                    skipped.add(name)
+                    truncated = true
+                }
+            }
+        }
+        require(dex.isNotEmpty() || libraries.isNotEmpty())
+        return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated)
+    }
+
+    /** Checked little-endian scalar and table access. */
+    private class Binary(val data: ByteArray) {
+        private val bytes = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        fun check(p: Long, n: Long) { require(p >= 0 && n >= 0 && p <= data.size.toLong() - n) }
+        fun u8(p: Long): Int { check(p, 1); return data[p.toInt()].toInt() and 255 }
+        fun u16(p: Long): Int { check(p, 2); return bytes.getShort(p.toInt()).toInt() and 65535 }
+        fun u32(p: Long): Long { check(p, 4); return bytes.getInt(p.toInt()).toLong() and 0xffffffffL }
+        fun u64(p: Long): Long { check(p, 8); return bytes.getLong(p.toInt()).also { require(it >= 0) } }
+        fun table(p: Long, count: Long, stride: Long) {
+            require(count in 0..MAX_TABLE_ROWS.toLong() && stride in 1..256)
+            check(p, count * stride)
+        }
+        fun ascii(p: Long, end: Long): String? {
+            require(p in 0 until end && end <= data.size)
+            var cursor = p
+            while (cursor < end && cursor - p <= 160) {
+                val c = u8(cursor)
+                if (c == 0) return String(data, p.toInt(), (cursor - p).toInt(), Charsets.US_ASCII)
+                if (c !in 33..126) return null
+                cursor++
+            }
+            return null
+        }
+    }
+
+    /** DEX 035–040 method references; overloads share names. No method bodies are read. */
+    internal fun dexNames(data: ByteArray, limit: Int): Pair<List<String>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val sc = b.u32(56); val strings = b.u32(60)
+        val tc = b.u32(64); val types = b.u32(68)
+        val mc = b.u32(88); val methods = b.u32(92)
+        b.table(strings, sc, 4); b.table(types, tc, 4); b.table(methods, mc, 8)
+        val names = linkedSetOf<String>()
+        fun string(index: Long): String? {
+            require(index in 0 until sc)
+            var p = b.u32(strings + index * 4)
+            var done = false
+            repeat(5) {
+                if (!done) {
+                    val n = b.u8(p++)
+                    if (n and 128 == 0) done = true
+                }
+            }
+            require(done)
+            return b.ascii(p, data.size.toLong())
+        }
+        for (i in 0 until mc) {
+            val p = methods + i * 8
+            val owner = b.u16(p).toLong()
+            require(owner in 0 until tc)
+            val descriptor = string(b.u32(types + owner * 4)) ?: continue
+            val method = string(b.u32(p + 4)) ?: continue
+            if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) continue
+            val name = descriptor.substring(1, descriptor.length - 1).replace('/', '.') + "." + method
+            if (name.length > 160 || !identifier.matches(name)) continue
+            if (name !in names && names.size >= limit) return names.toList() to true
+            names.add(name)
+        }
+        return names.toList() to false
+    }
+
+    /** ELF32/64 little-endian defined function names from available symbol-table sections. */
+    internal fun elfNames(data: ByteArray, limit: Int): Pair<List<String>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 52 && b.u8(0) == 127 && String(data, 1, 3, Charsets.US_ASCII) == "ELF")
+        val wide = when (b.u8(4)) { 1 -> false; 2 -> true; else -> throw IllegalArgumentException("ELF class") }
+        require(b.u8(5) == 1 && b.u8(6) == 1)
+        val shoff = if (wide) b.u64(40) else b.u32(32)
+        val stride = b.u16(if (wide) 58 else 46).toLong()
+        val count = b.u16(if (wide) 60 else 48).toLong()
+        if (shoff == 0L && count == 0L) return emptyList<String>() to false
+        require(count in 1..4096 && stride == (if (wide) 64L else 40L))
+        b.table(shoff, count, stride)
+        fun offset(p: Long) = if (wide) b.u64(p + 24) else b.u32(p + 16)
+        fun size(p: Long) = if (wide) b.u64(p + 32) else b.u32(p + 20)
+        val names = linkedSetOf<String>()
+        var totalRows = 0L
+        for (i in 0 until count) {
+            val p = shoff + i * stride
+            val type = b.u32(p + 4)
+            if (type != 2L && type != 11L) continue
+            val start = offset(p); val length = size(p)
+            val entry = if (wide) b.u64(p + 56) else b.u32(p + 36)
+            require(entry == (if (wide) 24L else 16L) && length % entry == 0L)
+            b.table(start, length / entry, entry)
+            totalRows += length / entry
+            require(totalRows <= MAX_TABLE_ROWS)
+            val link = b.u32(p + (if (wide) 40 else 24))
+            require(link in 0 until count)
+            val strings = shoff + link * stride
+            require(b.u32(strings + 4) == 3L)
+            val stringStart = offset(strings); val stringSize = size(strings)
+            b.check(stringStart, stringSize)
+            for (j in 0 until length / entry) {
+                val item = start + j * entry
+                val info = b.u8(item + (if (wide) 4 else 12))
+                val section = b.u16(item + (if (wide) 6 else 14))
+                if (info and 15 != 2 || section == 0 || section.toLong() >= count) continue
+                val nameOffset = b.u32(item)
+                if (nameOffset == 0L) continue
+                require(nameOffset < stringSize)
+                val name = b.ascii(stringStart + nameOffset, stringStart + stringSize) ?: continue
+                if (!identifier.matches(name)) continue
+                if (name !in names && names.size >= limit) return names.toList() to true
+                names.add(name)
+            }
+        }
+        return names.toList() to false
+    }
+}

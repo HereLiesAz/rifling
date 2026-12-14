@@ -1,0 +1,11 @@
+# Static build analysis
+
+For an application you control or are authorized to examine, stop the recording and select its build APK. Android's archive package parser must report the recorded package. The package match does not prove the APK is the installed build. Rifling stores the SHA-256 fingerprint of the supplied document, not the APK itself. A temporary private cache copy is deleted after inspection. No code is loaded or executed.
+
+The bounded reader inventories conventional classes*.dex and lib/<ABI>/*.so entries. DEX 035–040 method reference names include external references and do not establish definitions, overload signatures or calls. ELF32/64 little-endian symbol tables provide defined function names when present; stripped libraries, unsupported formats and skipped entries may yield incomplete inventories. This is name-level native matching, not address symbolication, disassembly or Flutter AOT recovery. Limits: 128 MiB archive, 32 MiB per code entry, 64 MiB total expanded code, 256 listed code entries and 4096 retained names (2048 per code kind and 1024 per entry). Invalid or omitted entries are identified where possible. Unsupported names are omitted.
+
+Import the matching developer-supplied R8/ProGuard mapping as a second document. Class and method names are indexed with ambiguity retained, including overloaded/inlined candidates sharing an obfuscated name. Fields, line-aware retrace and advanced R8 metadata are not implemented. The mapping is bounded to 8 MiB and 8192 candidate pairs. Its SHA-256 is recorded independently. It is not independently verified against the APK. Replacing an APK clears the old mapping. An unsuccessful import leaves existing evidence intact.
+
+The session screen searches static names and shows exact trace-symbol matches, when supplied, and original-name candidates from the mapping. The exported JSON retains separate staticArtifact and staticMapping fields alongside raw trace and derived behavior analysis. No inferred alias overwrites an original identifier. All data remains local until explicit document export.
+
+Format references: [Android DEX](https://source.android.com/docs/core/runtime/dex-format), [R8 mapping format](https://r8.googlesource.com/r8/+/main/doc/retrace.md), [ELF gABI symbol tables](https://refspecs.linuxfoundation.org/elf/gabi4+/ch4.symtab.html).
