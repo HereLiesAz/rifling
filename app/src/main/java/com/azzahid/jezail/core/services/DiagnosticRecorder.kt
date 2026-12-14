@@ -24,9 +24,12 @@ import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
+import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
 import com.google.gson.Gson
+import com.topjohnwu.superuser.Shell
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -274,7 +277,15 @@ internal class DiagnosticRecorder private constructor(private val application: A
             uiEvents = if (request.captureUi) emptyList() else null,
             targetBuildKind = target.kind,
             targetLastUpdateTime = target.lastUpdateTime,
-            sessionId = UUID.randomUUID().toString()
+            sessionId = UUID.randomUUID().toString(),
+            capabilities = DiagnosticCapabilities.resolve(CapabilityInputs(
+                sdkInt = Build.VERSION.SDK_INT,
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                targetBuildKind = target.kind,
+                accessibilityConnected = _accessibilityConnected.value,
+                notificationsAvailable = true, // verified a few lines above; recording would not have begun otherwise
+                rootAvailable = runCatching { Shell.getCachedShell()?.isRoot }.getOrNull()
+            ))
         ))
         _exportFailed.value = false
         _importFailed.value = false

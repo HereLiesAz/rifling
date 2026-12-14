@@ -52,7 +52,9 @@ data class DiagnosticSession(
     val comparisonCandidate: BuildFingerprint? = null,
     val foldedProfile: DiagnosticFoldedProfile? = null,
     /** Random identifier assigned when a session begins; null only for sessions recorded before it existed. */
-    val sessionId: String? = null
+    val sessionId: String? = null,
+    /** What the device and target allowed when the session began; null for sessions recorded before this existed. */
+    val capabilities: DiagnosticCapabilityReport? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
