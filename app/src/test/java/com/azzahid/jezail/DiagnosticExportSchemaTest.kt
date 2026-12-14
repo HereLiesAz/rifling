@@ -76,7 +76,8 @@ class DiagnosticExportSchemaTest {
 
     @Test
     fun `sample, ui event, trace and log rows keep their field names`() {
-        val doc = DiagnosticExport.toJson(session)
+        val redacted = DiagnosticRedaction.apply(session, TextRedactor())
+        val doc = DiagnosticExport.toJson(redacted.session, redaction = redacted.report)
         assertTrue(doc["samples"].asJsonArray[0].asJsonObject.keySet().containsAll(setOf("elapsedMillis", "observation", "processSnapshot")))
         assertTrue(doc["uiEvents"].asJsonArray[0].asJsonObject.keySet().containsAll(setOf("elapsedMillis", "kind")))
         assertTrue(doc["traceReport"].asJsonObject["events"].asJsonArray[0].asJsonObject.keySet().containsAll(setOf("category", "siteId", "elapsedNanos")))
