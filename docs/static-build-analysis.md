@@ -28,6 +28,16 @@ Newly imported APKs also undergo read-only verification using Android's [apksig]
 
 Version-4 cooperating trace reports can now carry normalized native and Flutter AOT frame locations. The stack browser and export reuse the exact ELF range lookup only when the report's claimed APK fingerprint matches the imported baseline. See [Trace format](trace-format.md). This adds offline symbolication, not live unwinding or recovery of stripped names.
 
+## What the static inventory records
+
+All of this is read from a supplied or installed APK without running any of its code, and all of it is names and counts, not behaviour.
+
+- **DEX classes** (`dex_classes` in the MCP report, `dexClasses` in the export): for each class definition, the class and superclass names, access flags, and counts of static and instance fields and direct and virtual methods. At most 2048 classes; names that are not plain identifiers are skipped; a cut-off list is flagged as truncated.
+- **Native libraries** (`native_needs`): per library, the shared libraries it asks the dynamic linker for (`DT_NEEDED`, at most 64) and the names it leaves undefined in its dynamic symbol table (`imports`, global or weak, at most 256, the alphabetically first when there are more). An import is a name the library expects another object to provide; nothing resolves it to a library, and it is not evidence the function is called.
+- **Declared dependencies and SBOM** (`dependencies`, export `sbom`): libraries named by `META-INF/maven/*/*/pom.properties` and `META-INF/*.version` files, written as a CycloneDX 1.5 document with a package URL only for Maven coordinates. Shaded, obfuscated or statically linked code carries no metadata, so the list is never complete, and no vulnerability data is included or implied. An installed base-and-split set gets one merged SBOM labelled with the set scope and combined digest; a single supplied artifact's SBOM is never replaced by it.
+- **Permissions** (`permissionAnalysis`): declared permissions split into documented runtime permissions by group and unclassified names, against the API 36 list bundled with Rifling. Declared, not granted.
+- **Mapping check** (`mappingAssociation`): when both an R8/ProGuard mapping and an APK were supplied, how many of the APK's DEX class names appear as obfuscated names in the mapping. Overlap says the mapping is plausible for this APK, never that it is the build's own mapping; no overlap with a complete class list suggests a different build, and with a cut-off list it is weak evidence.
+
 ## Installed APK sets
 
 With root, the session section can analyse every installed APK of the recorded package (`pm path`): the base and its splits. Paths are validated (plain absolute `.apk` paths in one install directory, exactly one `base.apk`), each file is copied read-only into private scratch storage, read with the same bounded reader as a supplied APK, and deleted. Nothing is installed, modified or executed. The result keeps one inventory per artifact (name, role, SHA-256, DEX files, native libraries, symbols) and a combined digest over the sorted `name:sha256` lines; paths such as `classes.dex` repeat across splits and are never merged. The export carries `staticArtifactSet` and the MCP section `apk_artifacts`. Limits: 32 artifacts and 512 MiB in total, 128 MiB per artifact.
