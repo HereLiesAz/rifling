@@ -364,7 +364,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     if (logcatCollector != null) {
                         val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
                         if (pids.isNotEmpty()) {
-                            val lines = withContext(Dispatchers.IO) { pids.flatMap(::dumpLogcat) }
+                            val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
                             val added = logcatCollector.accept(lines, pids.toSet())
                             val current = _session.value
                             val next = current?.withLogcat(added, logcatCollector.truncated)
