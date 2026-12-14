@@ -42,5 +42,5 @@ A profileable release build is classified from the public `isProfileableByShell`
 - Free-form text is redacted on a best-effort basis before it is saved or exported; trace symbol names and static symbols are not rewritten.
 - Logcat is not collected.
 - Obfuscated builds need an operator-supplied mapping; lookup is by name and does not verify that the mapping belongs to the artifact.
-- Split APKs are analysed one artifact at a time; combined base-plus-split analysis is not implemented.
+- A supplied APK is analysed on its own. The installed base and split APKs of the recorded package can be analysed together (root required): each keeps its own name, role, digest and inventory and the set has a combined digest. Operator-supplied split documents, cross-artifact comparison and per-artifact build fingerprints are not implemented. Package identity of a set is a claim that its APKs share one install directory and that the base matches the package name; it is not a signature check.
 - The Frida pin supports `arm64` and `x86_64` only. The pinned digests were computed from the official release assets and not cross-checked against an independent source.
