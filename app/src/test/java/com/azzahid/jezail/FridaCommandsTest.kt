@@ -1,0 +1,90 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
+import com.azzahid.jezail.features.managers.FridaCommands
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** P0.4: the Frida server listens on loopback and nothing configurable can inject shell syntax. */
+class FridaCommandsTest {
+
+    private val path = "/data/local/tmp/.jezail/frida/frida-server"
+
+    @Test
+    fun `binary names are an allowlist`() {
+        assertTrue(FridaCommands.isValidBinaryName("frida-server"))
+        assertTrue(FridaCommands.isValidBinaryName("frida_server-17.31.1"))
+        listOf("", " ", "a b", "x;reboot", "x&&id", "\$(id)", "`id`", "a'b", "../x", "..", ".", "a/b", "-rf", "x\ny", "a".repeat(65))
+            .forEach { assertFalse("'$it' must be rejected", FridaCommands.isValidBinaryName(it)) }
+    }
+
+    @Test
+    fun `requireValidBinaryName rejects injection`() {
+        try {
+            FridaCommands.requireValidBinaryName("frida-server; reboot")
+            fail("expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test
+    fun `ports outside the unprivileged range are rejected`() {
+        assertEquals(27042, FridaCommands.requireValidPort(27042))
+        listOf(-1, 0, 80, 1023, 65536, Int.MAX_VALUE).forEach {
+            try {
+                FridaCommands.requireValidPort(it)
+                fail("port $it must be rejected")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+    }
+
+    @Test
+    fun `start command listens on loopback by default`() {
+        val cmd = FridaCommands.startCommand(path, 27042)
+        assertTrue(cmd, cmd.contains("-l 127.0.0.1:27042"))
+        assertFalse(cmd, cmd.contains("0.0.0.0"))
+    }
+
+    @Test
+    fun `all interfaces only when passed explicitly`() {
+        assertTrue(FridaCommands.startCommand(path, 27042, ALL_INTERFACES_HOST).contains("-l 0.0.0.0:27042"))
+    }
+
+    @Test
+    fun `arbitrary listen addresses are refused`() {
+        try {
+            FridaCommands.startCommand(path, 27042, "10.0.0.5; id")
+            fail("expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test
+    fun `quote neutralises single quotes`() {
+        assertEquals("'abc'", FridaCommands.quote("abc"))
+        assertEquals("'a'\\''b'", FridaCommands.quote("a'b"))
+    }
+
+    @Test
+    fun `process pattern is anchored to the exact binary path`() {
+        val p = FridaCommands.processPattern(path)
+        assertEquals("^/data/local/tmp/\\.jezail/frida/frida-server( |$)", p)
+        val re = Regex(p)
+        assertTrue(re.containsMatchIn("$path -l 127.0.0.1:27042"))
+        assertTrue(re.containsMatchIn(path))
+        assertFalse(re.containsMatchIn("/system/bin/sh -c $path"))
+        assertFalse(re.containsMatchIn("${path}x -l 1"))
+        assertFalse(re.containsMatchIn("/data/local/tmp/xjezail/frida/frida-server"))
+    }
+
+    @Test
+    fun `terminate and status commands use the quoted anchored pattern`() {
+        assertTrue(FridaCommands.terminateCommand(path).startsWith("pkill -f '^"))
+        assertTrue(FridaCommands.terminateCommand(path, force = true).startsWith("pkill -9 -f '^"))
+        assertTrue(FridaCommands.isRunningCommand(path).startsWith("pgrep -f '^"))
+    }
+}

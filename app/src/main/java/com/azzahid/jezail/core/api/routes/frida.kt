@@ -4,6 +4,7 @@ import com.azzahid.jezail.JezailApp
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.models.Failure
 import com.azzahid.jezail.core.data.models.Success
+import com.azzahid.jezail.features.managers.FridaCommands
 import com.azzahid.jezail.features.managers.FridaManager
 import io.github.smiley4.ktoropenapi.get
 import io.github.smiley4.ktoropenapi.post
@@ -51,7 +52,8 @@ fun Route.fridaRoutes() {
             }
         }) {
             fridaRouteMutex.withLock {
-                val port = call.request.queryParameters["port"]?.toIntOrNull()
+                val raw = call.request.queryParameters["port"]
+                val port = raw?.let { requireNotNull(it.toIntOrNull()) { "port must be an integer" } }
                 FridaManager.start(port)
                 call.respond(Success(data = "Frida server started"))
             }
@@ -61,7 +63,7 @@ fun Route.fridaRoutes() {
             description = "Stop the Frida server"
         }) {
             fridaRouteMutex.withLock {
-                FridaManager.stop()
+                check(FridaManager.stop()) { "Frida server did not stop" }
                 call.respond(Success(data = "Frida server stopped"))
             }
         }
@@ -110,8 +112,14 @@ fun Route.fridaRoutes() {
             }
         }) {
             val body = Json.parseToJsonElement(call.receiveText()).jsonObject
-            body["port"]?.jsonPrimitive?.intOrNull?.let { Preferences.fridaPort = it }
-            body["binaryName"]?.jsonPrimitive?.content?.let { Preferences.fridaBinaryName = it }
+            body["port"]?.jsonPrimitive?.let {
+                Preferences.fridaPort = FridaCommands.requireValidPort(
+                    requireNotNull(it.intOrNull) { "port must be an integer" }
+                )
+            }
+            body["binaryName"]?.jsonPrimitive?.content?.let {
+                Preferences.fridaBinaryName = FridaCommands.requireValidBinaryName(it)
+            }
             call.respond(Success(mapOf(
                 "port" to Preferences.fridaPort,
                 "binaryName" to Preferences.fridaBinaryName

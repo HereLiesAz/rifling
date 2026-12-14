@@ -77,6 +77,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - Risk: web UI on another origin (dev server) breaks; allowed origins must be configurable.
 
 ### P0.4 Frida listener, input validation, lifecycle
+- **Status (code written, NOT verified; CI pending):** new `FridaCommands` (allowlist for binary name, port 1024–65535, quoting, anchored process pattern); loopback listen unless LAN exposure is enabled (D1); `start` refuses when already running; `stop` polls, escalates to `-9`, and returns whether the server is really gone, the route returns 409 when it is not; routes validate `port`/`binaryName`; `HttpServerService` stops Frida on stop/destroy (off the main thread) and `MainViewModel.regeneratePin` stops it on revocation. Not done: pid tracking (uses an anchored `pgrep/pkill -f` on the exact binary path instead), converting GET start/stop/install to POST, a command-runner seam to unit-test `FridaManager` lifecycle itself (only `FridaCommands` is tested).
 - [ ] a. `-l 127.0.0.1:$port` (`FridaManager.kt:100`); LAN only via D1 opt-in.
 - [ ] b. Validate port range; `binaryName` against `[A-Za-z0-9._-]+`; quote all shell args.
 - [ ] c. Track pid; drop `pkill -f` / `killall`; `stop()` verifies termination; route returns failure when not stopped (`routes/frida.kt:64`).

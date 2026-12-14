@@ -24,6 +24,7 @@ import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.models.ServerStatus
 import com.azzahid.jezail.core.utils.getLocalIpAddress
 import com.azzahid.jezail.features.managers.AuthManager
+import com.azzahid.jezail.features.managers.FridaManager
 
 class HttpServerService : Service() {
 
@@ -112,7 +113,16 @@ class HttpServerService : Service() {
         }
     }
 
+    /** The Frida server has no authentication of its own: it must not outlive the server that gates it. */
+    private fun stopFridaOffMainThread() {
+        Thread {
+            runCatching { FridaManager.stop() }
+                .onFailure { Log.w(TAG, "Frida cleanup failed", it) }
+        }.start()
+    }
+
     private fun stopHttpServer() {
+        stopFridaOffMainThread()
         try {
             httpServer.stop(gracePeriodMillis = 1000, timeoutMillis = 5000)
             isServerRunning = false
@@ -180,6 +190,7 @@ class HttpServerService : Service() {
 
     override fun onDestroy() {
         Log.d(TAG, "Service destroyed")
+        stopFridaOffMainThread()
         httpServer.stop(gracePeriodMillis = 1000, timeoutMillis = 5000)
         super.onDestroy()
     }

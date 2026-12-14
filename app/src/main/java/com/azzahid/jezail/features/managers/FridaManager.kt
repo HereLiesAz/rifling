@@ -1,6 +1,7 @@
 package com.azzahid.jezail.features.managers
 
 import android.content.Context
+import com.azzahid.jezail.core.api.serverBindHost
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.services.withRootFS
 import com.azzahid.jezail.core.utils.downloadFile
@@ -13,8 +14,12 @@ import javax.net.ssl.HttpsURLConnection
 
 object FridaManager {
     private const val TAG = "FridaManager"
+    private const val STOP_POLLS = 10
+    private const val STOP_POLL_MILLIS = 200L
     val rootPath = File("/data/local/tmp/.jezail/frida")
-    val fridaBinaryPath: File get() = File(rootPath, Preferences.fridaBinaryName)
+    /** Validated: a configured name can neither escape [rootPath] nor carry shell syntax. */
+    val fridaBinaryPath: File
+        get() = File(rootPath, FridaCommands.requireValidBinaryName(Preferences.fridaBinaryName))
 
     private val supportedAbi = listOf("arm64", "arm", "x86", "x86_64")
 
@@ -48,7 +53,7 @@ object FridaManager {
 
     fun getCurrentVersion(): String? {
         return runCatching {
-            val result = Shell.cmd("$fridaBinaryPath --version").exec()
+            val result = Shell.cmd("${FridaCommands.quote(fridaBinaryPath.absolutePath)} --version").exec()
             if (result.isSuccess) {
                 result.out.firstOrNull()?.trim()
             } else {
@@ -93,11 +98,13 @@ object FridaManager {
     }
 
     fun start(port: Int? = null) {
-        require(fridaBinaryPath.exists())
-        val chosenPort = port ?: Preferences.fridaPort
+        val binary = fridaBinaryPath
+        require(binary.exists())
+        val chosenPort = FridaCommands.requireValidPort(port ?: Preferences.fridaPort)
+        check(!isRunning()) { "Frida server is already running" }
         val result = Shell.cmd(
-            "chmod +x ${fridaBinaryPath.absolutePath}",
-            "nohup ${fridaBinaryPath.absolutePath} -l 0.0.0.0:$chosenPort &"
+            "chmod +x ${FridaCommands.quote(binary.absolutePath)}",
+            FridaCommands.startCommand(binary.absolutePath, chosenPort, serverBindHost(Preferences.exposeLan))
         ).exec()
         if (!result.isSuccess) {
             val msg = buildString {
@@ -115,16 +122,25 @@ object FridaManager {
         }
     }
 
+    private fun isRunning(): Boolean =
+        Shell.cmd(FridaCommands.isRunningCommand(fridaBinaryPath.absolutePath)).exec().isSuccess
+
+    /** Terminates the server and reports whether it is actually gone. Returns true if it was not running. */
     fun stop(): Boolean {
-        val name = Preferences.fridaBinaryName
-        Shell.cmd("pkill -f $name", "killall $name").exec()
-        return !Shell.cmd("pgrep $name").exec().isSuccess
+        val path = fridaBinaryPath.absolutePath
+        Shell.cmd(FridaCommands.terminateCommand(path)).exec()
+        repeat(STOP_POLLS) {
+            if (!isRunning()) return true
+            Thread.sleep(STOP_POLL_MILLIS)
+        }
+        Shell.cmd(FridaCommands.terminateCommand(path, force = true)).exec()
+        Thread.sleep(STOP_POLL_MILLIS)
+        return !isRunning()
     }
 
     fun getStatus(): Map<String, Any> {
-        val name = Preferences.fridaBinaryName
         return mapOf(
-            "isRunning" to Shell.cmd("pgrep $name").exec().isSuccess,
+            "isRunning" to isRunning(),
             "port" to Preferences.fridaPort,
             "version" to (getCurrentVersion() ?: "not installed")
         )
