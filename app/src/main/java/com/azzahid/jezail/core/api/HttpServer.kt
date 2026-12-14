@@ -174,6 +174,10 @@ fun Application.configureRouting() {
                 call.respond(BadRequest, Failure(error = "Missing pin"))
                 return@post
             }
+            if (AuthManager.isLockedOut()) {
+                call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts; try again later"))
+                return@post
+            }
             val token = AuthManager.pair(pin)
             if (token != null) {
                 call.response.cookies.append(
@@ -319,19 +323,19 @@ fun Application.configureServer() {
         }
 
         exception<IllegalAccessException> { call, cause ->
-            call.respond(BadRequest, Failure(error = cause.message ?: "Access denied"))
+            call.respond(Forbidden, Failure(error = cause.message ?: "Access denied"))
             Log.w(
                 TAG,
-                "Bad Request (400) - IllegalAccessException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
+                "Forbidden (403) - IllegalAccessException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
                 cause
             )
         }
 
         exception<SecurityException> { call, cause ->
-            call.respond(BadRequest, Failure(error = cause.message ?: "Security error"))
+            call.respond(Forbidden, Failure(error = cause.message ?: "Security error"))
             Log.w(
                 TAG,
-                "Bad Request (400) - SecurityException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
+                "Forbidden (403) - SecurityException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
                 cause
             )
         }
