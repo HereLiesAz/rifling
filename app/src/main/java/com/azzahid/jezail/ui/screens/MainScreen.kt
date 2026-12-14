@@ -2,16 +2,13 @@ package com.azzahid.jezail.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,16 +16,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.core.data.Preferences
+import com.azzahid.jezail.core.data.models.PermissionStatus
 import com.azzahid.jezail.ui.permissions.PermissionsViewModel
 import com.azzahid.jezail.ui.theme.Monospace
 import compose.conveyance.ConveySystem
@@ -47,6 +43,8 @@ import compose.conveyance.foundation.ConveyField
 import compose.conveyance.foundation.ConveyGate
 import compose.conveyance.foundation.ConveyOffer
 import compose.conveyance.foundation.ConveyOfferPhase
+import compose.conveyance.foundation.ConveyOutcome
+import compose.conveyance.foundation.ConveyState
 import compose.conveyance.foundation.conveyGateLocation
 
 @Composable
@@ -71,9 +69,13 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
 
+    var pendingPermission by rememberSaveable { mutableStateOf<String?>(null) }
+    var refusedPermission by rememberSaveable { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) {
+    ) { granted ->
+        refusedPermission = if (granted) null else pendingPermission
+        pendingPermission = null
         permissionsViewModel.refreshPermissions(context)
     }
 
@@ -147,51 +149,12 @@ fun MainScreen(
                 item { SectionLabel("Security") }
 
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Authentication", style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = isAuthEnabled, onCheckedChange = onToggleAuth)
-                    }
-                    Divider()
-                }
-
-                item {
-                    AnimatedVisibility(visible = isAuthEnabled) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        "Pairing PIN",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = authPin,
-                                        fontFamily = Monospace,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        letterSpacing = 6.sp
-                                    )
-                                }
-                                TextButton(onClick = onRegeneratePin) {
-                                    Text("Regenerate")
-                                }
-                            }
-                            Divider()
-                        }
-                    }
+                    SecurityOffers(
+                        isAuthEnabled = isAuthEnabled,
+                        authPin = authPin,
+                        onToggleAuth = onToggleAuth,
+                        onRegeneratePin = onRegeneratePin
+                    )
                 }
 
                 if (!isRooted) {
@@ -216,51 +179,35 @@ fun MainScreen(
 
                 item { SectionLabel("Permissions") }
 
-                val grantedCount = permissionsViewModel.permissionsState.count { it.isGranted }
-                val totalCount = permissionsViewModel.permissionsState.size
+                val permissions = permissionsViewModel.permissionsState
+                val grantedCount = permissions.count { it.isGranted }
 
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    ConveyOffer(
+                        purpose = "Refresh permission status",
+                        phase = ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Supporting,
+                        outcome = ConveyOutcome.StateChange("Refresh observed permission status"),
+                        modifier = Modifier.fillMaxWidth(),
+                        onInvoke = { permissionsViewModel.refreshPermissions(context) }
                     ) {
-                        Text(
-                            "$grantedCount / $totalCount granted",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        TextButton(onClick = { permissionsViewModel.refreshPermissions(context) }) {
-                            Text("Refresh")
-                        }
+                        Text("$grantedCount / ${permissions.size} granted · Refresh")
                     }
-                    Divider()
                 }
 
-                items(permissionsViewModel.permissionsState.filter { !it.isGranted }) { permission ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(permission.displayName, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                permission.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                items(permissions, key = { it.permission }) { permission ->
+                    PermissionOffer(
+                        permission = permission,
+                        pendingPermission = pendingPermission,
+                        wasRefused = refusedPermission == permission.permission,
+                        onRequest = {
+                            if (pendingPermission == null && !permission.isGranted) {
+                                refusedPermission = null
+                                pendingPermission = permission.permission
+                                permissionLauncher.launch(permission.permission)
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        TextButton(onClick = { permissionLauncher.launch(permission.permission) }) {
-                            Text("Grant")
-                        }
-                    }
-                    Divider()
+                    )
                 }
 
                 item { Spacer(Modifier.height(32.dp)) }
@@ -352,4 +299,89 @@ internal fun ServiceRow(
         }
     }
     Divider()
+}
+
+/** Keep authentication state and the consequence of each existing action on its own offer. */
+@Composable
+internal fun SecurityOffers(
+    isAuthEnabled: Boolean,
+    authPin: String,
+    onToggleAuth: (Boolean) -> Unit,
+    onRegeneratePin: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConveyOffer(
+            purpose = if (isAuthEnabled) "Disable authentication" else "Enable authentication",
+            phase = ConveyOfferPhase.Invite,
+            phaseDescription = { if (isAuthEnabled) "Authentication enabled" else "Authentication disabled" },
+            outcome = ConveyOutcome.StateChange("Change server authentication requirement"),
+            weight = ConveyWeight.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+            onInvoke = { onToggleAuth(!isAuthEnabled) }
+        ) {
+            Text(
+                if (isAuthEnabled) "Authentication on · Disable (allow unauthenticated access)"
+                else "Authentication off · Enable (require pairing)"
+            )
+        }
+        if (isAuthEnabled) {
+            ConveyOffer(
+                purpose = "Regenerate pairing PIN and revoke existing tokens",
+                phase = ConveyOfferPhase.Invite,
+                outcome = ConveyOutcome.StateChange("Replace the pairing PIN and revoke existing tokens"),
+                weight = ConveyWeight.Tertiary,
+                modifier = Modifier.fillMaxWidth(),
+                onInvoke = onRegeneratePin
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Pairing PIN")
+                    Text(authPin, fontFamily = Monospace, fontSize = 24.sp)
+                    Text("Regenerate PIN · Existing tokens revoked")
+                }
+            }
+        }
+    }
+}
+
+/** Preserve each permission's identity through the OS request, denial and observed grant. */
+@Composable
+internal fun PermissionOffer(
+    permission: PermissionStatus,
+    pendingPermission: String?,
+    wasRefused: Boolean,
+    onRequest: () -> Unit
+) {
+    val requesting = pendingPermission == permission.permission
+    val phase = when {
+        requesting -> ConveyOfferPhase.Progress
+        permission.isGranted -> ConveyOfferPhase.Success
+        wasRefused -> ConveyOfferPhase.Failure
+        else -> ConveyOfferPhase.Invite
+    }
+    val gate = pendingPermission?.takeUnless { requesting }?.let { pending ->
+        ConveyGate("permission.$pending") { false }
+    }
+    ConveyOffer(
+        purpose = "Request ${permission.displayName} permission",
+        phase = phase,
+        state = if (requesting) ConveyState.Yielding else ConveyState.Rest,
+        gate = gate,
+        outcome = ConveyOutcome.ExternalAction("Request an Android runtime permission"),
+        weight = ConveyWeight.Secondary,
+        modifier = Modifier.fillMaxWidth().conveyGateLocation(
+            ConveyGate("permission.${permission.permission}") { pendingPermission == null }
+        ),
+        onInvoke = onRequest
+    ) { current ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(permission.displayName)
+            Text(permission.description)
+            Text(when (current) {
+                ConveyOfferPhase.Progress -> "Waiting for Android"
+                ConveyOfferPhase.Success -> "Granted"
+                ConveyOfferPhase.Failure -> "Not granted · Retry"
+                else -> "Request permission"
+            })
+        }
+    }
 }

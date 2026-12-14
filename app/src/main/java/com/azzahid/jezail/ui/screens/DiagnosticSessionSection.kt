@@ -23,6 +23,7 @@ import compose.conveyance.foundation.ConveyGate
 import compose.conveyance.foundation.ConveyListItem
 import compose.conveyance.foundation.ConveyOffer
 import compose.conveyance.foundation.ConveyOfferPhase
+import compose.conveyance.foundation.ConveyOutcome
 import compose.conveyance.foundation.ConveyState
 import compose.conveyance.foundation.conveyGateLocation
 
@@ -94,6 +95,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             purpose = "Record process observations for the selected debug app",
             phase = recordPhase,
             weight = ConveyWeight.Heroic,
+            outcome = ConveyOutcome.StateChange("Record a bounded local process session"),
             state = if (active) ConveyState.Yielding else ConveyState.Rest,
             gate = if (!active && !awaitingExport) gate else null,
             modifier = Modifier.fillMaxWidth(),
@@ -122,6 +124,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     },
                     state = if (exporting) ConveyState.Yielding else ConveyState.Rest,
                     weight = ConveyWeight.Primary,
+                    outcome = ConveyOutcome.ExternalAction("Write the recorded session to a user-selected document"),
                     onInvoke = { exporter.launch("diagnostic-${recorded.startedAtEpochMillis}.json") },
                     modifier = Modifier.fillMaxWidth()
                 ) { phase ->
