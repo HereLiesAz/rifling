@@ -13,6 +13,7 @@ object Preferences {
     private const val KEY_AUTH_PIN = "auth_pin"
     private const val KEY_EXPOSE_LAN = "expose_lan"
     private const val KEY_START_ON_BOOT = "start_on_boot"
+    private const val KEY_REDACTION_PATTERNS = "redaction_patterns"
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -35,6 +36,11 @@ object Preferences {
     var exposeLan: Boolean
         get() = prefs.getBoolean(KEY_EXPOSE_LAN, false)
         set(value) = prefs.edit().putBoolean(KEY_EXPOSE_LAN, value).apply()
+
+    /** Operator regular expressions applied on top of the built-in redaction; one per line. Empty by default. */
+    var redactionPatterns: List<String>
+        get() = (prefs.getString(KEY_REDACTION_PATTERNS, "") ?: "").lines().filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_REDACTION_PATTERNS, value.joinToString("\n")).apply()
 
     /** Start the HTTP server at boot. Off by default: the server starts only on explicit request. */
     var serverStartOnBoot: Boolean

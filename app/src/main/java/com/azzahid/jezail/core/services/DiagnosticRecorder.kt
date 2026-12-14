@@ -22,7 +22,10 @@ import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
+import com.azzahid.jezail.core.data.Preferences
+import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.DiagnosticExport
+import com.azzahid.jezail.core.data.models.DiagnosticRedaction
 import com.google.gson.Gson
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -151,6 +154,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /** Free-form text is redacted before it leaves memory: in the checkpoint file and in exports. */
+    private fun redacted(session: DiagnosticSession) =
+        DiagnosticRedaction.apply(session, TextRedactor.fromPatterns(Preferences.redactionPatterns))
+
     /** Publish a complete state transition, then queue its private checkpoint. */
     private fun publish(session: DiagnosticSession, exported: Boolean = false) {
         _saving.value = true
@@ -169,7 +176,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val revision = ++checkpointRevision
         _saving.value = true
         val queued = checkpoints.trySend(
-            CheckpointRequest(revision, DiagnosticCheckpoint(session = session, exported = _exported.value))
+            CheckpointRequest(
+                revision, DiagnosticCheckpoint(session = redacted(session).session, exported = _exported.value)
+            )
         ).isSuccess
         if (!queued) {
             _saving.value = false
@@ -480,7 +489,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     val resolver = application.contentResolver
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                            Gson().toJson(DiagnosticExport.toJson(snapshot), writer)
+                            val result = redacted(snapshot)
+                            Gson().toJson(DiagnosticExport.toJson(result.session, redaction = result.report), writer)
                         }
                     }
                 }

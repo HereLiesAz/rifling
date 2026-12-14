@@ -55,7 +55,7 @@ object DiagnosticCoverage {
 /** Builds the combined JSON report for a stopped session. Pure, so it can be tested without a device. */
 object DiagnosticExport {
 
-    fun toJson(snapshot: DiagnosticSession, gson: Gson = Gson()): JsonObject {
+    fun toJson(snapshot: DiagnosticSession, gson: Gson = Gson(), redaction: RedactionReport? = null): JsonObject {
         val document = gson.toJsonTree(snapshot).asJsonObject
         DiagnosticSymbolAnalysis.analyze(snapshot)?.let { document.add("symbolAnalysis", gson.toJsonTree(it)) }
         snapshot.foldedProfile?.let { document.add("foldedProfileHotspots", gson.toJsonTree(it.hotspots())) }
@@ -65,6 +65,7 @@ object DiagnosticExport {
             document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
         }
         document.add("coverage", gson.toJsonTree(DiagnosticCoverage.of(snapshot)))
+        redaction?.let { document.add("redaction", gson.toJsonTree(it)) }
         return document
     }
 }

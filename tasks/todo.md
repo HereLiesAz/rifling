@@ -127,6 +127,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] f. Tests: id uniqueness/persistence; coverage derivation; old checkpoint still reads.
 
 ### P1.6 Redaction (before P1.3 logcat and P2.3; now the primary control for logcat message text)
+- **Status (code written, NOT verified; CI pending):** `TextRedactor` (built-in detectors for bearer values, JWTs, sensitive `key=value` pairs, e-mail; FREE_TEXT mode also replaces 40+ char opaque runs, SYMBOL mode does not so long mangled symbols survive; operator regexes from `Preferences.redactionPatterns`, invalid/over-long skipped) and `DiagnosticRedaction` (process names, folded-profile labels with duplicate-stack re-merge so the profile still validates). Applied to the checkpoint file and to exports; the in-memory session stays raw. Export carries a `redaction` object (policy id, custom pattern count, replacements). Trace symbols and static symbols are deliberately NOT rewritten (native matching needs exact names); documented in `DiagnosticRedaction`. Not done: UI to edit patterns (preference only), redaction of `staticMapping`/trace symbol names, per-field policy.
 - [ ] a. `DiagnosticRedaction` pure policy: denylist regexes, hash-or-drop for symbols, profile labels, process names. Policy in Preferences.
 - [ ] b. Apply in `publish` before `queueCheckpoint` (`:153`) and in the export transform (`:481-493`); record policy id + counts in export.
 - [ ] c. Re-merge duplicate folded stacks after label redaction (`DiagnosticFoldedProfile.validate` needs distinct stacks).
