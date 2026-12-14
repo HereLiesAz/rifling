@@ -8,6 +8,7 @@ import android.content.pm.PermissionInfo
 import android.os.Build
 import com.azzahid.jezail.JezailApp
 import com.azzahid.jezail.core.data.models.SimplePackageInfo
+import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
 import com.azzahid.jezail.core.utils.DrawableEncoder
 import com.google.gson.Gson
 import com.topjohnwu.superuser.Shell
@@ -33,6 +34,13 @@ object MyPackageManager {
         if (requireSuccess) check(result.isSuccess) { "Process query failed" }
         if (!result.isSuccess) return emptySet()
         return result.out.drop(1).map { it.trim() }.toSet()
+    }
+
+    /** Read only process accounting fields; the parser retains the selected app/UID only. */
+    internal fun getDiagnosticProcessSnapshot(packageName: String, uid: Int): DiagnosticProcessSnapshot {
+        val result = Shell.cmd("ps -A -n -o PID,UID,VSZ,TCNT,TIME,NAME").exec()
+        check(result.isSuccess) { "Process accounting query failed" }
+        return DiagnosticProcessSnapshot.parse(result.out, packageName, uid)
     }
 
     private fun PackageInfo.toSimplePackageInfo(

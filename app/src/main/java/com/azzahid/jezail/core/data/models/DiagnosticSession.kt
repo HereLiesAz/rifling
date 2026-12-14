@@ -7,7 +7,9 @@ enum class ProcessObservation { RUNNING, NOT_OBSERVED, UNAVAILABLE }
 data class DiagnosticSample(
     val elapsedMillis: Long,
     val observation: ProcessObservation,
-    val queryDurationMillis: Long = 0
+    val queryDurationMillis: Long = 0,
+    val processSnapshot: DiagnosticProcessSnapshot? = null,
+    val processChanges: DiagnosticProcessChanges? = null
 )
 
 /** A bounded process recording for one selected installed application. */
@@ -22,7 +24,8 @@ data class DiagnosticSession(
     fun append(sample: DiagnosticSample): DiagnosticSession {
         if (stopped) return this
         require(sample.elapsedMillis >= (samples.lastOrNull()?.elapsedMillis ?: 0L))
-        val next = samples + sample
+        val changes = DiagnosticProcessChanges.between(samples.lastOrNull()?.processSnapshot, sample.processSnapshot)
+        val next = samples + sample.copy(processChanges = changes)
         return copy(samples = next, stopped = next.size >= MAX_SAMPLES)
     }
 

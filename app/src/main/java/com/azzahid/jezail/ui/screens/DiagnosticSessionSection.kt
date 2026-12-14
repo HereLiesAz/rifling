@@ -56,7 +56,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Process diagnostics")
-        Text("Installed apps · Process presence and imported trace metadata")
+        Text("Installed apps · Process accounting and imported trace metadata")
 
         if (!active && !awaitingExport) {
             ConveyField(
@@ -117,6 +117,19 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
         snapshot?.let { recorded ->
             recorded.samples.takeLast(10).asReversed().forEach { sample ->
                 Text("${sample.elapsedMillis / 1000}s · ${sample.observation.name} · query ${sample.queryDurationMillis}ms")
+                sample.processChanges?.let { changes ->
+                    if (changes.appeared.isNotEmpty()) Text("Observed new PIDs: ${changes.appeared.joinToString()}")
+                    if (changes.disappeared.isNotEmpty()) Text("PIDs no longer observed: ${changes.disappeared.joinToString()}")
+                }
+            }
+            recorded.samples.lastOrNull()?.processSnapshot?.let { latest ->
+                Text("${latest.totalCount} processes observed")
+                latest.processes.take(8).forEach { process ->
+                    Text("PID ${process.pid} · ${process.name}")
+                    Text("Virtual memory ${process.virtualMemoryKiB?.let { "$it KiB" } ?: "unavailable"} · " +
+                        "Threads ${process.threadCount ?: "unavailable"} · CPU time ${process.cpuTime ?: "unavailable"}")
+                }
+                if (latest.totalCount > 8) Text("Showing up to 8 processes · export retains up to 64 per sample")
             }
             if (recorded.stopped) {
                 if (!exported) {

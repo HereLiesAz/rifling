@@ -44,8 +44,8 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     private var recording: Job? = null
     private var generation = 0L
 
-    private fun isInstalled(packageName: String): Boolean =
-        runCatching { pm.getApplicationInfo(packageName, 0) }.isSuccess
+    private fun installedUid(packageName: String): Int? =
+        runCatching { pm.getApplicationInfo(packageName, 0).uid }.getOrNull()
 
     /** Reuse the installed-app inventory without excluding release or system apps. */
     fun refresh() {
@@ -75,7 +75,8 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     fun start(packageName: String) {
         if (_exporting.value || _importing.value || recording?.isActive == true) return
         if (_session.value != null && !_exported.value) return
-        if (_apps.value.none { it.packageName == packageName } || !isInstalled(packageName)) {
+        val uid = installedUid(packageName)
+        if (_apps.value.none { it.packageName == packageName } || uid == null) {
             _message.value = "Target is no longer an installed app."
             return
         }
@@ -90,20 +91,21 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
             try {
                 while (generation == currentGeneration && _session.value?.stopped == false) {
                     val queryStarted = SystemClock.elapsedRealtime()
-                    val names = withContext(Dispatchers.IO) {
-                        if (!isInstalled(packageName)) null
+                    val processes = withContext(Dispatchers.IO) {
+                        if (installedUid(packageName) != uid) null
                         else runCatching {
-                            MyPackageManager.getRunningPackageNames(requireSuccess = true)
+                            MyPackageManager.getDiagnosticProcessSnapshot(packageName, uid)
                         }.getOrNull()
                     }
                     if (generation != currentGeneration || _session.value?.stopped != false) break
                     val sample = DiagnosticSample(
                         SystemClock.elapsedRealtime() - started,
-                        DiagnosticSession.classify(packageName, names),
-                        SystemClock.elapsedRealtime() - queryStarted
+                        DiagnosticSession.classify(packageName, processes?.processes?.map { it.name }?.toSet()),
+                        SystemClock.elapsedRealtime() - queryStarted,
+                        processSnapshot = processes
                     )
                     _session.value = _session.value?.append(sample)
-                    if (!isInstalled(packageName)) {
+                    if (installedUid(packageName) != uid) {
                         _message.value = "Target is no longer an installed app."
                         break
                     }
