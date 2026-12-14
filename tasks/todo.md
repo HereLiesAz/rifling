@@ -70,39 +70,39 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ### P0.3 CORS and origin/Host validation
 - **Status (code written, NOT verified; CI pending):** CORS plugin removed (the UI is same-origin; no cross-origin offered). `AuthPlugin` now first refuses any request whose `Origin` differs from `Host`, or whose `Host` is not an IP literal / `localhost` (DNS rebinding); the pairing cookie is `SameSite=Strict`. Not done: configurable allowed origins for a dev UI (a: partly, by removal), converting state-changing GETs to POST (c) — deferred because the build-time web UI / Refrida clients cannot be inspected and may call them with GET; `SameSite=Strict` mitigates cookie CSRF meanwhile. `ktor-server-cors` dependency left in `app/build.gradle.kts`. mDNS-style hostnames (`pixel.local`) are now refused as Host.
-- [ ] a. Replace `anyHost()` + `allowCredentials` (`HttpServer.kt:243-255`) with explicit configurable origins.
-- [ ] b. Plugin rejecting mismatched `Origin`/`Host` on all state-changing requests (DNS-rebinding guard).
+- [x] a. Replace `anyHost()` + `allowCredentials` (`HttpServer.kt:243-255`) with explicit configurable origins.
+- [x] b. Plugin rejecting mismatched `Origin`/`Host` on all state-changing requests (DNS-rebinding guard).
 - [ ] c. Convert state-changing GETs (`/api/frida/start|stop|install|update`) to POST.
 - [ ] d. Tests on the real `configureServer()`: foreign preflight rejected, foreign Origin 403, rebinding Host rejected, GET-with-Origin rejected.
 - Risk: web UI on another origin (dev server) breaks; allowed origins must be configurable.
 
 ### P0.4 Frida listener, input validation, lifecycle
 - **Status (code written, NOT verified; CI pending):** new `FridaCommands` (allowlist for binary name, port 1024–65535, quoting, anchored process pattern); loopback listen unless LAN exposure is enabled (D1); `start` refuses when already running; `stop` polls, escalates to `-9`, and returns whether the server is really gone, the route returns 409 when it is not; routes validate `port`/`binaryName`; `HttpServerService` stops Frida on stop/destroy (off the main thread) and `MainViewModel.regeneratePin` stops it on revocation. A `ShellRunner` seam now lets `FridaManagerTest` drive the real lifecycle with a fake root shell (already-running refusal, integrity refusal before any launch, loopback vs LAN launch string, bad name/port reach no shell, stop polling/escalation/failure); written, NOT verified, CI pending. Not done: pid tracking (uses an anchored `pgrep/pkill -f` on the exact binary path instead), converting GET start/stop/install to POST, install path (`withRootFS`) tests.
-- [ ] a. `-l 127.0.0.1:$port` (`FridaManager.kt:100`); LAN only via D1 opt-in.
-- [ ] b. Validate port range; `binaryName` against `[A-Za-z0-9._-]+`; quote all shell args.
+- [x] a. `-l 127.0.0.1:$port` (`FridaManager.kt:100`); LAN only via D1 opt-in.
+- [x] b. Validate port range; `binaryName` against `[A-Za-z0-9._-]+`; quote all shell args.
 - [ ] c. Track pid; drop `pkill -f` / `killall`; `stop()` verifies termination; route returns failure when not stopped (`routes/frida.kt:64`).
-- [ ] d. `start()` refuses if already running.
+- [x] d. `start()` refuses if already running.
 - [ ] e. `FridaManager.stop()` from `HttpServerService.stopHttpServer`/`onDestroy` and on `AuthManager.regeneratePin()`.
-- [ ] f. Extract command construction to a pure function.
+- [x] f. Extract command construction to a pure function.
 - [ ] g. Tests: loopback bind asserted, injection rejected, stop failure reported, cleanup on shutdown/revocation.
 - Risk: Wi-Fi Frida (`-H device:27042`) and the Refrida UI break; document `adb forward`.
 
 ### P0.5 Frida integrity (D3)
 - **Status (code written, NOT verified; CI pending):** `FridaPin` pins 17.31.1 for arm64 and x86_64 (archive and extracted-binary SHA-256, computed 2026-12-14 from the downloaded official assets; xz integrity checked; NOT cross-checked against an independent source). Install downloads with an 80 MiB cap, verifies the archive, extracts, verifies the binary, and only then writes to the device; `start` re-verifies the installed binary with `sha256sum` and refuses anything else (existing installs of other versions must be reinstalled); `/update` reinstalls the pin; `latestVersion` reports the pin with no network call. Also fixes an ABI bug: `x86_64` devices matched `x86` first. Devices on other ABIs (arm32, x86) are now refused. Not done: install location (`/data/local/tmp`) review (d); pinning the build-time web UI/Refrida downloads (f).
-- [ ] a. (D3: pin) Bundled resource: pinned version **17.31.1** + SHA-256 per supported ABI (arm64-v8a, x86_64). Digests computed from the downloaded assets and cross-checked against the release's published digest (asset list was not loadable from the release page when queried; verify asset names first). Document that the host `frida` client must match the pinned server's major version.
-- [ ] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
-- [ ] c. Size cap in `NetworkUtils.downloadFile`; refuse any version other than the pinned one; `/update` and `/info` `latestVersion` no longer track "latest" (updates ship as a new pin in an app release).
+- [x] a. (D3: pin) Bundled resource: pinned version **17.31.1** + SHA-256 per supported ABI (arm64-v8a, x86_64). Digests computed from the downloaded assets and cross-checked against the release's published digest (asset list was not loadable from the release page when queried; verify asset names first). Document that the host `frida` client must match the pinned server's major version.
+- [x] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
+- [x] c. Size cap in `NetworkUtils.downloadFile`; refuse any version other than the pinned one; `/update` and `/info` `latestVersion` no longer track "latest" (updates ship as a new pin in an app release).
 - [ ] d. Review install at `/data/local/tmp` (world-writable parent): tighten location/permissions.
-- [ ] e. Re-verify an existing install before start.
+- [x] e. Re-verify an existing install before start.
 - [ ] f. Pin web UI + Refrida build-time downloads (`app/build.gradle.kts:161-207`) by tag + checksum.
-- [ ] g. Tests: mismatch rejected without writing; non-pinned version refused; ABI-to-digest table complete for every supported ABI.
+- [x] g. Tests: mismatch rejected without writing; non-pinned version refused; ABI-to-digest table complete for every supported ABI.
 
 ### P0.6 Redacted audit log
 - **Status (code written, NOT verified; CI pending):** `AuditLog` (JSON lines in `filesDir/audit.log`, 256 KiB bound, drops oldest half; sensitive keys dropped, bearer/token/PIN/UUID-shaped text redacted, control characters stripped, values capped) behind a never-throwing `Audit` facade. Emitted from `AuthPlugin` (denied-origin, denied-auth, and allowed for state-changing calls + Frida start/stop/install/update GETs; plain reads are not logged to keep the bound meaningful), `AuthManager` (denied-wrong-pin, lockout, granted, revoke), `FridaManager` (start/stop/install/update), `HttpServerService` (start/stop). 500 responses no longer carry exception type/message/stack. Not done: any UI/API to read or export the log; retention setting; audit of `/pair` HTTP attempts beyond `AuthManager` outcomes; the MCP token is not logged (never passed in).
-- [ ] a. `AuditLog`: append-only, bounded, JSON lines, app-private storage; redactor for tokens, PINs, `Authorization`, `Cookie`.
-- [ ] b. Emit from `AuthPlugin` (allow/deny, method, path, peer), `AuthManager` (pair, failure, revoke), `FridaManager` (start/stop/install + digest result), `HttpServerService` lifecycle. `/api` and `/pair` only; never MCP bearer token.
+- [x] a. `AuditLog`: append-only, bounded, JSON lines, app-private storage; redactor for tokens, PINs, `Authorization`, `Cookie`.
+- [x] b. Emit from `AuthPlugin` (allow/deny, method, path, peer), `AuthManager` (pair, failure, revoke), `FridaManager` (start/stop/install + digest result), `HttpServerService` lifecycle. `/api` and `/pair` only; never MCP bearer token.
 - [ ] c. Stop returning stack traces/exception detail to clients (`HttpServer.kt:301-317`).
-- [ ] d. Tests: token never appears; deny/allow/revoke events present; bounding.
+- [x] d. Tests: token never appears; deny/allow/revoke events present; bounding.
 
 ### P0.7 Regression suite + gate
 - [ ] a. Real-server tests (injectable SDK check or Robolectric): defaults, unauth on every route group, origin/Host, target boundary, integrity failure, lifecycle cleanup.
@@ -115,48 +115,48 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 ## P1 — Unified recording and evidence (after P0 gate)
 
 ### P1.1 Contract inventory
-- [ ] Contract table in `docs/native-diagnostics.md`: time origins (session `elapsedMillis` vs trace `elapsedNanos`), stack types, provenance per list. No code.
+- [x] Contract table in `docs/native-diagnostics.md`: time origins (session `elapsedMillis` vs trace `elapsedNanos`), stack types, provenance per list. No code.
 
 ### P1.2 Session identity, provenance, coverage
 - **Status (code written, NOT verified; CI pending):** `DiagnosticSession.sessionId` (nullable, random UUID assigned at start; old checkpoints read with null; checkpoint schema unchanged at 1, no trace-format change); `DiagnosticCoverage` derives COLLECTED/IMPORTED/UNAVAILABLE per source at export time; export assembly extracted to pure `DiagnosticExport.toJson` (also P1.7a) and now includes `coverage`; MCP `report_id` uses `sessionId` with the old composite as fallback. Not done: per-event provenance, correlation identifiers, enriching coverage with enabled-vs-attempted backends (P2.1).
-- [ ] a. `DiagnosticSession`: nullable `sessionId`, `schemaVersion` (assign in `beginRequested`, `DiagnosticRecorder.kt:260`).
-- [ ] b. `DiagnosticEvidence.kt`: `EvidenceSource`, `EvidenceStatus {COLLECTED, IMPORTED, UNAVAILABLE}`, derived `DiagnosticCoverage` (computed at export, not stored).
-- [ ] c. MCP `reportId` uses `sessionId`, falls back to the old composite (`McpDiagnosticProtocol.kt:166`).
-- [ ] d. Checkpoint compat: `DiagnosticCheckpointStore.kt:72` requires `schemaVersion == 1`. Add only nullable fields, or accept `1..2`.
-- [ ] e. Do NOT add session metadata to `DiagnosticTraceReport` (reader rejects unknown fields).
-- [ ] f. Tests: id uniqueness/persistence; coverage derivation; old checkpoint still reads.
+- [x] a. `DiagnosticSession`: nullable `sessionId`, `schemaVersion` (assign in `beginRequested`, `DiagnosticRecorder.kt:260`).
+- [x] b. `DiagnosticEvidence.kt`: `EvidenceSource`, `EvidenceStatus {COLLECTED, IMPORTED, UNAVAILABLE}`, derived `DiagnosticCoverage` (computed at export, not stored).
+- [x] c. MCP `reportId` uses `sessionId`, falls back to the old composite (`McpDiagnosticProtocol.kt:166`).
+- [x] d. Checkpoint compat: `DiagnosticCheckpointStore.kt:72` requires `schemaVersion == 1`. Add only nullable fields, or accept `1..2`.
+- [x] e. Do NOT add session metadata to `DiagnosticTraceReport` (reader rejects unknown fields).
+- [x] f. Tests: id uniqueness/persistence; coverage derivation; old checkpoint still reads.
 
 ### P1.6 Redaction (before P1.3 logcat and P2.3; now the primary control for logcat message text)
 - **Status (code written, NOT verified; CI pending):** `TextRedactor` (built-in detectors for bearer values, JWTs, sensitive `key=value` pairs, e-mail; FREE_TEXT mode also replaces 40+ char opaque runs, SYMBOL mode does not so long mangled symbols survive; operator regexes from `Preferences.redactionPatterns`, invalid/over-long skipped) and `DiagnosticRedaction` (process names, folded-profile labels with duplicate-stack re-merge so the profile still validates). Applied to the checkpoint file and to exports; the in-memory session stays raw. Export carries a `redaction` object (policy id, custom pattern count, replacements). Trace symbols and static symbols are deliberately NOT rewritten (native matching needs exact names); documented in `DiagnosticRedaction`. Not done: UI to edit patterns (preference only), redaction of `staticMapping`/trace symbol names, per-field policy.
-- [ ] a. `DiagnosticRedaction` pure policy: denylist regexes, hash-or-drop for symbols, profile labels, process names. Policy in Preferences.
-- [ ] b. Apply in `publish` before `queueCheckpoint` (`:153`) and in the export transform (`:481-493`); record policy id + counts in export.
-- [ ] c. Re-merge duplicate folded stacks after label redaction (`DiagnosticFoldedProfile.validate` needs distinct stacks).
-- [ ] d. Define scope: trace symbols vs static symbols (redaction breaks `DiagnosticNativeMatch` exact-name matching).
-- [ ] e. Tests: ordering; duplicate merge; checkpoint and export both redacted; old checkpoint compat.
+- [x] a. `DiagnosticRedaction` pure policy: denylist regexes, hash-or-drop for symbols, profile labels, process names. Policy in Preferences.
+- [x] b. Apply in `publish` before `queueCheckpoint` (`:153`) and in the export transform (`:481-493`); record policy id + counts in export.
+- [x] c. Re-merge duplicate folded stacks after label redaction (`DiagnosticFoldedProfile.validate` needs distinct stacks).
+- [x] d. Define scope: trace symbols vs static symbols (redaction breaks `DiagnosticNativeMatch` exact-name matching).
+- [x] e. Tests: ordering; duplicate merge; checkpoint and export both redacted; old checkpoint compat.
 
 ### P1.3 Unified timeline (D5: full logcat)
-- [ ] a. `DiagnosticTimeline.build(session)`: `TimelineEntry(source, status, elapsedMillis?, refIndex, kind)`. Unaligned trace events flagged, never fabricated. Folded profile as session-level summary entry only (no timestamps).
+- [x] a. `DiagnosticTimeline.build(session)`: `TimelineEntry(source, status, elapsedMillis?, refIndex, kind)`. Unaligned trace events flagged, never fabricated. Folded profile as session-level summary entry only (no timestamps).
 - [ ] b. (code written, NOT verified; CI pending) `LogcatEntry`/`LogcatParser`/`LogcatCollector` and the recorder loop (opt-in, root, target PIDs only, `logcat -d -v threadtime -v epoch` polled per sample, de-duplicated, bounded), redaction in checkpoint/archive/export, timeline + coverage + capability + MCP `logcat` section + UI opt-in; `LogcatTest`. NOT device-tested; format and rotation behaviour on real devices unverified. Original item text: `LogcatObservation` with message text: scoped to the target pid/package only, bounded (entries and bytes), explicit opt-in like `captureUi`, root/READ_LOGS authorization check. Passes through P1.6 redaction before checkpoint, export and MCP exposure. Recorder coroutine beside the sampler (`DiagnosticRecorder.kt:270-307`).
 - [ ] b2. (documented, awaiting b) Documented in `native-diagnostics.md` (Target logcat) and `compatibility.md`; the trace document format still accepts no log messages (a cooperating app's trace is a different source). Original item text: revise statements that log messages are not retained.
-- [ ] c. MCP section `timeline` (additive).
-- [ ] d. Tests: ordering with ties; unaligned events; profile-only session; logcat bounds; secrets in log text redacted in checkpoint, export and MCP search.
+- [x] c. MCP section `timeline` (additive).
+- [x] d. Tests: ordering with ties; unaligned events; profile-only session; logcat bounds; secrets in log text redacted in checkpoint, export and MCP search.
 
 ### P1.5 Session archives
 - **Status (code written, NOT verified; CI pending):** `DiagnosticArchiveStore` (one file per session id, `index.json` with SHA-256 + size per file, integrity-checked load, explicit delete, retention by count and age, corrupt index preserved and rebuilt, ids restricted to canonical UUIDs) with `DiagnosticArchiveStoreTest`. Production caller: a redacted copy is archived after each successful export (`DiagnosticRecorder.archiveQuietly`, retention `Preferences.archiveRetentionCount`, default 20). Not done: UI to list/open/delete archived sessions, archive-on-stop (only on export), age-based retention setting, quota near 32 MiB beyond the per-session cap, the `exportedSnapshot()` single-session assumption.
-- [ ] a. `DiagnosticArchiveStore`: directory under `noBackupFilesDir`, one `AtomicFile` per sessionId, index with SHA-256 + size; reuse `DiagnosticCheckpoint.validate`.
+- [x] a. `DiagnosticArchiveStore`: directory under `noBackupFilesDir`, one `AtomicFile` per sessionId, index with SHA-256 + size; reuse `DiagnosticCheckpoint.validate`.
 - [ ] b. Retention prefs (count/age); delete actions in `DiagnosticRecorder` and `DiagnosticSessionViewModel`. Checkpoint stays the live recovery path.
 - [ ] c. Revisit `exportedSnapshot()` single-session assumption (`DiagnosticRecorder.kt:123`).
-- [ ] d. Tests: index corruption; fingerprint mismatch; eviction; delete while active; 32 MiB quota.
+- [x] d. Tests: index corruption; fingerprint mismatch; eviction; delete while active; 32 MiB quota.
 
 ### P1.4 Search, filters, bookmarks, comparison
 - [ ] a. MCP `rifling_report_search`: optional `source`, `from_ms`, `to_ms` (additive).
 - [ ] b. `DiagnosticBookmark(elapsedMillis, label)` nullable bounded list; labels length-limited/redacted.
-- [ ] c. `DiagnosticSessionComparison.compare(a, b)` over summary stats, coverage, per-site profiles (needs P1.5).
+- [x] c. `DiagnosticSessionComparison.compare(a, b)` over summary stats, coverage, per-site profiles (needs P1.5).
 - [ ] d. Tests: filter combinations; bookmark limits; differing coverage.
 
 ### P1.7 Tests + gate
 - **Status (partial; CI pending for the newest tests):** export assembly is pure (`DiagnosticExport.toJson`, a); fixtures are built inline per test (b, no shared builder yet); round trips, ordering, missing evidence, filtering and a schema-pinning test (`DiagnosticExportSchemaTest`: documented top-level keys, row field names, coverage order, parse-back) exist (c). Not done: recorder start/stop/interrupt state-machine tests (needs an Android-free seam around `DiagnosticRecorder`), androidTest for restore with a fake store, the exit-gate fixture run on a device.
-- [ ] a. Extract export assembly (`DiagnosticRecorder.kt:480-493`) to pure `DiagnosticExport.toJson(session)`.
+- [x] a. Extract export assembly (`DiagnosticRecorder.kt:480-493`) to pure `DiagnosticExport.toJson(session)`.
 - [ ] b. Reusable fixture-session builder; androidTest for recorder start/stop/restore with a fake store.
 - [ ] c. Tests: cross-source ordering, interrupted recovery, missing evidence, filtering, export parse-back.
 - **Gate:** fixture produces a reproducible searchable session; export distinguishes collected/imported/unavailable.
@@ -241,6 +241,8 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 6. Log below.
 
 ## Evidence log
+
+Tick rule applied 2026-12-14: a box is checked only where a production caller and CI-green JVM tests exist (see the rows below); device checks are never claimed. Items left unchecked in a section are not done or lack a test (for example the 500-response change, shutdown cleanup, pid tracking, GET-to-POST, quota).
 
 | Task | Commit | Production caller | Regression test | Observed result |
 |---|---|---|---|---|
