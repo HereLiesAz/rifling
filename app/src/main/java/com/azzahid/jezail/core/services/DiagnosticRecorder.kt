@@ -160,6 +160,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /** The newest archived session of the same package other than this one, for comparison; null if none or unreadable. */
+    private fun previousArchived(snapshot: DiagnosticSession): DiagnosticSession? = runCatching {
+        archive.list().firstOrNull { it.packageName == snapshot.packageName && it.sessionId != snapshot.sessionId }
+            ?.let { archive.load(it.sessionId) }
+    }.getOrNull()
+
     /** Keep a redacted copy of an exported session. Archiving never fails or delays the export it follows. */
     private suspend fun archiveQuietly(snapshot: DiagnosticSession) {
         val outcome = try {
@@ -520,7 +526,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
                             val result = redacted(snapshot)
-                            Gson().toJson(DiagnosticExport.toJson(result.session, redaction = result.report), writer)
+                            val previous = previousArchived(snapshot)
+                            Gson().toJson(DiagnosticExport.toJson(result.session, redaction = result.report, previous = previous), writer)
                         }
                     }
                 }
