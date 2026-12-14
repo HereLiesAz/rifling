@@ -35,6 +35,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
         recorder.start(packageName, captureUi, captureLogcat)
     fun stop() = recorder.stop()
     fun addBookmark(label: String) = recorder.addBookmark(label)
+    fun claimProfileBuild(text: String) = recorder.claimProfileBuild(text)
     fun importTrace(uri: Uri) = recorder.importTrace(uri)
     fun importFoldedProfile(uri: Uri) = recorder.importFoldedProfile(uri)
     fun importArtifact(uri: Uri) = recorder.importArtifact(uri)

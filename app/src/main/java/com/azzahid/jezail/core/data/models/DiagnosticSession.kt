@@ -94,6 +94,17 @@ data class DiagnosticSession(
         return copy(bookmarks = current + DiagnosticBookmark(elapsedMillis, text))
     }
 
+    /**
+     * Record the build digest the operator says the imported profile came from; blank clears it. A session with no
+     * profile, or text that is not a SHA-256 digest, is returned unchanged. Only a stopped session takes a claim.
+     */
+    fun withProfileBuildClaim(text: String): DiagnosticSession {
+        val profile = foldedProfile ?: return this
+        if (!stopped) return this
+        val claim = if (text.isBlank()) null else ProfileBuildClaim.normalize(text) ?: return this
+        return if (claim == profile.claimedBuildSha256) this else copy(foldedProfile = profile.copy(claimedBuildSha256 = claim))
+    }
+
     /** Append log lines to an active, opted-in session; a session that did not opt in never gains any. */
     fun withLogcat(added: List<LogcatEntry>, truncated: Boolean): DiagnosticSession {
         val current = logcat ?: return this

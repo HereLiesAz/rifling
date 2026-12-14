@@ -25,6 +25,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticProfileSource
+import com.azzahid.jezail.core.data.models.ProfileBuildClaim
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import compose.conveyance.ConveyWeight
@@ -496,6 +497,24 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     Text((if (perfetto) "Perfetto SQL sample profile" else "Simpleperf folded profile") +
                         " · Package/build association unverified")
                     Text("SHA-256: " + profile.sha256)
+                    var claimedBuild by rememberSaveable(profile.sha256) { mutableStateOf(profile.claimedBuildSha256.orEmpty()) }
+                    ProfileBuildClaim.check(recorded)?.let { check ->
+                        Text("Claimed build: " + (check.claimedSha256 ?: "none") + " · " + check.status.name.lowercase().replace('_', ' '))
+                        Text(check.note)
+                    }
+                    if (!exported) {
+                        ConveyField(
+                            value = claimedBuild, onValueChange = { claimedBuild = it.take(64) },
+                            label = "Build SHA-256 this profile came from (optional)", modifier = Modifier.fillMaxWidth()
+                        )
+                        ConveyOffer(
+                            purpose = "Record which build this profile was captured from",
+                            phase = ConveyOfferPhase.Invite,
+                            weight = ConveyWeight.Supporting,
+                            outcome = ConveyOutcome.StateChange("Store your claim and compare it with the baseline artifact digest; nothing verifies it"),
+                            onInvoke = { model.claimProfileBuild(claimedBuild) }
+                        ) { Text("Save build claim") }
+                    }
                     Text("${profile.stacks.size} distinct stacks · " +
                         (if (perfetto) "Supplied sample count " else "Total event weight ") + profile.totalWeight)
                     Text(if (perfetto) "Sample counts, not call counts, elapsed time or CPU percentage."

@@ -502,6 +502,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
         snapshot.copy(foldedProfile = profile)
     }
 
+    /** Record the operator's claim of which build the imported profile came from (blank clears it). */
+    fun claimProfileBuild(text: String) {
+        val snapshot = _session.value?.takeIf { it.stopped } ?: return
+        if (_exported.value || _exporting.value || _importing.value) return
+        snapshot.withProfileBuildClaim(text).takeIf { it !== snapshot }?.let { publish(it) }
+    }
+
     /** Attach a supplied baseline; replacing it invalidates dependent comparison evidence. */
     fun importArtifact(uri: Uri) = attachStatic { snapshot ->
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
