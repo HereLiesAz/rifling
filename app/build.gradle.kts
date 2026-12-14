@@ -138,6 +138,7 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.content.negotiation)
     testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(project(":trace-producer"))
     androidTestImplementation(libs.androidx.junit.v120)
     androidTestImplementation(libs.androidx.espresso.core.v360)
     androidTestImplementation(platform(libs.androidx.compose.bom))

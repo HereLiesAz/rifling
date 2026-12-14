@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'trace-producer/**'
       - 'gradle/**'
       - '*.gradle.kts'
       - 'gradle.properties'
@@ -40,7 +41,7 @@ jobs:
       - name: Build and test debug app
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon :trace-producer:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
         with:
