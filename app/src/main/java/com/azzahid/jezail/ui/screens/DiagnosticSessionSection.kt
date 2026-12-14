@@ -24,6 +24,8 @@ import com.azzahid.jezail.ui.viewmodels.DiagnosticSessionViewModel
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
+import com.azzahid.jezail.core.data.models.BuildComparison
+import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import compose.conveyance.ConveyWeight
 import compose.conveyance.foundation.ConveyField
 import compose.conveyance.foundation.ConveyGate
@@ -72,6 +74,9 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     ) { uri -> if (uri != null) model.importTrace(uri) }
     val apkImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importArtifact(uri)
+    }
+    val comparisonImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> if (uri != null) model.importComparison(uri)
     }
     val mappingImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importMapping(uri)
@@ -234,9 +239,25 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         purpose = "Inspect a developer-supplied APK for the recorded package",
                         phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
                         weight = ConveyWeight.Secondary,
-                        outcome = ConveyOutcome.StateChange("Attach static name inventory; replacing the APK clears its mapping"),
+                        outcome = ConveyOutcome.StateChange("Attach baseline inventory; replacement clears its mapping and comparison"),
                         onInvoke = { apkImporter.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")) }
-                    ) { Text(if (importing) "Reading document" else if (recorded.staticArtifact == null) "Import authorized build APK" else "Replace build APK and clear its mapping") }
+                    ) { Text(if (importing) "Reading document" else if (recorded.staticArtifact == null) "Import authorized build APK" else "Replace baseline and clear mapping and comparison") }
+                    if (recorded.staticArtifact?.buildFingerprint != null && !importing && !exporting) {
+                        ConveyOffer(
+                            purpose = "Compare a separately built authorized candidate with the baseline",
+                            phase = ConveyOfferPhase.Invite,
+                            weight = ConveyWeight.Secondary,
+                            outcome = ConveyOutcome.StateChange("Attach read-only candidate fingerprints"),
+                            onInvoke = { comparisonImporter.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")) }
+                        ) { Text(if (recorded.comparisonCandidate == null) "Compare candidate APK" else "Replace comparison candidate") }
+                        if (recorded.comparisonCandidate != null) ConveyOffer(
+                            purpose = "Remove candidate evidence only",
+                            phase = ConveyOfferPhase.Invite,
+                            weight = ConveyWeight.Supporting,
+                            outcome = ConveyOutcome.StateChange("Keep baseline; remove candidate comparison"),
+                            onInvoke = model::clearComparison
+                        ) { Text("Clear comparison") }
+                    }
                     if (recorded.staticArtifact != null) {
                         ConveyOffer(
                             purpose = "Import R8 or ProGuard mapping from this build",
@@ -273,6 +294,26 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     var staticQuery by rememberSaveable(artifact.sha256) { mutableStateOf("") }
                     Text("Static build inventory · Package matches; build identity unverified")
                     Text("SHA-256: " + artifact.sha256)
+                    val baseline = artifact.buildFingerprint
+                    val candidate = recorded.comparisonCandidate
+                    if (baseline == null) Text("Reimport the baseline APK to enable build comparison")
+                    if (baseline != null && candidate != null) {
+                        val comparison = remember(baseline, candidate) { BuildComparison.compare(baseline, candidate) }
+                        Text("Build comparison · Read only")
+                        Text("Candidate SHA-256: " + comparison.candidateSha256)
+                        Text(if (comparison.identicalArchives) "Archive fingerprints match" else "Archive fingerprints differ")
+                        Text("Manifest, DEX and native library contents only; no signature validation.")
+                        if (!comparison.entryListsComplete) Text("Entry lists incomplete")
+                        val counts = comparison.entries.groupingBy { it.kind }.eachCount()
+                        BuildEntryChangeKind.entries.forEach { kind ->
+                            Text("${kind.name}: ${counts[kind] ?: 0}")
+                        }
+                        val changed = comparison.entries.filter { it.kind != BuildEntryChangeKind.UNCHANGED }
+                        changed.take(12).forEach { entry ->
+                            Text("${entry.kind.name} · ${entry.path}")
+                        }
+                        if (changed.size > 12) Text("Additional differences in JSON export")
+                    }
                     Text("${artifact.dexFiles.size} DEX files · ${artifact.nativeLibraries.size} native libraries · ${artifact.symbols.size} names")
                     if (artifact.truncated) Text("Inventory incomplete · ${artifact.skippedEntries.size} skipped entries")
                     recorded.staticMapping?.let { mapping ->

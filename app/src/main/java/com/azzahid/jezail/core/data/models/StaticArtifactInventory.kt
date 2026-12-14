@@ -29,7 +29,8 @@ data class StaticArtifactInventory(
     val nativeLibraries: List<String>,
     val symbols: List<StaticSymbol>,
     val skippedEntries: List<String>,
-    val truncated: Boolean
+    val truncated: Boolean,
+    val buildFingerprint: BuildFingerprint? = null
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -72,16 +73,7 @@ internal object StaticArtifactReader {
     /** Inspect only conventional code entries, never unpack archive paths to disk. */
     fun read(apk: File): StaticArtifactInventory {
         require(apk.length() in 1..MAX_ARCHIVE_BYTES)
-        val digest = MessageDigest.getInstance("SHA-256")
-        apk.inputStream().use { input ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
-            }
-        }
-        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        val hash = apk.inputStream().use { digestStream(it, MAX_ARCHIVE_BYTES).second }
         val dex = mutableListOf<String>()
         val libraries = mutableListOf<String>()
         val skipped = mutableListOf<String>()
@@ -141,7 +133,63 @@ internal object StaticArtifactReader {
             }
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
-        return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated)
+        return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
+            fingerprint(apk, hash))
+    }
+
+    /**
+     * Compare only manifest and conventional code entries. Bound expanded reads separately
+     * from symbol extraction; an unavailable hash is never interpreted as a matching entry.
+     */
+    fun fingerprint(apk: File): BuildFingerprint {
+        require(apk.length() in 1..MAX_ARCHIVE_BYTES)
+        return fingerprint(apk, apk.inputStream().use { digestStream(it, MAX_ARCHIVE_BYTES).second })
+    }
+
+    private fun fingerprint(apk: File, hash: String): BuildFingerprint {
+        val rows = mutableListOf<BuildEntryFingerprint>()
+        val seen = mutableSetOf<String>()
+        var total = 0L
+        var complete = true
+        ZipFile(apk).use { zip ->
+            val all = zip.entries()
+            var count = 0
+            while (all.hasMoreElements()) {
+                val entry = all.nextElement()
+                require(++count <= 100_000)
+                val name = entry.name
+                if (name != "AndroidManifest.xml" && !dexPath.matches(name) && !libPath.matches(name)) continue
+                require(name.length <= 256 && seen.add(name))
+                if (rows.size >= MAX_ENTRIES + 1) {
+                    complete = false
+                    break
+                }
+                if (entry.size !in 0..MAX_ENTRY_BYTES.toLong() || entry.size > MAX_TOTAL_BYTES - total) {
+                    rows.add(BuildEntryFingerprint(name, null))
+                    continue
+                }
+                val (bytes, sha) = zip.getInputStream(entry).use { digestStream(it, entry.size) }
+                require(bytes == entry.size) { "Archive entry length mismatch" }
+                total += bytes
+                rows.add(BuildEntryFingerprint(name, sha))
+            }
+        }
+        return BuildFingerprint(hash, rows.sortedBy { it.path }, complete)
+    }
+
+    /** Stream only up to the declared bound; never unpack entries or retain their contents. */
+    private fun digestStream(input: InputStream, limit: Long): Pair<Long, String> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(8192)
+        var count = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            require(n > 0 && n.toLong() <= limit - count) { "Fingerprint input exceeds bound" }
+            count += n
+            digest.update(buffer, 0, n)
+        }
+        return count to digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
     }
 
     /** Checked little-endian scalar and table access. */

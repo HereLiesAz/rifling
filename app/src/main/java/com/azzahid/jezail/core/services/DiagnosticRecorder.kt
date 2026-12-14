@@ -16,6 +16,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
+import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
@@ -374,16 +375,39 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
-    /** Attach an explicitly selected APK for the session's package; no installed APK is copied. */
+    /** Attach a supplied baseline; replacing it invalidates dependent comparison evidence. */
     fun importArtifact(uri: Uri) = attachStatic { snapshot ->
+        withSuppliedApk(uri, snapshot.packageName) { scratch ->
+            snapshot.copy(staticArtifact = StaticArtifactReader.read(scratch), staticMapping = null,
+                comparisonCandidate = null)
+        }
+    }
+
+    /** Attach the separately built candidate without modifying the baseline or either APK. */
+    fun importComparison(uri: Uri) = attachStatic { snapshot ->
+        requireNotNull(snapshot.staticArtifact?.buildFingerprint)
+        withSuppliedApk(uri, snapshot.packageName) { scratch ->
+            snapshot.copy(comparisonCandidate = StaticArtifactReader.fingerprint(scratch))
+        }
+    }
+
+    /** Remove only candidate evidence from the current unexported session. */
+    fun clearComparison() {
+        val snapshot = _session.value?.takeIf { it.stopped && it.comparisonCandidate != null } ?: return
+        if (_exported.value || _exporting.value || _importing.value) return
+        publish(snapshot.copy(comparisonCandidate = null))
+    }
+
+    /** Shared bounded, read-only import; the temporary copy is never installed or executed. */
+    private fun <T> withSuppliedApk(uri: Uri, packageName: String, read: (File) -> T): T {
         val scratch = File.createTempFile("rifling-artifact-", ".apk", application.cacheDir)
         try {
             checkNotNull(application.contentResolver.openInputStream(uri)).use {
                 StaticArtifactReader.copyBounded(it, scratch)
             }
             val archive = pm.getPackageArchiveInfo(scratch.absolutePath, 0)
-            require(archive?.packageName == snapshot.packageName) { "APK package does not match" }
-            snapshot.copy(staticArtifact = StaticArtifactReader.read(scratch), staticMapping = null)
+            require(archive?.packageName == packageName) { "APK package does not match" }
+            return read(scratch)
         } finally {
             scratch.delete()
         }
@@ -434,6 +458,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
                             val document = gson.toJsonTree(snapshot).asJsonObject
                             DiagnosticSymbolAnalysis.analyze(snapshot)?.let { analysis ->
                                 document.add("symbolAnalysis", gson.toJsonTree(analysis))
+                            }
+                            val baseline = snapshot.staticArtifact?.buildFingerprint
+                            val candidate = snapshot.comparisonCandidate
+                            if (baseline != null && candidate != null) {
+                                document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
                             }
                             gson.toJson(document, writer)
                         }

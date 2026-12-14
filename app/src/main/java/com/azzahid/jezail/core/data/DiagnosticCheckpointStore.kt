@@ -98,6 +98,10 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             require(session.stopped && artifact.sha256.matches(Regex("[a-f0-9]{64}")))
             require(artifact.dexFiles.size + artifact.nativeLibraries.size <= 256)
             require(artifact.symbols.size <= 4096 && artifact.skippedEntries.size <= 256)
+            artifact.buildFingerprint?.let { fingerprint ->
+                fingerprint.validate()
+                require(fingerprint.sha256 == artifact.sha256)
+            }
             artifact.symbols.forEach {
                 require(it.name.length <= 160 && it.container.length <= 256)
                 require((it.virtualAddress == null) == (it.byteSize == null))
@@ -106,6 +110,10 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                     require(it.virtualAddress >= 0 && it.byteSize >= 0)
                 }
             }
+        }
+        session.comparisonCandidate?.let { candidate ->
+            require(session.stopped && session.staticArtifact?.buildFingerprint != null)
+            candidate.validate()
         }
         session.staticMapping?.let { mapping ->
             require(session.staticArtifact != null && mapping.sha256.matches(Regex("[a-f0-9]{64}")))

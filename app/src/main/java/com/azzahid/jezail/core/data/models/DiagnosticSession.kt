@@ -48,7 +48,8 @@ data class DiagnosticSession(
     val staticArtifact: StaticArtifactInventory? = null,
     val staticMapping: StaticNameMapping? = null,
     val targetBuildKind: DiagnosticBuildKind? = null,
-    val targetLastUpdateTime: Long? = null
+    val targetLastUpdateTime: Long? = null,
+    val comparisonCandidate: BuildFingerprint? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
