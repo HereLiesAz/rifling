@@ -3,6 +3,7 @@ package com.azzahid.jezail
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedStack
 import com.azzahid.jezail.core.data.models.DiagnosticProfileHotspot
+import com.azzahid.jezail.core.data.models.DiagnosticProfileSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -31,6 +32,25 @@ class DiagnosticFoldedProfileTest {
         assertEquals(17889729L, profile.totalWeight)
         assertEquals(listOf("__start_thread", "__pthread_start(void*)", "java.lang.Thread.run"),
             profile.stacks.single().frames)
+    }
+
+    @Test fun readsPerfettoCsvWithoutDiscardingRootFrame() {
+        val profile = read("\"rifling_stack_hex\",\"sample_count\"\n\"726F6F74;776F726B\",7\n\"726F6F74;776F726B\",3\n\"726F6F74\",2\n")
+        assertEquals(DiagnosticProfileSource.PERFETTO_SAMPLE_COUNTS, profile.source)
+        assertEquals(12L, profile.totalWeight)
+        assertEquals(listOf(DiagnosticFoldedStack(listOf("root", "work"), 10),
+            DiagnosticFoldedStack(listOf("root"), 2)), profile.stacks)
+        assertEquals(listOf(DiagnosticProfileHotspot("root", 12, 2),
+            DiagnosticProfileHotspot("work", 10, 10)), profile.hotspots())
+    }
+
+    @Test fun rejectsInvalidPerfettoRowsAndDecodedLabels() {
+        val header = "rifling_stack_hex,sample_count\n"
+        for (row in listOf("\"\",1", "\"7\",1", "\"2F\",1", "\"00\",1",
+            "\"726F6F74;\",1", "\"726F6F74\",0", "\"726F6F74\",1,2",
+            "\"726F6F74\",9223372036854775808")) {
+            assertThrows(IllegalArgumentException::class.java) { read(header + row) }
+        }
     }
 
     @Test fun rejectsInvalidWeightsPathsEmptyFramesAndOverflow() {

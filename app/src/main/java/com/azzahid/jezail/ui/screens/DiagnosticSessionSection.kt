@@ -24,6 +24,7 @@ import com.azzahid.jezail.ui.viewmodels.DiagnosticSessionViewModel
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
+import com.azzahid.jezail.core.data.models.DiagnosticProfileSource
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import compose.conveyance.ConveyWeight
@@ -164,7 +165,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 Text("Recording backend: process accounting")
                 Text(when (buildKind) {
                     DiagnosticBuildKind.DEBUGGABLE -> "Optional UI events; cooperating debug trace import available."
-                    DiagnosticBuildKind.PROFILEABLE_RELEASE -> "Shell profiling declared; external Simpleperf profile import available. Live capture not integrated."
+                    DiagnosticBuildKind.PROFILEABLE_RELEASE -> "Shell profiling declared; external Simpleperf/Perfetto profile import available. Live capture not integrated."
                     DiagnosticBuildKind.ORDINARY_RELEASE -> "No shell profiling declared. Process observations and supplied artifacts available."
                     DiagnosticBuildKind.PROFILEABILITY_UNKNOWN -> "Shell profileability unknown on this Android version. Process observations available."
                     null -> "Target capabilities unavailable · Refresh apps"
@@ -271,12 +272,12 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         ) { Text(if (importing) "Reading document" else "Import build mapping") }
                     }
                     if (!importing && !exporting) ConveyOffer(
-                        purpose = "Attach an authorized, sanitized single-event Simpleperf folded profile",
+                        purpose = "Attach an authorized, sanitized Simpleperf folded or Perfetto SQL profile",
                         phase = ConveyOfferPhase.Invite,
                         weight = ConveyWeight.Secondary,
                         outcome = ConveyOutcome.StateChange("Import external aggregate profile; package and build association unverified"),
-                        onInvoke = { foldedProfileImporter.launch(arrayOf("text/plain", "application/octet-stream")) }
-                    ) { Text(if (recorded.foldedProfile == null) "Import Simpleperf folded profile" else "Replace Simpleperf folded profile") }
+                        onInvoke = { foldedProfileImporter.launch(arrayOf("text/plain", "text/csv", "application/octet-stream")) }
+                    ) { Text(if (recorded.foldedProfile == null) "Import CPU profile" else "Replace CPU profile") }
                     if (importFailed) Text("Document rejected · Existing evidence retained")
                     ConveyOffer(
                         purpose = "Import a trace from the cooperating application",
@@ -422,10 +423,14 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 recorded.foldedProfile?.let { profile ->
                     var profileQuery by rememberSaveable(profile.sha256) { mutableStateOf("") }
                     val hotspots = remember(profile) { profile.hotspots() }
-                    Text("External folded profile · Package/build association unverified")
+                    val perfetto = profile.source == DiagnosticProfileSource.PERFETTO_SAMPLE_COUNTS
+                    Text((if (perfetto) "Perfetto SQL sample profile" else "Simpleperf folded profile") +
+                        " · Package/build association unverified")
                     Text("SHA-256: " + profile.sha256)
-                    Text("${profile.stacks.size} distinct stacks · Total event weight ${profile.totalWeight}")
-                    Text("Weights have unspecified units; not call counts, elapsed time or CPU percentage.")
+                    Text("${profile.stacks.size} distinct stacks · " +
+                        (if (perfetto) "Supplied sample count " else "Total event weight ") + profile.totalWeight)
+                    Text(if (perfetto) "Sample counts, not call counts, elapsed time or CPU percentage."
+                        else "Weights have unspecified units; not call counts, elapsed time or CPU percentage.")
                     ConveyField(
                         value = profileQuery, onValueChange = { profileQuery = it },
                         label = "Filter profile labels", modifier = Modifier.fillMaxWidth()

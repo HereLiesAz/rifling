@@ -12,11 +12,15 @@ data class DiagnosticFoldedStack(val frames: List<String>, val weight: Long)
 /** Inclusive counts each label once per stack; self counts only the leaf. Neither is a call count. */
 data class DiagnosticProfileHotspot(val label: String, val inclusiveWeight: Long, val selfWeight: Long)
 
+/** Source format determines the meaning of weights; neither proves target identity. */
+enum class DiagnosticProfileSource { SIMPLEPERF_FOLDED, PERFETTO_SAMPLE_COUNTS }
+
 /** Folded weights have no timestamps or independently established package/build identity. */
 data class DiagnosticFoldedProfile(
     val sha256: String,
     val stacks: List<DiagnosticFoldedStack>,
-    val totalWeight: Long
+    val totalWeight: Long,
+    val source: DiagnosticProfileSource? = null
 ) {
     /** Recheck the bounded private checkpoint, including weight overflow and duplicate stacks. */
     fun validate() {
@@ -53,13 +57,14 @@ data class DiagnosticFoldedProfile(
     }
 }
 
-/** Read plain-text Simpleperf folded stacks; no process access, decompression or execution. */
+/** Read Simpleperf folded text or Rifling's Perfetto SQL CSV; no process access or execution. */
 internal object DiagnosticFoldedProfileReader {
     const val MAX_BYTES = 512 * 1024
     const val MAX_ROWS = 2048
     const val MAX_DEPTH = 64
     const val MAX_FRAMES = 16384
     private const val MAX_LABEL = 160
+    private val PERFETTO_ROW = Regex("\"([0-9A-Fa-f;]+)\",([0-9]+)")
 
     /** Accept printable symbol labels, not paths, controls or additional folded delimiters. */
     internal fun validLabel(label: String): Boolean =
@@ -68,7 +73,8 @@ internal object DiagnosticFoldedProfileReader {
 
     /**
      * Simpleperf emits the thread label as the first frame; omit it and aggregate across threads.
-     * Require a single-event, pre-sanitized text export. Never guess the event unit or timestamp.
+     * Perfetto CSV has a distinct header and hexadecimal frame labels, with sample counts.
+     * Require a single-event, pre-sanitized export. Never guess timestamps or identity.
      * Reject rather than silently drop malformed/oversized rows.
      */
     fun read(input: InputStream): DiagnosticFoldedProfile {
@@ -85,23 +91,33 @@ internal object DiagnosticFoldedProfileReader {
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(bytes)).toString()
+        val lines = source.lineSequence().filter { it.isNotBlank() }.iterator()
+        require(lines.hasNext()) { "Empty profile" }
+        val first = lines.next()
+        val perfetto = first == "\"rifling_stack_hex\",\"sample_count\"" ||
+            first == "rifling_stack_hex,sample_count"
+        val rowsToRead = if (perfetto) lines.asSequence() else sequenceOf(first) + lines.asSequence()
         val merged = linkedMapOf<List<String>, Long>()
         var rows = 0
         var frames = 0
         var total = 0L
-        for (line in source.lineSequence()) {
-            if (line.isBlank()) continue
+        for (line in rowsToRead) {
             require(++rows <= MAX_ROWS)
-            val split = line.lastIndexOf(' ')
-            require(split > 0)
-            val digits = line.substring(split + 1)
+            val (stack, digits) = if (perfetto) {
+                val match = requireNotNull(PERFETTO_ROW.matchEntire(line)) { "Invalid Perfetto CSV row" }
+                val encoded = match.groupValues[1].split(';')
+                require(encoded.size in 1..MAX_DEPTH)
+                encoded.map(::decodeLabel) to match.groupValues[2]
+            } else {
+                val split = line.lastIndexOf(' ')
+                require(split > 0)
+                val labels = line.substring(0, split).split(';')
+                require(labels.size in 2..MAX_DEPTH + 1 && labels.first().isNotBlank())
+                labels.drop(1) to line.substring(split + 1)
+            }
             require(digits.isNotEmpty() && digits.all { it in '0'..'9' })
             val weight = requireNotNull(digits.toLongOrNull())
             require(weight > 0 && weight <= Long.MAX_VALUE - total)
-            val labels = line.substring(0, split).split(';')
-            require(labels.size in 2..MAX_DEPTH + 1)
-            require(labels.first().isNotBlank())
-            val stack = labels.drop(1)
             require(stack.all(::validLabel))
             frames += stack.size
             require(frames <= MAX_FRAMES)
@@ -112,6 +128,19 @@ internal object DiagnosticFoldedProfileReader {
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         return DiagnosticFoldedProfile(sha, merged.map { (stack, weight) ->
             DiagnosticFoldedStack(stack, weight)
-        }, total).also { it.validate() }
+        }, total, if (perfetto) DiagnosticProfileSource.PERFETTO_SAMPLE_COUNTS
+            else DiagnosticProfileSource.SIMPLEPERF_FOLDED).also { it.validate() }
+    }
+
+    /** Decode only bounded ASCII labels. Hex avoids CSV quoting ambiguity in symbol names. */
+    private fun decodeLabel(encoded: String): String {
+        require(encoded.length in 2..MAX_LABEL * 2 && encoded.length % 2 == 0)
+        return buildString(encoded.length / 2) {
+            for (index in encoded.indices step 2) {
+                val code = encoded.substring(index, index + 2).toInt(16)
+                require(code in 32..126)
+                append(code.toChar())
+            }
+        }
     }
 }
