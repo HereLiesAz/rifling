@@ -155,6 +155,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] d. Tests: filter combinations; bookmark limits; differing coverage.
 
 ### P1.7 Tests + gate
+- **Status (partial; CI pending for the newest tests):** export assembly is pure (`DiagnosticExport.toJson`, a); fixtures are built inline per test (b, no shared builder yet); round trips, ordering, missing evidence, filtering and a schema-pinning test (`DiagnosticExportSchemaTest`: documented top-level keys, row field names, coverage order, parse-back) exist (c). Not done: recorder start/stop/interrupt state-machine tests (needs an Android-free seam around `DiagnosticRecorder`), androidTest for restore with a fake store, the exit-gate fixture run on a device.
 - [ ] a. Extract export assembly (`DiagnosticRecorder.kt:480-493`) to pure `DiagnosticExport.toJson(session)`.
 - [ ] b. Reusable fixture-session builder; androidTest for recorder start/stop/restore with a fake store.
 - [ ] c. Tests: cross-source ordering, interrupted recovery, missing evidence, filtering, export parse-back.
