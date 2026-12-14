@@ -297,12 +297,41 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     val baseline = artifact.buildFingerprint
                     val candidate = recorded.comparisonCandidate
                     if (baseline == null) Text("Reimport the baseline APK to enable build comparison")
+                    baseline?.security?.let { security ->
+                        Text("Manifest security declarations")
+                        Text("Target SDK: ${security.targetSdk} · Debuggable: ${security.debuggable}")
+                        Text("Shell profileable: ${security.profileableByShell ?: "Unknown"}")
+                        Text("Backup flag: ${security.allowBackup} · Cleartext flag: ${security.usesCleartextTraffic}")
+                        Text("Exported declarations: ${security.exportedActivities} activities · ${security.exportedServices} services · ${security.exportedReceivers} receivers · ${security.exportedProviders} providers")
+                        Text("Requested permissions: ${security.requestedPermissions?.size ?: "Unknown"}")
+                        security.requestedPermissions?.take(8)?.forEach { Text(it) }
+                        security.currentSignerSha256?.forEach { Text("Current signer SHA-256: $it") }
+                        if (security.currentSignerSha256 == null) Text("Signer fingerprints unavailable")
+                    }
                     if (baseline != null && candidate != null) {
                         val comparison = remember(baseline, candidate) { BuildComparison.compare(baseline, candidate) }
                         Text("Build comparison · Read only")
                         Text("Candidate SHA-256: " + comparison.candidateSha256)
                         Text(if (comparison.identicalArchives) "Archive fingerprints match" else "Archive fingerprints differ")
-                        Text("Manifest, DEX and native library contents only; no signature validation.")
+                        Text("Manifest, DEX and native-library contents; signer metadata is not signature validation.")
+                        val security = comparison.securityChanges
+                        if (security == null) Text("Security comparison unavailable · Reimport both builds")
+                        else {
+                            Text("Manifest declaration differences")
+                            security.properties.forEach { Text("${it.property}: ${it.baseline} → ${it.candidate}") }
+                            Text(when (security.signerFingerprintsMatch) {
+                                true -> "Current signer fingerprints match"
+                                false -> "Current signer fingerprints differ"
+                                null -> "Signer comparison unavailable"
+                            })
+                            if (security.permissionsAdded == null || security.permissionsRemoved == null) {
+                                Text("Permission comparison unavailable")
+                            } else {
+                                Text("${security.permissionsAdded.size} requested permissions added · ${security.permissionsRemoved.size} removed")
+                                security.permissionsAdded.take(8).forEach { Text("Added: $it") }
+                                security.permissionsRemoved.take(8).forEach { Text("Removed: $it") }
+                            }
+                        }
                         if (!comparison.entryListsComplete) Text("Entry lists incomplete")
                         val counts = comparison.entries.groupingBy { it.kind }.eachCount()
                         BuildEntryChangeKind.entries.forEach { kind ->

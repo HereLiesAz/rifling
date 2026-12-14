@@ -8,6 +8,7 @@ import android.content.pm.PermissionInfo
 import android.os.Build
 import com.azzahid.jezail.JezailApp
 import com.azzahid.jezail.core.data.models.SimplePackageInfo
+import com.azzahid.jezail.core.data.models.BuildSecurityMetadata
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
 import com.azzahid.jezail.core.utils.DrawableEncoder
 import com.google.gson.Gson
@@ -459,6 +460,46 @@ object MyPackageManager {
                 (result.err + specificResult.err).joinToString("\n").ifEmpty { "Unknown error" }
             "Failed to clear cache for '$packageName': $errorMessage"
         }
+    }
+
+    /**
+     * Read public manifest and signer metadata from a supplied archive. Signature parsing
+     * is not a complete APK verification, trust decision, or signing-lineage comparison.
+     */
+    internal fun inspectArchiveSecurity(pm: PackageManager, apk: File, expectedPackage: String): BuildSecurityMetadata {
+        val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
+        val info = requireNotNull(pm.getPackageArchiveInfo(apk.absolutePath, flags))
+        require(info.packageName == expectedPackage) { "APK package does not match" }
+        val app = requireNotNull(info.applicationInfo)
+        @Suppress("DEPRECATION")
+        val signatures = runCatching {
+            if (Build.VERSION.SDK_INT >= 28) {
+                pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                    ?.signingInfo?.apkContentsSigners
+            } else {
+                pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNATURES)?.signatures
+            }
+        }.getOrNull()
+        val signerHashes = signatures?.takeIf { it.isNotEmpty() && it.size <= 32 }
+            ?.map { getSignatureHash(it.toByteArray(), "SHA-256").lowercase() }
+            ?.distinct()?.sorted()?.takeIf { hashes -> hashes.all { it.matches(Regex("[a-f0-9]{64}")) } }
+        val permissions = info.requestedPermissions.orEmpty().distinct().sorted().takeIf { list ->
+            list.size <= 512 && list.all { it.length in 1..256 && it.matches(Regex("[A-Za-z0-9_.$]+")) }
+        }
+        return BuildSecurityMetadata(
+            app.targetSdkVersion,
+            app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            if (Build.VERSION.SDK_INT >= 31) app.isProfileableByShell() else null,
+            app.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0,
+            app.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC != 0,
+            permissions,
+            info.activities.orEmpty().count { it.exported },
+            info.services.orEmpty().count { it.exported },
+            info.receivers.orEmpty().count { it.exported },
+            info.providers.orEmpty().count { it.exported },
+            signerHashes
+        ).also { it.validate() }
     }
 
     fun getAppSignatures(

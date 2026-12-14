@@ -7,7 +7,8 @@ data class BuildEntryFingerprint(val path: String, val sha256: String?)
 data class BuildFingerprint(
     val sha256: String,
     val entries: List<BuildEntryFingerprint>,
-    val entryListComplete: Boolean
+    val entryListComplete: Boolean,
+    val security: BuildSecurityMetadata? = null
 ) {
     /** Validate the bounded private checkpoint representation, including duplicate paths. */
     fun validate() {
@@ -15,6 +16,7 @@ data class BuildFingerprint(
         val codePath = Regex("AndroidManifest\\.xml|classes(?:[2-9]|[1-9][0-9]+)?\\.dex|lib/[A-Za-z0-9_-]+/[A-Za-z0-9_.+-]+\\.so")
         require(digest.matches(sha256) && entries.size <= 257)
         require(entries.map { it.path }.distinct().size == entries.size)
+        security?.validate()
         entries.forEach {
             require(it.path.length <= 256 && codePath.matches(it.path))
             require(it.sha256 == null || digest.matches(it.sha256))
@@ -36,7 +38,8 @@ data class BuildComparison(
     val candidateSha256: String,
     val identicalArchives: Boolean,
     val entries: List<BuildEntryChange>,
-    val entryListsComplete: Boolean
+    val entryListsComplete: Boolean,
+    val securityChanges: BuildSecurityChanges? = null
 ) {
     companion object {
         /** Compare content digests, not ZIP timestamps, CRCs or inferred symbol differences. */
@@ -59,7 +62,8 @@ data class BuildComparison(
             }
             return BuildComparison(baseline.sha256, candidate.sha256,
                 baseline.sha256 == candidate.sha256, rows,
-                baseline.entryListComplete && candidate.entryListComplete)
+                baseline.entryListComplete && candidate.entryListComplete,
+                BuildSecurityChanges.compare(baseline.security, candidate.security))
         }
     }
 }

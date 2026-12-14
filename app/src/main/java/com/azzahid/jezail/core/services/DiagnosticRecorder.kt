@@ -378,8 +378,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
     /** Attach a supplied baseline; replacing it invalidates dependent comparison evidence. */
     fun importArtifact(uri: Uri) = attachStatic { snapshot ->
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
-            snapshot.copy(staticArtifact = StaticArtifactReader.read(scratch), staticMapping = null,
-                comparisonCandidate = null)
+            val inventory = StaticArtifactReader.read(scratch)
+            val security = MyPackageManager.inspectArchiveSecurity(pm, scratch, snapshot.packageName)
+            snapshot.copy(staticArtifact = inventory.copy(
+                buildFingerprint = requireNotNull(inventory.buildFingerprint).copy(security = security)
+            ), staticMapping = null, comparisonCandidate = null)
         }
     }
 
@@ -387,7 +390,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
     fun importComparison(uri: Uri) = attachStatic { snapshot ->
         requireNotNull(snapshot.staticArtifact?.buildFingerprint)
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
-            snapshot.copy(comparisonCandidate = StaticArtifactReader.fingerprint(scratch))
+            val fingerprint = StaticArtifactReader.fingerprint(scratch)
+            val security = MyPackageManager.inspectArchiveSecurity(pm, scratch, snapshot.packageName)
+            snapshot.copy(comparisonCandidate = fingerprint.copy(security = security))
         }
     }
 
