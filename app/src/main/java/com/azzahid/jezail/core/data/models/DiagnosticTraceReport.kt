@@ -17,8 +17,21 @@ enum class TraceCategory {
 enum class TraceOutcome { SUCCESS, FAILURE, CANCELLED, UNKNOWN }
 enum class TraceValueKind { VOID, NULL, BOOLEAN, NUMBER, TEXT, BYTES, OBJECT, UNKNOWN }
 
-/** A structured JVM frame, without file names, exception messages or arbitrary stack text. */
-data class DiagnosticStackFrame(val symbol: String, val lineNumber: Int? = null)
+/** The producer's frame classification; Flutter AOT frames are native locations, not Dart source. */
+enum class DiagnosticFrameKind { JVM, NATIVE, FLUTTER_AOT }
+
+/** An already normalized ELF virtual address in an exact APK library entry. */
+data class DiagnosticNativeLocation(val library: String, val elfVirtualAddress: Long)
+
+/** A structured frame, without raw stack text, file paths or live process addresses.
+ * A missing kind denotes the legacy JVM representation. Native frames require a location.
+ */
+data class DiagnosticStackFrame(
+    val symbol: String? = null,
+    val lineNumber: Int? = null,
+    val kind: DiagnosticFrameKind? = null,
+    val nativeLocation: DiagnosticNativeLocation? = null
+)
 
 /** Frames are in supplied innermost-first order; truncated means the remainder is unknown. */
 data class DiagnosticStack(val frames: List<DiagnosticStackFrame>, val truncated: Boolean)
@@ -42,7 +55,8 @@ data class DiagnosticTraceEvent(
     val parentEventIndex: Int? = null,
     val symbolName: String? = null,
     val entryStack: DiagnosticStack? = null,
-    val exceptionStack: DiagnosticStack? = null
+    val exceptionStack: DiagnosticStack? = null,
+    val sampleStack: DiagnosticStack? = null
 )
 
 /** A self-reported, local trace. Its claimed package and origin are not authentication. */
@@ -51,7 +65,8 @@ data class DiagnosticTraceReport(
     val packageName: String,
     val startedAtEpochMillis: Long,
     val events: List<DiagnosticTraceEvent>,
-    val startedAtElapsedRealtimeMillis: Long? = null
+    val startedAtElapsedRealtimeMillis: Long? = null,
+    val artifactSha256: String? = null
 )
 
 /**
@@ -81,10 +96,11 @@ object DiagnosticTraceReader {
             var pkg: String? = null
             var started: Long? = null
             var origin: Long? = null
+            var artifact: String? = null
             var events: List<DiagnosticTraceEvent>? = null
             fields(reader) { name ->
                 when (name) {
-                    "schemaVersion" -> schema = number(reader, 1, 3).toInt()
+                    "schemaVersion" -> schema = number(reader, 1, 4).toInt()
                     "packageName" -> {
                         require(reader.peek() == JsonToken.STRING)
                         pkg = reader.nextString()
@@ -92,6 +108,10 @@ object DiagnosticTraceReader {
                     }
                     "startedAtEpochMillis" -> started = number(reader, 1)
                     "startedAtElapsedRealtimeMillis" -> origin = number(reader, 0)
+                    "artifactSha256" -> {
+                        require(reader.peek() == JsonToken.STRING)
+                        artifact = reader.nextString()
+                    }
                     "events" -> {
                         val result = mutableListOf<DiagnosticTraceEvent>()
                         reader.beginArray()
@@ -110,12 +130,12 @@ object DiagnosticTraceReader {
             require(reader.peek() == JsonToken.END_DOCUMENT)
             DiagnosticTraceReport(
                 requireNotNull(schema), requireNotNull(pkg), requireNotNull(started),
-                requireNotNull(events), origin
+                requireNotNull(events), origin, artifact
             ).also { validateRelationships(it) }
         }
     }
 
-    /** Read only known scalar fields and bounded structured JVM stacks. */
+    /** Read only known scalar fields and bounded structured stacks. */
     private fun event(reader: JsonReader): DiagnosticTraceEvent {
         var category: TraceCategory? = null
         var site: Int? = null
@@ -131,6 +151,7 @@ object DiagnosticTraceReader {
         var symbol: String? = null
         var entryStack: DiagnosticStack? = null
         var exceptionStack: DiagnosticStack? = null
+        var sampleStack: DiagnosticStack? = null
         fields(reader) { name ->
             when (name) {
                 "category" -> category = enumValue<TraceCategory>(reader)
@@ -150,6 +171,7 @@ object DiagnosticTraceReader {
                 }
                 "entryStack" -> entryStack = stack(reader)
                 "exceptionStack" -> exceptionStack = stack(reader)
+                "sampleStack" -> sampleStack = stack(reader)
                 else -> throw IllegalArgumentException("Unsupported trace event field")
             }
         }
@@ -157,7 +179,7 @@ object DiagnosticTraceReader {
         require(status == null || kind == TraceCategory.NETWORK)
         return DiagnosticTraceEvent(
             kind, requireNotNull(site), requireNotNull(elapsed), duration,
-            arguments, result, outcome, status, bytes, depth, parent, symbol, entryStack, exceptionStack
+            arguments, result, outcome, status, bytes, depth, parent, symbol, entryStack, exceptionStack, sampleStack
         )
     }
 
@@ -165,7 +187,27 @@ object DiagnosticTraceReader {
 
     private val FRAME_SYMBOL = Regex("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*\\.(?:[A-Za-z_$][A-Za-z0-9_$]*|<init>|<clinit>)")
 
-    /** Parse only explicit frame identifiers, optional line numbers and truncation metadata. */
+    private val NATIVE_LIBRARY = Regex("lib/[A-Za-z0-9_-]+/[A-Za-z0-9_.+-]+\\.so")
+    private val SHA256 = Regex("[a-f0-9]{64}")
+
+    /** Parse an exact archive entry and normalized address; never accept a process memory map. */
+    private fun nativeLocation(reader: JsonReader): DiagnosticNativeLocation {
+        var library: String? = null
+        var address: Long? = null
+        fields(reader) { key ->
+            when (key) {
+                "library" -> {
+                    require(reader.peek() == JsonToken.STRING)
+                    library = reader.nextString()
+                }
+                "elfVirtualAddress" -> address = number(reader, 0)
+                else -> throw IllegalArgumentException("Unsupported native location field")
+            }
+        }
+        return DiagnosticNativeLocation(requireNotNull(library), requireNotNull(address))
+    }
+
+    /** Parse only explicit frame identifiers, normalized locations and truncation metadata. */
     private fun stack(reader: JsonReader): DiagnosticStack {
         var frames: List<DiagnosticStackFrame>? = null
         var truncated: Boolean? = null
@@ -178,6 +220,8 @@ object DiagnosticTraceReader {
                         require(rows.size < MAX_STACK_DEPTH)
                         var symbol: String? = null
                         var line: Int? = null
+                        var kind: DiagnosticFrameKind? = null
+                        var native: DiagnosticNativeLocation? = null
                         fields(reader) { key ->
                             when (key) {
                                 "symbol" -> {
@@ -185,10 +229,12 @@ object DiagnosticTraceReader {
                                     symbol = reader.nextString()
                                 }
                                 "lineNumber" -> line = number(reader, 0, Int.MAX_VALUE.toLong()).toInt()
+                                "kind" -> kind = enumValue<DiagnosticFrameKind>(reader)
+                                "nativeLocation" -> native = nativeLocation(reader)
                                 else -> throw IllegalArgumentException("Unsupported stack frame field")
                             }
                         }
-                        rows.add(DiagnosticStackFrame(requireNotNull(symbol), line))
+                        rows.add(DiagnosticStackFrame(symbol, line, kind, native))
                     }
                     reader.endArray()
                     frames = rows.toList()
@@ -205,7 +251,9 @@ object DiagnosticTraceReader {
 
     /** Validate version-specific links and identifiers. Backward references cannot form event cycles. */
     internal fun validateRelationships(report: DiagnosticTraceReport) {
-        require(report.schemaVersion in 1..3 && report.events.size <= MAX_EVENTS)
+        require(report.schemaVersion in 1..4 && report.events.size <= MAX_EVENTS)
+        val artifact = report.artifactSha256
+        require(artifact == null || (report.schemaVersion >= 4 && SHA256.matches(artifact)))
         val origin = report.startedAtElapsedRealtimeMillis
         require(origin == null || (report.schemaVersion >= 2 && origin in 0..report.startedAtEpochMillis))
         val symbols = mutableMapOf<Pair<TraceCategory, Int>, String>()
@@ -217,13 +265,27 @@ object DiagnosticTraceReader {
             require(report.schemaVersion >= 2 || (parent == null && symbol == null))
             require(report.schemaVersion >= 3 || (event.entryStack == null && event.exceptionStack == null))
             require(event.exceptionStack == null || event.outcome in listOf(TraceOutcome.FAILURE, TraceOutcome.CANCELLED))
-            for (stack in listOfNotNull(event.entryStack, event.exceptionStack)) {
+            require(event.sampleStack == null || (report.schemaVersion >= 4 && event.category == TraceCategory.CALL_STACK))
+            for (stack in listOfNotNull(event.entryStack, event.exceptionStack, event.sampleStack)) {
                 require(stack.frames.size <= MAX_STACK_DEPTH)
                 frameCount += stack.frames.size
                 require(frameCount <= MAX_STACK_FRAMES)
                 stack.frames.forEach { frame ->
-                    require(frame.symbol.length <= 160 && FRAME_SYMBOL.matches(frame.symbol))
-                    require(frame.lineNumber == null || frame.lineNumber >= 0)
+                    require(report.schemaVersion >= 4 || (frame.kind == null && frame.nativeLocation == null))
+                    when (frame.kind ?: DiagnosticFrameKind.JVM) {
+                        DiagnosticFrameKind.JVM -> {
+                            val name = requireNotNull(frame.symbol)
+                            require(name.length <= 160 && FRAME_SYMBOL.matches(name))
+                            require(frame.nativeLocation == null)
+                            require(frame.lineNumber == null || frame.lineNumber >= 0)
+                        }
+                        DiagnosticFrameKind.NATIVE, DiagnosticFrameKind.FLUTTER_AOT -> {
+                            require(artifact != null && frame.symbol == null && frame.lineNumber == null)
+                            val location = requireNotNull(frame.nativeLocation)
+                            require(location.library.length <= 256 && NATIVE_LIBRARY.matches(location.library))
+                            require(location.elfVirtualAddress >= 0)
+                        }
+                    }
                 }
             }
             require(parent == null || parent in 0 until index)

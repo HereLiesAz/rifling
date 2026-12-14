@@ -94,6 +94,55 @@ class DiagnosticTraceReaderTest {
         }
     }
 
+    @Test fun acceptsMixedSampleStackWithBuildFingerprint() {
+        val hash = "a".repeat(64)
+        val report = DiagnosticTraceReader.read("""
+            {"schemaVersion":4,"packageName":"example.app","startedAtEpochMillis":123,
+             "artifactSha256":"$hash","events":[{"category":"CALL_STACK","siteId":0,"elapsedNanos":10,
+             "sampleStack":{"frames":[{"symbol":"example.Main.run"},
+             {"kind":"NATIVE","nativeLocation":{"library":"lib/arm64-v8a/libsample.so","elfVirtualAddress":4100}},
+             {"kind":"FLUTTER_AOT","nativeLocation":{"library":"lib/arm64-v8a/libapp.so","elfVirtualAddress":8192}}],
+             "truncated":false}}]}
+        """.trimIndent().byteInputStream(), "example.app")
+        assertEquals(hash, report.artifactSha256)
+        val frames = report.events.single().sampleStack!!.frames
+        assertEquals("example.Main.run", frames[0].symbol)
+        assertEquals(4100L, frames[1].nativeLocation!!.elfVirtualAddress)
+        assertEquals("FLUTTER_AOT", frames[2].kind!!.name)
+        assertNull(frames[2].symbol)
+    }
+
+    @Test fun rejectsNativeFramesWithoutFingerprintAndSampleStackInWrongCategory() {
+        val frame = """{"kind":"NATIVE","nativeLocation":{"library":"lib/arm64-v8a/libsample.so","elfVirtualAddress":1}}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"CALL_STACK","siteId":0,"elapsedNanos":0,"sampleStack":{"frames":[$frame],"truncated":false}}""", schema = 4)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"FILE","siteId":0,"elapsedNanos":0,"sampleStack":{"frames":[],"truncated":false}}""", schema = 4)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"CALL_STACK","siteId":0,"elapsedNanos":0,"sampleStack":{"frames":[],"truncated":false}}""", schema = 3)
+        }
+    }
+
+    @Test fun rejectsNonArchiveNativePathsAndUnnormalizedLocationFields() {
+        val hash = "a".repeat(64)
+        fun parse(location: String) = DiagnosticTraceReader.read("""
+            {"schemaVersion":4,"packageName":"example.app","startedAtEpochMillis":123,
+             "artifactSha256":"$hash","events":[{"category":"CALL_STACK","siteId":0,"elapsedNanos":0,
+             "sampleStack":{"frames":[{"kind":"NATIVE","nativeLocation":$location}],"truncated":false}}]}
+        """.trimIndent().byteInputStream(), "example.app")
+        assertThrows(IllegalArgumentException::class.java) {
+            parse("""{"library":"/proc/example/maps","elfVirtualAddress":0}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse("""{"library":"lib/arm64-v8a/libsample.so","runtimePc":0}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse("""{"library":"lib/arm64-v8a/libsample.so","elfVirtualAddress":-1}""")
+        }
+    }
+
     @Test fun rejectsWrongApp() {
         assertThrows(IllegalArgumentException::class.java) { read("", "other.app") }
     }

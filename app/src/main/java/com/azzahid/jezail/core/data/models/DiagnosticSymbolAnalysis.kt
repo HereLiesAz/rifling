@@ -15,7 +15,8 @@ data class DiagnosticSiteProfile(
     val childCategories: List<TraceCategory>,
     val precedingUiEvents: Int,
     val entryStackCount: Int = 0,
-    val exceptionStackCount: Int = 0
+    val exceptionStackCount: Int = 0,
+    val sampleStackCount: Int = 0
 )
 data class DiagnosticBehaviorGroup(
     val category: TraceCategory,
@@ -33,7 +34,8 @@ data class DiagnosticSymbolAnalysis(
     val suppliedEdges: List<DiagnosticCallEdge>,
     val behaviorGroups: List<DiagnosticBehaviorGroup>,
     val clockAlignment: DiagnosticClockAlignment,
-    val uiAssociations: List<DiagnosticUiAssociation>
+    val uiAssociations: List<DiagnosticUiAssociation>,
+    val nativeStackMatches: List<DiagnosticNativeMatch> = emptyList()
 ) {
     companion object {
         private const val MAX_BOOT_DIFFERENCE_MS = 2000L
@@ -87,14 +89,16 @@ data class DiagnosticSymbolAnalysis(
                     records.count { it.outcome == TraceOutcome.FAILURE }, durations.size,
                     if (durations.isEmpty()) null else durations[(durations.size - 1) / 2],
                     durations.lastOrNull(), childCategories, associationCounts[key] ?: 0,
-                    records.count { it.entryStack != null }, records.count { it.exceptionStack != null }
+                    records.count { it.entryStack != null }, records.count { it.exceptionStack != null },
+                    records.count { it.sampleStack != null }
                 )
             }.sortedWith(compareByDescending<DiagnosticSiteProfile> { it.occurrences }
                 .thenBy { it.site.category.ordinal }.thenBy { it.site.siteId })
             val groups = profiles.groupBy { it.site.category to it.childCategories }.map { (signature, members) ->
                 DiagnosticBehaviorGroup(signature.first, signature.second, members.map { it.site })
             }
-            return DiagnosticSymbolAnalysis(profiles, edges, groups, alignment, associations)
+            return DiagnosticSymbolAnalysis(profiles, edges, groups, alignment, associations,
+                DiagnosticNativeMatch.resolve(report, session.staticArtifact))
         }
 
         /** Same-boot claim consistency check, not verification of the reporter or its clock. */

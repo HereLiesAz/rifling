@@ -121,7 +121,7 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             mapping.candidates.forEach { require(it.original.length <= 160 && it.obfuscated.length <= 160) }
         }
         session.traceReport?.let { report ->
-            require(session.stopped && report.schemaVersion in 1..3)
+            require(session.stopped && report.schemaVersion in 1..4)
             require(report.packageName == session.packageName)
             DiagnosticTraceReader.validateRelationships(report)
         }

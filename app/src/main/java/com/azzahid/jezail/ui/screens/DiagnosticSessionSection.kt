@@ -452,8 +452,8 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                                 Text("Lower median ${it}ns · ${profile.measuredDurations} timed events")
                             }
                             if (profile.precedingUiEvents > 0) Text("${profile.precedingUiEvents} events near a preceding UI event")
-                            if (profile.entryStackCount + profile.exceptionStackCount > 0) {
-                                Text("${profile.entryStackCount} entry stacks · ${profile.exceptionStackCount} exception stacks")
+                            if (profile.entryStackCount + profile.exceptionStackCount + profile.sampleStackCount > 0) {
+                                Text("${profile.entryStackCount} entry stacks · ${profile.exceptionStackCount} exception stacks · ${profile.sampleStackCount} sampled stacks")
                             }
                             val outgoing = evidence.suppliedEdges.filter { it.parent == profile.site }
                             outgoing.take(4).forEach { edge ->
@@ -464,24 +464,41 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         if (matches.size > 12) Text("${matches.size} matches · 12 shown")
                     }
                     val stacked = remember(report) {
-                        report.events.withIndex().filter { it.value.entryStack != null || it.value.exceptionStack != null }
+                        report.events.withIndex().filter { it.value.entryStack != null || it.value.exceptionStack != null || it.value.sampleStack != null }
                     }
                     if (stacked.isNotEmpty()) {
                         var stackQuery by rememberSaveable(recorded.startedAtEpochMillis) { mutableStateOf("") }
                         var selectedStackIndex by rememberSaveable(recorded.startedAtEpochMillis) { mutableStateOf(-1) }
-                        Text("Supplied JVM stack traces · ${stacked.size} events")
+                        Text("Supplied stack traces · ${stacked.size} events")
+                        val nativeMatches = remember(analysis) {
+                            analysis?.nativeStackMatches.orEmpty().associateBy { it.location }
+                        }
+                        if (nativeMatches.isNotEmpty()) {
+                            Text("Native and Flutter AOT locations · Supplied ELF addresses, not live PCs")
+                            Text("APK fingerprint claim: " + report.artifactSha256.orEmpty())
+                        }
                         ConveyField(
                             value = stackQuery,
                             onValueChange = { stackQuery = it },
                             label = "Find stack by event, site or frame",
                             modifier = Modifier.fillMaxWidth()
                         )
-                        val stackMatches = remember(stacked, stackQuery) {
+                        val stackMatches = remember(stacked, stackQuery, nativeMatches, recorded.staticArtifact) {
                             stacked.filter { (index, event) ->
                                 "#$index site ${event.siteId} ${event.category} ${event.outcome}"
                                     .contains(stackQuery, ignoreCase = true) ||
-                                    listOfNotNull(event.entryStack, event.exceptionStack).any { stack ->
-                                        stack.frames.any { it.symbol.contains(stackQuery, ignoreCase = true) }
+                                    listOfNotNull(event.entryStack, event.exceptionStack, event.sampleStack).any { stack ->
+                                        stack.frames.any { frame ->
+                                            frame.symbol?.contains(stackQuery, ignoreCase = true) == true ||
+                                                frame.nativeLocation?.let { location ->
+                                                    location.library.contains(stackQuery, ignoreCase = true) ||
+                                                        ("0x" + location.elfVirtualAddress.toString(16)).contains(stackQuery, ignoreCase = true) ||
+                                                        nativeMatches[location]?.candidates.orEmpty().any { candidate ->
+                                                            recorded.staticArtifact?.symbols?.getOrNull(candidate.symbolIndex)
+                                                                ?.name?.contains(stackQuery, ignoreCase = true) == true
+                                                        }
+                                                } == true
+                                        }
                                     }
                             }
                         }
@@ -498,11 +515,26 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         if (stackMatches.size > 12) Text("${stackMatches.size} matches · Refine filter to see more")
                         if (displayed == null) Text("No matching stack traces")
                         displayed?.value?.let { event ->
-                            listOf("Method entry" to event.entryStack, "Exception" to event.exceptionStack).forEach { (label, stack) ->
+                            listOf("Method entry" to event.entryStack, "Exception" to event.exceptionStack, "Profiler sample" to event.sampleStack).forEach { (label, stack) ->
                                 if (stack != null) {
                                     Text("$label · ${stack.frames.size} retained frames · Innermost first")
                                     stack.frames.forEachIndexed { index, frame ->
-                                        Text("#$index " + frame.symbol + (frame.lineNumber?.let { ":$it" } ?: ""))
+                                        val location = frame.nativeLocation
+                                        if (location == null) {
+                                            Text("#$index " + frame.symbol.orEmpty() + (frame.lineNumber?.let { ":$it" } ?: ""))
+                                        } else {
+                                            Text("#$index ${frame.kind} · ${location.library} + ELF VA 0x" + location.elfVirtualAddress.toString(16))
+                                            nativeMatches[location]?.let { match ->
+                                                Text(match.status.name.replace('_', ' ') + " · ${match.candidateCount} retained candidates")
+                                                match.candidates.take(4).forEach { candidate ->
+                                                    recorded.staticArtifact?.symbols?.getOrNull(candidate.symbolIndex)?.let { symbol ->
+                                                        Text(symbol.name + " + 0x" + candidate.offset.toString(16))
+                                                    }
+                                                }
+                                                if (match.candidateCount > 4) Text("Additional candidates in export (up to 8 retained)")
+                                                if (match.inventoryIncomplete == true) Text("Static inventory incomplete")
+                                            }
+                                        }
                                     }
                                     if (stack.truncated) Text("Stack truncated · Remaining frames unknown")
                                 }
