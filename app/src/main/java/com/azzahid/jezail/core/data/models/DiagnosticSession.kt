@@ -54,7 +54,9 @@ data class DiagnosticSession(
     /** Random identifier assigned when a session begins; null only for sessions recorded before it existed. */
     val sessionId: String? = null,
     /** What the device and target allowed when the session began; null for sessions recorded before this existed. */
-    val capabilities: DiagnosticCapabilityReport? = null
+    val capabilities: DiagnosticCapabilityReport? = null,
+    /** Base and split APKs analysed together; independent of the single-APK [staticArtifact]. */
+    val staticArtifactSet: StaticArtifactSet? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {

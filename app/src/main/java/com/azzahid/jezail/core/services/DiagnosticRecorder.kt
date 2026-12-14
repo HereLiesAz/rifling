@@ -27,6 +27,9 @@ import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.InstalledApkPaths
+import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
+import com.azzahid.jezail.features.managers.FridaCommands
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
@@ -449,6 +452,39 @@ internal class DiagnosticRecorder private constructor(private val application: A
             snapshot.copy(staticArtifact = inventory.copy(
                 buildFingerprint = requireNotNull(inventory.buildFingerprint).copy(security = security)
             ), staticMapping = null, comparisonCandidate = null)
+        }
+    }
+
+    /**
+     * Analyse every installed APK (base and splits) of the recorded package. Paths come from `pm path` and are
+     * validated; each file is copied read-only into private scratch storage through root, read, and deleted.
+     * Nothing is installed, modified or executed.
+     */
+    fun importInstalledApkSet() = attachStatic { snapshot ->
+        val packageName = snapshot.packageName
+        val paths = InstalledApkPaths.validate(MyPackageManager.getApkPaths(packageName))
+        val scratchDir = File(application.cacheDir, "apkset")
+        scratchDir.deleteRecursively()
+        scratchDir.mkdirs()
+        try {
+            val copies = paths.map { path ->
+                val name = path.substringAfterLast('/')
+                val target = File(scratchDir, name)
+                val quotedTarget = FridaCommands.quote(target.absolutePath)
+                val result = Shell.cmd("cp ${FridaCommands.quote(path)} $quotedTarget", "chmod 644 $quotedTarget").exec()
+                check(result.isSuccess) { "Could not copy $name" }
+                name to target
+            }
+            val base = copies.single { it.first == StaticArtifactSetReader.BASE_NAME }.second
+            require(pm.getPackageArchiveInfo(base.absolutePath, 0)?.packageName == packageName) { "APK package does not match" }
+            val set = StaticArtifactSetReader.read(copies)
+            Audit.record("static.apkset", "success", mapOf("package" to packageName, "artifacts" to set.entries.size.toString()))
+            snapshot.copy(staticArtifactSet = set)
+        } catch (e: Exception) {
+            Audit.record("static.apkset", "failure", mapOf("package" to packageName))
+            throw e
+        } finally {
+            scratchDir.deleteRecursively()
         }
     }
 

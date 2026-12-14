@@ -111,6 +111,10 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 }
             }
         }
+        session.staticArtifactSet?.let { set ->
+            require(session.stopped)
+            set.validate()
+        }
         session.comparisonCandidate?.let { candidate ->
             require(session.stopped && session.staticArtifact?.buildFingerprint != null)
             candidate.validate()

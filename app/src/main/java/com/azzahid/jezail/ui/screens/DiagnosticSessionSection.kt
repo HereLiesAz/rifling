@@ -246,6 +246,13 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         outcome = ConveyOutcome.StateChange("Attach baseline inventory; replacement clears its mapping and comparison"),
                         onInvoke = { apkImporter.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")) }
                     ) { Text(if (importing) "Reading document" else if (recorded.staticArtifact == null) "Import authorized build APK" else "Replace baseline and clear mapping and comparison") }
+                    ConveyOffer(
+                        purpose = "Analyze the installed base and split APKs of the recorded package",
+                        phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Secondary,
+                        outcome = ConveyOutcome.StateChange("Copy the installed APKs read-only through root and attach a per-artifact inventory"),
+                        onInvoke = model::importInstalledApkSet
+                    ) { Text(if (importing) "Reading APKs" else if (recorded.staticArtifactSet == null) "Analyze installed APK set (root)" else "Re-analyze installed APK set") }
                     if (recorded.staticArtifact?.buildFingerprint != null && !importing && !exporting) {
                         ConveyOffer(
                             purpose = "Compare a separately built authorized candidate with the baseline",
@@ -300,6 +307,14 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                             else -> "Import cooperating app trace"
                         })
                     }
+                }
+                recorded.staticArtifactSet?.let { set ->
+                    Text("Installed APK set · ${set.entries.size} APKs · identity unverified")
+                    Text("Set SHA-256: " + set.combinedSha256)
+                    set.entries.take(8).forEach {
+                        Text("${it.role.name.lowercase()} ${it.name}: ${it.inventory.dexFiles.size} DEX · ${it.inventory.nativeLibraries.size} native libraries · ${it.inventory.symbols.size} symbols")
+                    }
+                    if (set.entries.size > 8) Text("Showing 8 of ${set.entries.size} APKs · export retains all")
                 }
                 recorded.staticArtifact?.let { artifact ->
                     var staticQuery by rememberSaveable(artifact.sha256) { mutableStateOf("") }

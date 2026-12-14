@@ -42,6 +42,11 @@ object DiagnosticCoverage {
         } ?: EvidenceCoverage(EvidenceSource.PROFILE, EvidenceStatus.UNAVAILABLE, note = "no profile imported"),
         session.staticArtifact?.let {
             EvidenceCoverage(EvidenceSource.STATIC_ARTIFACT, EvidenceStatus.IMPORTED, note = "operator-supplied artifact")
+        } ?: session.staticArtifactSet?.let {
+            EvidenceCoverage(
+                EvidenceSource.STATIC_ARTIFACT, EvidenceStatus.IMPORTED, it.entries.size,
+                "installed base and split APKs, copied read-only; identity unverified"
+            )
         } ?: EvidenceCoverage(EvidenceSource.STATIC_ARTIFACT, EvidenceStatus.UNAVAILABLE, note = "no artifact imported"),
         if (session.staticArtifact?.buildFingerprint != null && session.comparisonCandidate != null) {
             EvidenceCoverage(EvidenceSource.BUILD_COMPARISON, EvidenceStatus.IMPORTED)
