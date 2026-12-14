@@ -48,13 +48,13 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 ## P0 — Secure privileged services
 
 ### P0.1 Local-only, explicit-start server (D1)
-- [ ] a. Remove `LaunchedEffect(isRooted)` auto-start (`MainActivity.kt:55-59`).
-- [ ] b. `BootReceiver.kt`: start only if new pref `serverStartOnBoot` (default false).
-- [ ] c. `HttpServer.buildServer(port, host)`; default `host = "127.0.0.1"`. Pref `exposeLan` (default false) + toggle in `MainScreen`.
+- [x] a. Remove `LaunchedEffect(isRooted)` auto-start (`MainActivity.kt:55-59`).
+- [x] b. `BootReceiver.kt`: start only if new pref `serverStartOnBoot` (default false).
+- [x] c. `HttpServer.buildServer(port, host)`; default `host = "127.0.0.1"`. Pref `exposeLan` (default false) + toggle in `MainScreen`.
 - [ ] d. Notification and `ServerStatus.url` (`HttpServerService`) show the real bind address.
-- [ ] e. Tests: Preferences defaults; BootReceiver starts nothing by default; engine config host is loopback unless `exposeLan`.
+- [x] e. Tests: Preferences defaults; BootReceiver starts nothing by default; engine config host is loopback unless `exposeLan`.
 - Done when: fresh install on a rooted device exposes nothing until the user starts it, and it listens on loopback only.
-- **Status: code written (a–e) and README updated; NOT verified.** Local Gradle cannot resolve `de.undercouch.download` (plugin portal not reachable from this container), so `ServerExposureTest` has not run. Boxes stay unchecked until CI (Android CI, Local) reports on this commit and a device check passes. Unverified API assumption: `EmbeddedServer.engineConfig.connectors` in Ktor 3.2.3.
+- **Status: a, b, c, e checked (unit tests green in CI at 45a8a38; see Evidence log). d (notification/status text) has no test; device check pending (P0.7 c).** Earlier note: local Gradle cannot resolve `de.undercouch.download` (plugin portal not reachable from this container), so `ServerExposureTest` has not run. Boxes stay unchecked until CI (Android CI, Local) reports on this commit and a device check passes. Unverified API assumption: `EmbeddedServer.engineConfig.connectors` in Ktor 3.2.3.
 
 ### P0.2 Mandatory, scoped authentication (D2)
 - **Slice 1 status (code written, NOT verified; CI + device pending):** a, b, c and part of d below. `AuthPlugin` is now `internal` and `AuthRoutesTest` installs the production plugin; `isEnabled()` is always true, stored `auth_enabled` is ignored (no migration needed), PIN provisioned at server/app start; bypass is the exact set {`/pair`, `/api/status`}, so Swagger/OpenAPI JSON need a token; constant-time compare; 5 failures lock pairing for 60 s; empty stored PIN never pairs. Also: `/pair` returns 429 while locked out; `SecurityException`/`IllegalAccessException` now map to 403 (f); cookie is `SameSite=Strict` (e, `Secure` not set: plain HTTP). Not done: token expiry, `/pair` session replacement semantics, g (scope to session/target), h.
@@ -229,7 +229,13 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 | Task | Commit | Production caller | Regression test | Observed result |
 |---|---|---|---|---|
-| (none yet) | | | | |
+| P0.1 a, b, c, e | 6981086 | `MainActivity` (auto-start removed), `BootReceiver.onReceive`, `HttpServerService.startHttpServer` -> `buildServer(port, host)` | `ServerExposureTest` (bind host, loopback engine config, boot gate) | Android CI (Local) **success at 45a8a38**: JVM unit tests, `assembleDebug`, `assembleDebugAndroidTest`. No device run. |
+| P0.2 slice 1 | 6f1c3f0, 06874a9 | `HttpServer.AuthPlugin`, `AuthManager`, `/pair` route, `MainViewModel`/`MainScreen` | `AuthRoutesTest` (now installs the production plugin), `AuthManagerTest` (lockout, provisioning, empty PIN) | Same CI run, success at 45a8a38; androidTest `SecurityPermissionOfferTest` only compiled. No device run. |
+| P0.3 (partial) | e4d423b, 45a8a38 | `AuthPlugin` origin/Host guard, CORS removed, `SameSite=Strict` cookie | `OriginGuardTest` | Same CI run, success at 45a8a38. First CI run at 50b5548 failed 10 tests (missing `Host` in the test client); fixed in 45a8a38. |
+| P0.4 (partial) | 50b5548 | `FridaManager`, `routes/frida.kt`, `HttpServerService`, `MainViewModel.regeneratePin` | `FridaCommandsTest` (command construction only; `FridaManager` lifecycle itself untested) | Same CI run, success at 45a8a38. No device run. |
+| P0.5 (partial) | 45a8a38 | `FridaManager.downloadAndInstall` / `start`, `FridaPin` | `FridaPinTest` (digests, ABI mapping, download cap against a local server) | Same CI run, success at 45a8a38. Pinned digests were computed by this project from the downloaded assets, not cross-checked. No device run. |
+| P0.6 (partial) | c96a781 | `Audit` calls in `AuthPlugin`, `AuthManager`, `FridaManager`, `HttpServerService` | `AuditLogTest`, `AuditIntegrationTest` | Same CI run, success at 45a8a38. |
+| P1.2, P1.3, P1.6, P4.1 (partial) | 3c73d8e, 14f3007, 8b1376e, d4087f2 | `DiagnosticRecorder.begin/export/queueCheckpoint`, `McpDiagnosticProtocol` | `DiagnosticEvidenceTest`, `DiagnosticTimelineTest`, `DiagnosticRedactionTest`, `LocalModelStoreTest` | **Pending CI** (not in the run at 45a8a38). |
 
 ## Review
 _Pending. Fill after each phase gate._
