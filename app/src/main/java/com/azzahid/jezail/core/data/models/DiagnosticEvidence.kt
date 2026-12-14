@@ -58,7 +58,13 @@ object DiagnosticExport {
     fun toJson(snapshot: DiagnosticSession, gson: Gson = Gson(), redaction: RedactionReport? = null): JsonObject {
         val document = gson.toJsonTree(snapshot).asJsonObject
         DiagnosticSymbolAnalysis.analyze(snapshot)?.let { document.add("symbolAnalysis", gson.toJsonTree(it)) }
-        snapshot.foldedProfile?.let { document.add("foldedProfileHotspots", gson.toJsonTree(it.hotspots())) }
+        snapshot.foldedProfile?.let {
+            document.add("foldedProfileHotspots", gson.toJsonTree(it.hotspots()))
+            document.add("flameGraph", gson.toJsonTree(DiagnosticFlameGraph.build(it)))
+        }
+        if (snapshot.samples.any { it.processSnapshot != null }) {
+            document.add("memoryTrend", gson.toJsonTree(DiagnosticTrends.memory(snapshot)))
+        }
         val baseline = snapshot.staticArtifact?.buildFingerprint
         val candidate = snapshot.comparisonCandidate
         if (baseline != null && candidate != null) {
