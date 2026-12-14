@@ -106,6 +106,9 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 fingerprint.validate()
                 require(fingerprint.sha256 == artifact.sha256)
             }
+            artifact.nativeNeeds?.let { needs ->
+                require(needs.size <= 256 && needs.all { it.container.length <= 256 && it.needed.size <= 64 && it.needed.all { n -> n.length in 1..160 } })
+            }
             artifact.dexClasses?.let { classes ->
                 require(classes.size <= 4096 && classes.all { it.name.length in 1..160 && it.dexFile.length <= 256 })
             }
