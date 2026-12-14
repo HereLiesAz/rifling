@@ -7,7 +7,6 @@ import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.services.withRootFS
 import com.azzahid.jezail.core.utils.downloadFile
 import com.azzahid.jezail.core.utils.extractXZFile
-import com.topjohnwu.superuser.Shell
 import java.io.File
 
 object FridaManager {
@@ -19,15 +18,19 @@ object FridaManager {
     val fridaBinaryPath: File
         get() = File(rootPath, FridaCommands.requireValidBinaryName(Preferences.fridaBinaryName))
 
+    /** Replaceable in tests; production always runs commands in the root shell. */
+    internal var shell: ShellRunner = LibsuShellRunner
+    internal var sleeper: (Long) -> Unit = { Thread.sleep(it) }
+    internal var binaryExists: (File) -> Boolean = { it.exists() }
+
     /** The pinned Frida ABI for this device; devices without a pinned build are refused. */
-    private val abi: String by lazy {
-        val abiResult = Shell.cmd("getprop ro.product.cpu.abi").exec()
-        FridaPin.abiFor(abiResult.out.joinToString(" ")) ?: error("No pinned Frida build for this device's ABI")
-    }
+    private fun abi(): String =
+        FridaPin.abiFor(shell.run("getprop ro.product.cpu.abi").out.joinToString(" "))
+            ?: error("No pinned Frida build for this device's ABI")
 
     fun getCurrentVersion(): String? {
         return runCatching {
-            val result = Shell.cmd("${FridaCommands.quote(fridaBinaryPath.absolutePath)} --version").exec()
+            val result = shell.run("${FridaCommands.quote(fridaBinaryPath.absolutePath)} --version")
             if (result.isSuccess) {
                 result.out.firstOrNull()?.trim()
             } else {
@@ -37,7 +40,7 @@ object FridaManager {
     }
 
     private suspend fun downloadAndInstall(context: Context) {
-        val pinnedAbi = abi
+        val pinnedAbi = abi()
         val tmpDirPath = File(context.cacheDir, "frida")
         if (tmpDirPath.exists()) tmpDirPath.deleteRecursively()
         tmpDirPath.mkdirs()
@@ -88,14 +91,14 @@ object FridaManager {
 
     fun start(port: Int? = null) {
         val binary = fridaBinaryPath
-        require(binary.exists())
+        require(binaryExists(binary)) { "Frida server is not installed" }
         val chosenPort = FridaCommands.requireValidPort(port ?: Preferences.fridaPort)
         check(!isRunning()) { "Frida server is already running" }
         verifyInstalledBinary(binary)
-        val result = Shell.cmd(
+        val result = shell.run(
             "chmod +x ${FridaCommands.quote(binary.absolutePath)}",
             FridaCommands.startCommand(binary.absolutePath, chosenPort, serverBindHost(Preferences.exposeLan))
-        ).exec()
+        )
         Audit.record(
             "frida.start", if (result.isSuccess) "success" else "failure",
             mapOf("port" to chosenPort.toString(), "host" to serverBindHost(Preferences.exposeLan))
@@ -118,9 +121,9 @@ object FridaManager {
 
     /** Refuses to run a binary that is not the pinned build (an unverified or replaced install). */
     private fun verifyInstalledBinary(binary: File) {
-        val result = Shell.cmd("sha256sum ${FridaCommands.quote(binary.absolutePath)}").exec()
+        val result = shell.run("sha256sum ${FridaCommands.quote(binary.absolutePath)}")
         val actual = FridaPin.parseSha256Sum(result.out.joinToString(" "))
-        val expected = FridaPin.builds[abi]?.binarySha256
+        val expected = FridaPin.builds[abi()]?.binarySha256
         if (actual == null || expected == null || !FridaPin.matches(actual, expected)) {
             Audit.record("frida.start", "refused-integrity")
             throw SecurityException("Installed Frida server is not the pinned ${FridaPin.VERSION} build; reinstall it")
@@ -128,20 +131,20 @@ object FridaManager {
     }
 
     private fun isRunning(): Boolean =
-        Shell.cmd(FridaCommands.isRunningCommand(fridaBinaryPath.absolutePath)).exec().isSuccess
+        shell.run(FridaCommands.isRunningCommand(fridaBinaryPath.absolutePath)).isSuccess
 
     /** Terminates the server and reports whether it is actually gone. Returns true if it was not running. */
     fun stop(): Boolean {
         val path = fridaBinaryPath.absolutePath
-        Shell.cmd(FridaCommands.terminateCommand(path)).exec()
+        shell.run(FridaCommands.terminateCommand(path))
         var stopped = false
         repeat(STOP_POLLS) {
             if (!stopped && !isRunning()) stopped = true
-            if (!stopped) Thread.sleep(STOP_POLL_MILLIS)
+            if (!stopped) sleeper(STOP_POLL_MILLIS)
         }
         if (!stopped) {
-            Shell.cmd(FridaCommands.terminateCommand(path, force = true)).exec()
-            Thread.sleep(STOP_POLL_MILLIS)
+            shell.run(FridaCommands.terminateCommand(path, force = true))
+            sleeper(STOP_POLL_MILLIS)
             stopped = !isRunning()
         }
         Audit.record("frida.stop", if (stopped) "success" else "failure")
@@ -173,7 +176,7 @@ object FridaManager {
 
         put("port", Preferences.fridaPort)
         put("binaryName", Preferences.fridaBinaryName)
-        put("abi", abi)
+        put("abi", runCatching { abi() }.getOrElse { "unsupported" })
     }
 
 
