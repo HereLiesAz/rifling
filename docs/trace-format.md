@@ -1,4 +1,4 @@
-# Cooperating application trace format (versions 1 and 2)
+# Cooperating application trace format (versions 1–3)
 
 A developer instruments an application they control, assigns stable integer IDs to trace sites in its source, measures elapsed time with a monotonic clock, and exports a JSON document. Select the app in Rifling, record process presence, stop, then import the document and export the combined session. The supplied report stays distinct from Rifling's observed process samples; its package field is checked against the selected target, but is not proof of origin or authenticity. No automatic method hooking or collection from unmodified apps is implemented.
 
@@ -32,4 +32,10 @@ When both origins are available and their implied wall-clock boot epochs differ 
 
 ## Debug trace producer
 
-The reusable [trace-producer module](passive-instrumentation.md) emits version-2 documents from explicitly instrumented cooperating Android debug builds. It preserves original synchronous behavior and records metadata rather than argument or return contents. This is not automatic hooking.
+The reusable [trace-producer module](passive-instrumentation.md) emits version-2 documents by default, or version 3 with opt-in stack capture from explicitly instrumented cooperating Android debug builds. It preserves original synchronous behavior and records metadata rather than argument or return contents. This is not automatic hooking.
+
+## Version 3: structured JVM stacks
+
+Versions 1 and 2 remain accepted unchanged. Version 3 retains the version-2 clock and parent-link contract and optionally adds entryStack and exceptionStack to each event. Each stack is an object containing frames (an ordered array, innermost first) and truncated (required boolean). A frame contains symbol (maximum 160 characters; dot-separated ASCII class and method identifiers, including constructors and class initializers) and optional nonnegative lineNumber. No file names, exception messages, raw stack strings, arguments, or thread names are accepted. exceptionStack requires FAILURE or CANCELLED. The reader enforces 32 frames per stack and 1024 total frames per document within the existing byte and event limits. Empty truncated stacks can represent exhaustion of the producer's frame budget. Absent stacks mean no supplied evidence.
+
+The event-entry snapshot and throwable stack remain separate. The symbol analysis reports per-site stack counts; the event browser filters by event, site or frame and displays retained frames in order. Export preserves the original structured stacks. Parent links remain the only source of reported call edges; no edges are inferred across missing frames. These are cooperating-app JVM stacks, not native unwinding, Flutter AOT stack recovery, or system-wide crash interception.

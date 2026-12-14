@@ -452,6 +452,9 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                                 Text("Lower median ${it}ns · ${profile.measuredDurations} timed events")
                             }
                             if (profile.precedingUiEvents > 0) Text("${profile.precedingUiEvents} events near a preceding UI event")
+                            if (profile.entryStackCount + profile.exceptionStackCount > 0) {
+                                Text("${profile.entryStackCount} entry stacks · ${profile.exceptionStackCount} exception stacks")
+                            }
                             val outgoing = evidence.suppliedEdges.filter { it.parent == profile.site }
                             outgoing.take(4).forEach { edge ->
                                 Text("Reported child: ${edge.child.category} #${edge.child.siteId} × ${edge.occurrences}")
@@ -459,6 +462,52 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                             if (outgoing.size > 4) Text("More reported edges in JSON export")
                         }
                         if (matches.size > 12) Text("${matches.size} matches · 12 shown")
+                    }
+                    val stacked = remember(report) {
+                        report.events.withIndex().filter { it.value.entryStack != null || it.value.exceptionStack != null }
+                    }
+                    if (stacked.isNotEmpty()) {
+                        var stackQuery by rememberSaveable(recorded.startedAtEpochMillis) { mutableStateOf("") }
+                        var selectedStackIndex by rememberSaveable(recorded.startedAtEpochMillis) { mutableStateOf(-1) }
+                        Text("Supplied JVM stack traces · ${stacked.size} events")
+                        ConveyField(
+                            value = stackQuery,
+                            onValueChange = { stackQuery = it },
+                            label = "Find stack by event, site or frame",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val stackMatches = remember(stacked, stackQuery) {
+                            stacked.filter { (index, event) ->
+                                "#$index site ${event.siteId} ${event.category} ${event.outcome}"
+                                    .contains(stackQuery, ignoreCase = true) ||
+                                    listOfNotNull(event.entryStack, event.exceptionStack).any { stack ->
+                                        stack.frames.any { it.symbol.contains(stackQuery, ignoreCase = true) }
+                                    }
+                            }
+                        }
+                        val displayed = stackMatches.firstOrNull { it.index == selectedStackIndex }
+                            ?: stackMatches.firstOrNull()
+                        stackMatches.take(12).forEach { (index, event) ->
+                            ConveyListItem(
+                                title = { Text("Event #$index · ${event.category} · site ${event.siteId}") },
+                                subtitle = { Text("${event.elapsedNanos / 1_000_000}ms · ${event.outcome ?: "Unknown"}") },
+                                state = if (displayed?.index == index) ConveyState.Selected else ConveyState.Rest,
+                                onClick = { selectedStackIndex = index }
+                            )
+                        }
+                        if (stackMatches.size > 12) Text("${stackMatches.size} matches · Refine filter to see more")
+                        if (displayed == null) Text("No matching stack traces")
+                        displayed?.value?.let { event ->
+                            listOf("Method entry" to event.entryStack, "Exception" to event.exceptionStack).forEach { (label, stack) ->
+                                if (stack != null) {
+                                    Text("$label · ${stack.frames.size} retained frames · Innermost first")
+                                    stack.frames.forEachIndexed { index, frame ->
+                                        Text("#$index " + frame.symbol + (frame.lineNumber?.let { ":$it" } ?: ""))
+                                    }
+                                    if (stack.truncated) Text("Stack truncated · Remaining frames unknown")
+                                }
+                            }
+                        }
                     }
                     report.events.groupingBy { it.category }.eachCount().forEach { (category, count) ->
                         Text("${category.name} · $count events")

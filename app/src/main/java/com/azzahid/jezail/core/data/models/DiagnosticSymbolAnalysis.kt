@@ -13,7 +13,9 @@ data class DiagnosticSiteProfile(
     val lowerMedianNanos: Long?,
     val maxDurationNanos: Long?,
     val childCategories: List<TraceCategory>,
-    val precedingUiEvents: Int
+    val precedingUiEvents: Int,
+    val entryStackCount: Int = 0,
+    val exceptionStackCount: Int = 0
 )
 data class DiagnosticBehaviorGroup(
     val category: TraceCategory,
@@ -84,7 +86,8 @@ data class DiagnosticSymbolAnalysis(
                     role(key.category, childCategories), records.size,
                     records.count { it.outcome == TraceOutcome.FAILURE }, durations.size,
                     if (durations.isEmpty()) null else durations[(durations.size - 1) / 2],
-                    durations.lastOrNull(), childCategories, associationCounts[key] ?: 0
+                    durations.lastOrNull(), childCategories, associationCounts[key] ?: 0,
+                    records.count { it.entryStack != null }, records.count { it.exceptionStack != null }
                 )
             }.sortedWith(compareByDescending<DiagnosticSiteProfile> { it.occurrences }
                 .thenBy { it.site.category.ordinal }.thenBy { it.site.siteId })
@@ -98,7 +101,7 @@ data class DiagnosticSymbolAnalysis(
         private fun alignment(session: DiagnosticSession, report: DiagnosticTraceReport): DiagnosticClockAlignment {
             val local = session.startedAtElapsedRealtimeMillis ?: return DiagnosticClockAlignment.UNAVAILABLE
             val supplied = report.startedAtElapsedRealtimeMillis ?: return DiagnosticClockAlignment.UNAVAILABLE
-            if (report.schemaVersion != 2 || local !in 0..session.startedAtEpochMillis ||
+            if (report.schemaVersion < 2 || local !in 0..session.startedAtEpochMillis ||
                 supplied !in 0..report.startedAtEpochMillis) return DiagnosticClockAlignment.UNAVAILABLE
             val a = session.startedAtEpochMillis - local
             val b = report.startedAtEpochMillis - supplied

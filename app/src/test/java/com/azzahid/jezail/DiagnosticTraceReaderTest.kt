@@ -51,6 +51,49 @@ class DiagnosticTraceReaderTest {
         }
     }
 
+    @Test fun acceptsOrderedVersionThreeStacks() {
+        val report = read("""
+            {"category":"JAVA_KOTLIN","siteId":7,"elapsedNanos":10,"outcome":"FAILURE",
+             "entryStack":{"frames":[{"symbol":"example.Caller.run","lineNumber":42},{"symbol":"example.Main.<init>"}],"truncated":false},
+             "exceptionStack":{"frames":[{"symbol":"example.Work.fail","lineNumber":17}],"truncated":true}}
+        """.trimIndent(), schema = 3)
+        val event = report.events.single()
+        assertEquals(listOf("example.Caller.run", "example.Main.<init>"), event.entryStack!!.frames.map { it.symbol })
+        assertEquals(42, event.entryStack!!.frames.first().lineNumber)
+        assertNull(event.entryStack!!.frames.last().lineNumber)
+        assertEquals(false, event.entryStack!!.truncated)
+        assertEquals("example.Work.fail", event.exceptionStack!!.frames.single().symbol)
+        assertEquals(true, event.exceptionStack!!.truncated)
+    }
+
+    @Test fun rejectsUnsupportedStackVersionsPayloadsAndFailureClaims() {
+        val stack = """{"frames":[{"symbol":"example.Main.run"}],"truncated":false}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"entryStack":$stack}""", schema = 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"outcome":"SUCCESS","exceptionStack":$stack}""", schema = 3)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"entryStack":{"frames":[{"symbol":"example.Main.run","fileName":"private/path"}],"truncated":false}}""", schema = 3)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            read("""{"category":"JAVA_KOTLIN","siteId":1,"elapsedNanos":0,"entryStack":{"frames":[{"symbol":"not a symbol"}],"truncated":false}}""", schema = 3)
+        }
+    }
+
+    @Test fun rejectsExcessStackDepthAndReportFrameBudget() {
+        val frame = """{"symbol":"example.Main.run"}"""
+        fun row(depth: Int): String {
+            val frames = List(depth) { frame }.joinToString(",")
+            return """{"category":"CALL_STACK","siteId":1,"elapsedNanos":0,"entryStack":{"frames":[$frames],"truncated":false}}"""
+        }
+        assertThrows(IllegalArgumentException::class.java) { read(row(33), schema = 3) }
+        assertThrows(IllegalArgumentException::class.java) {
+            read(List(33) { row(32) }.joinToString(","), schema = 3)
+        }
+    }
+
     @Test fun rejectsWrongApp() {
         assertThrows(IllegalArgumentException::class.java) { read("", "other.app") }
     }

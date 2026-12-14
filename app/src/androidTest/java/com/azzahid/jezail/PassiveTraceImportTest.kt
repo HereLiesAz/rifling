@@ -16,6 +16,30 @@ import org.junit.runner.RunWith
 /** Verify the actual Android producer's output is consumable by Rifling's existing reader. */
 @RunWith(AndroidJUnit4::class)
 class PassiveTraceImportTest {
+    @Test fun optInStacksRoundTripThroughExistingReader() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val trace = PassiveTrace.start(context, true)
+        val site = PassiveTrace.Site(PassiveTrace.Category.JAVA_KOTLIN, 1, "fixture.work")
+        val failure = IllegalStateException("synthetic-private-exception")
+        failure.stackTrace = arrayOf(StackTraceElement("fixture.Work", "fail", "private.kt", 7))
+        try {
+            trace.observe<Unit>(site, 0) { throw failure }
+        } catch (seen: IllegalStateException) {
+            assertEquals(failure, seen)
+        }
+        trace.stop()
+        val output = ByteArrayOutputStream()
+        trace.writeReport(output)
+        val report = DiagnosticTraceReader.read(output.toByteArray().inputStream(), context.packageName)
+        assertEquals(3, report.schemaVersion)
+        val event = report.events.single()
+        assertNotNull(event.entryStack)
+        assertEquals("fixture.Work.fail", event.exceptionStack!!.frames.single().symbol)
+        assertEquals(7, event.exceptionStack!!.frames.single().lineNumber)
+        assertFalse(output.toString("UTF-8").contains("synthetic-private-exception"))
+        assertFalse(output.toString("UTF-8").contains("private.kt"))
+    }
+
     @Test fun debugProducerRoundTripsThroughExistingReader() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val trace = PassiveTrace.start(context)

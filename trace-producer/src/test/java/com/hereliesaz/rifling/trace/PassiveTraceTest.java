@@ -106,6 +106,68 @@ public class PassiveTraceTest {
         assertFalse(rows.get(1).getAsJsonObject().has("parentEventIndex"));
     }
 
+    @Test public void optInCapturesEntryAndExceptionFramesWithoutPayloads() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        PassiveTrace trace = new PassiveTrace("example.app", () -> clock.getAndAdd(10L), () -> 1000L, true);
+        Exception failure = new Exception("do-not-export-message");
+        failure.setStackTrace(new StackTraceElement[] {
+            new StackTraceElement("example.Work", "fail", "do-not-export-file", 17),
+            new StackTraceElement("example.Main", "run", "do-not-export-file", 42)
+        });
+        assertSame(failure, assertThrows(Exception.class, () -> trace.observe(OUTER, 0, () -> { throw failure; })));
+        trace.stop();
+        String document = export(trace);
+        assertFalse(document.contains("do-not-export"));
+        assertEquals(3, JsonParser.parseString(document).getAsJsonObject().get("schemaVersion").getAsInt());
+        JsonObject event = rows(trace).get(0).getAsJsonObject();
+        JsonArray entry = event.getAsJsonObject("entryStack").getAsJsonArray("frames");
+        assertTrue(entry.size() > 0);
+        assertFalse(entry.get(0).getAsJsonObject().get("symbol").getAsString().startsWith("com.hereliesaz.rifling.trace.PassiveTrace."));
+        JsonObject stack = event.getAsJsonObject("exceptionStack");
+        JsonArray frames = stack.getAsJsonArray("frames");
+        assertEquals(2, frames.size());
+        assertEquals("example.Work.fail", frames.get(0).getAsJsonObject().get("symbol").getAsString());
+        assertEquals(17, frames.get(0).getAsJsonObject().get("lineNumber").getAsInt());
+        assertEquals("example.Main.run", frames.get(1).getAsJsonObject().get("symbol").getAsString());
+        assertFalse(stack.get("truncated").getAsBoolean());
+    }
+
+    @Test public void customThrowableCannotReplaceOriginalFailureDuringStackCapture() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        PassiveTrace trace = new PassiveTrace("example.app", () -> clock.getAndAdd(10L), () -> 1000L, true);
+        Exception original = new Exception("original") {
+            @Override public StackTraceElement[] getStackTrace() {
+                throw new AssertionError("stack access failed");
+            }
+        };
+        assertSame(original, assertThrows(Exception.class,
+            () -> trace.observe(OUTER, 0, () -> { throw original; })));
+        trace.stop();
+        JsonObject event = rows(trace).get(0).getAsJsonObject();
+        assertEquals("FAILURE", event.get("outcome").getAsString());
+        assertFalse(event.has("exceptionStack"));
+    }
+
+    @Test public void stackCaptureIsOffByDefaultAndBudgetIsExplicit() throws Exception {
+        PassiveTrace legacy = recorder();
+        legacy.observe(OUTER, 0, () -> 1);
+        legacy.stop();
+        assertFalse(rows(legacy).get(0).getAsJsonObject().has("entryStack"));
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        PassiveTrace trace = new PassiveTrace("example.app", () -> clock.getAndAdd(10L), () -> 1000L, true);
+        for (int i = 0; i < 300; i++) trace.observe(OUTER, 0, () -> 1);
+        trace.stop();
+        int frames = 0;
+        boolean truncated = false;
+        for (var row : rows(trace)) {
+            JsonObject stack = row.getAsJsonObject().getAsJsonObject("entryStack");
+            frames += stack.getAsJsonArray("frames").size();
+            truncated |= stack.get("truncated").getAsBoolean();
+        }
+        assertTrue(frames <= 256);
+        assertTrue(truncated);
+    }
+
     @Test public void limitAndConflictingNamesNeverSuppressOperations() throws Exception {
         PassiveTrace trace = recorder();
         AtomicInteger calls = new AtomicInteger();

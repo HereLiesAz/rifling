@@ -26,8 +26,13 @@ import java.util.regex.Pattern;
 public final class PassiveTrace {
     public static final int MAX_EVENTS = 1024;
     private static final int MAX_DOCUMENT_BYTES = 512 * 1024;
+    private static final int MAX_STACK_DEPTH = 32;
+    private static final int MAX_STACK_FRAMES = 256;
     private static final Pattern IDENTIFIER =
         Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*");
+
+    private static final Pattern FRAME_SYMBOL = Pattern.compile(
+        "[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)*\\.(?:[A-Za-z_$][A-Za-z0-9_$]*|<init>|<clinit>)");
 
     public enum Category {
         JAVA_KOTLIN, NATIVE, FLUTTER, NETWORK, INTENT, BROADCAST, SERVICE,
@@ -62,6 +67,8 @@ public final class PassiveTrace {
     }
 
     private final String packageName;
+    private final boolean captureStacks;
+    private int retainedFrames;
     private final LongSupplier elapsedNanos;
     private final long startNanos;
     private final long startEpochMillis;
@@ -77,15 +84,26 @@ public final class PassiveTrace {
      * The host must explicitly obtain operator consent before calling this method.
      */
     public static PassiveTrace start(Context context) {
+        return start(context, false);
+    }
+
+    /** Opt in to structured current-thread entry and thrown-exception stacks. */
+    public static PassiveTrace start(Context context, boolean captureStacks) {
         if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
             throw new IllegalStateException("PassiveTrace requires a debuggable application");
         }
         return new PassiveTrace(context.getPackageName(), SystemClock::elapsedRealtimeNanos,
-            System::currentTimeMillis);
+            System::currentTimeMillis, captureStacks);
     }
 
     /** Package-private deterministic clock seam for JVM tests. */
     PassiveTrace(String packageName, LongSupplier elapsedNanos, LongSupplier epochMillis) {
+        this(packageName, elapsedNanos, epochMillis, false);
+    }
+
+    PassiveTrace(String packageName, LongSupplier elapsedNanos, LongSupplier epochMillis,
+                 boolean captureStacks) {
+        this.captureStacks = captureStacks;
         if (packageName == null || packageName.length() > 255 || !IDENTIFIER.matcher(packageName).matches()) {
             throw new IllegalArgumentException("Invalid package name");
         }
@@ -133,7 +151,11 @@ public final class PassiveTrace {
             return value;
         } catch (CancellationException cancelled) {
             outcome = "CANCELLED";
+            captureException(event, cancelled);
             throw cancelled;
+        } catch (Exception | Error failure) {
+            captureException(event, failure);
+            throw failure;
         } finally {
             if (previous == null) parent.remove(); else parent.set(previous);
             complete(event, outcome, result);
@@ -162,6 +184,13 @@ public final class PassiveTrace {
         metadata.addProperty("argumentCount", argumentCount);
         if (site.symbol != null) metadata.addProperty("symbolName", site.symbol);
         if (previous != null) metadata.addProperty("parentEventIndex", previous);
+        if (captureStacks) {
+            try {
+                metadata.add("entryStack", structuredStack(new Throwable().getStackTrace(), true));
+            } catch (RuntimeException ignored) {
+                // Optional diagnostic metadata must not suppress the original operation.
+            }
+        }
         Event event = new Event(events.size(), now, metadata);
         events.add(event);
         inFlight++;
@@ -173,6 +202,44 @@ public final class PassiveTrace {
         event.metadata.addProperty("outcome", outcome);
         if (result != null) event.metadata.addProperty("resultKind", result);
         inFlight--;
+    }
+
+    /** Record only the supplied throwable's frame metadata, not its message or cause chain. */
+    private synchronized void captureException(Event event, Throwable failure) {
+        if (!captureStacks) return;
+        try {
+            event.metadata.add("exceptionStack", structuredStack(failure.getStackTrace(), false));
+        } catch (Throwable ignored) {
+            // Preserve the original failure even if a custom throwable throws from getStackTrace.
+        }
+    }
+
+    /**
+     * Preserve innermost-first frame order. Exclude leading recorder frames only for entry
+     * snapshots. Stop at unsupported symbols or the shared budget, rather than invent adjacency.
+     * Called under the recorder lock; no arbitrary text, paths or thread names are retained.
+     */
+    private JsonObject structuredStack(StackTraceElement[] source, boolean entry) {
+        JsonArray frames = new JsonArray();
+        int cursor = 0;
+        if (entry) {
+            while (cursor < source.length && source[cursor].getClassName().equals(PassiveTrace.class.getName())) cursor++;
+        }
+        while (cursor < source.length && frames.size() < MAX_STACK_DEPTH && retainedFrames < MAX_STACK_FRAMES) {
+            StackTraceElement frame = source[cursor];
+            String symbol = frame.getClassName() + "." + frame.getMethodName();
+            if (symbol.length() > 160 || !FRAME_SYMBOL.matcher(symbol).matches()) break;
+            JsonObject row = new JsonObject();
+            row.addProperty("symbol", symbol);
+            if (frame.getLineNumber() >= 0) row.addProperty("lineNumber", frame.getLineNumber());
+            frames.add(row);
+            retainedFrames++;
+            cursor++;
+        }
+        JsonObject stack = new JsonObject();
+        stack.add("frames", frames);
+        stack.addProperty("truncated", cursor < source.length);
+        return stack;
     }
 
     /** Only the coarse return category is recorded, never content or toString(). */
@@ -195,7 +262,7 @@ public final class PassiveTrace {
     public synchronized long omittedCount() { return omitted; }
 
     /**
-     * Write a completed version-2 report. The caller owns the stream and must choose
+     * Write a completed version-2 report, or version 3 when stacks are enabled. The caller owns the stream and must choose
      * its destination explicitly. No network or automatic export is performed.
      */
     public void writeReport(OutputStream output) throws IOException {
@@ -203,7 +270,7 @@ public final class PassiveTrace {
         synchronized (this) {
             if (!isReady()) throw new IllegalStateException("Stop and finish pending observations first");
             JsonObject report = new JsonObject();
-            report.addProperty("schemaVersion", 2);
+            report.addProperty("schemaVersion", captureStacks ? 3 : 2);
             report.addProperty("packageName", packageName);
             report.addProperty("startedAtEpochMillis", startEpochMillis);
             report.addProperty("startedAtElapsedRealtimeMillis", startNanos / 1_000_000L);
