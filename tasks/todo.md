@@ -24,7 +24,7 @@ Rules (from the audit's completion protocol):
 |---|---|---|---|
 | D1 | LAN access: remove, or keep as explicit opt-in toggle? | P0.1, P0.4 | Opt-in toggle, off by default; `adb forward` documented |
 | D2 | Auth-off mode: delete, or keep behind a visible unsafe flag? | P0.2 | Delete; migrate stored `auth_enabled=false` to on |
-| D3 | **Decided: no pinned version.** Code tracks `releases/latest` (`FridaManager.kt:26-41`); no version is fixed. P0.5 verifies the asset digest published in the release metadata instead (weaker: same trust root as the binary; catches corruption and CDN tampering, not upstream compromise) | P0.5 | — |
+| D3 | **Decided: pin.** Code currently tracks `releases/latest` (`FridaManager.kt:26-41`). P0.5 pins one Frida version with a bundled per-ABI SHA-256 table. Open: which version (chosen when P0.5 starts; see P0.5 a) | P0.5 | — |
 | D4 | **Decided: in-app.** Conflicts with `static-build-analysis.md` "no rewriting"; that doc is revised in the same change. Open sub-question: what "build" means on-device (see P3.4–P3.6) | P3.4+ | — |
 | D5 | **Decided: not metadata-only; full logcat (message text) capture.** Conflicts with the trace-format rule against retaining log messages; that doc is revised. Redaction (P1.6) must run before persistence and export | P1.3 | — |
 | D6 | Trace schema v5 (value digests + correlation ids): accept one-way door for older readers? | P2.3, P2.4 | One bump, documented in `trace-format.md` |
@@ -84,13 +84,13 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - Risk: Wi-Fi Frida (`-H device:27042`) and the Refrida UI break; document `adb forward`.
 
 ### P0.5 Frida integrity (D3)
-- [ ] a. (D3: no pin) Read the asset SHA-256 from the release metadata for the resolved tag and device ABI; refuse install if the asset publishes no digest.
+- [ ] a. (D3: pin) Bundled resource: one pinned version + SHA-256 per supported ABI (arm64-v8a, x86_64). Version chosen at implementation: newest stable release; digests computed from the downloaded assets and cross-checked against the release's published digest. Document that the host `frida` client must match the pinned server's major version.
 - [ ] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
-- [ ] c. Size cap in `NetworkUtils.downloadFile`. Record installed version + digest; reject a changed digest for an already-recorded version; a newer version needs explicit user confirmation (no silent `/update`).
+- [ ] c. Size cap in `NetworkUtils.downloadFile`; refuse any version other than the pinned one; `/update` and `/info` `latestVersion` no longer track "latest" (updates ship as a new pin in an app release).
 - [ ] d. Review install at `/data/local/tmp` (world-writable parent): tighten location/permissions.
 - [ ] e. Re-verify an existing install before start.
 - [ ] f. Pin web UI + Refrida build-time downloads (`app/build.gradle.kts:161-207`) by tag + checksum.
-- [ ] g. Tests: mismatch rejected without writing; missing digest refused; changed digest for same version rejected.
+- [ ] g. Tests: mismatch rejected without writing; non-pinned version refused; ABI-to-digest table complete for every supported ABI.
 
 ### P0.6 Redacted audit log
 - [ ] a. `AuditLog`: append-only, bounded, JSON lines, app-private storage; redactor for tokens, PINs, `Authorization`, `Cookie`.
