@@ -73,6 +73,11 @@ object DiagnosticExport {
         if (baseline != null && candidate != null) {
             document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
         }
+        val basePermissions = PermissionAnalyzer.analyze(baseline?.security)
+        val candidatePermissions = PermissionAnalyzer.analyze(candidate?.security)
+        if (basePermissions != null || candidatePermissions != null) {
+            document.add("permissionAnalysis", gson.toJsonTree(mapOf("baseline" to basePermissions, "candidate" to candidatePermissions)))
+        }
         document.add("coverage", gson.toJsonTree(DiagnosticCoverage.of(snapshot)))
         document.add("timeline", gson.toJsonTree(DiagnosticTimeline.build(snapshot)))
         redaction?.let { document.add("redaction", gson.toJsonTree(it)) }
