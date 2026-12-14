@@ -35,6 +35,14 @@ POST requests. Use smaller pages if a response exceeds the limit.
   section. Optional offset (default 0) and limit (default 8, maximum 32).
   Returns available, total, items and next_offset. Missing evidence is
   different from a known empty list. A stale report ID fails closed.
+- `rifling_report_search`: accepts the same report_id, section, offset and
+  limit plus a required literal query (1–160 characters, no control characters).
+  Searches scalar values case-insensitively, not field names or regular
+  expressions. Returns indexed matches, scanned row count and next_offset.
+  Each request scans at most 256 source rows and returns at most 32 matches.
+  An empty result can have a continuation; advance using next_offset until
+  null. Match indices address the original unfiltered section through the
+  page tool. No search accesses live processes or files.
 
 The named sections cover process samples, UI event metadata, supplied trace
 events and stacks, static symbols, DEX files, native libraries, skipped

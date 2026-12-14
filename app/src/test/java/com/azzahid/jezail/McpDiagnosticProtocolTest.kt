@@ -24,7 +24,7 @@ class McpDiagnosticProtocolTest {
             """{"jsonrpc":"2.0","id":2,"method":"tools/list"}"""
         ) { error("Discovery must not access evidence") }!!
         val tools = list["result"]!!.jsonObject["tools"]!!.jsonArray
-        assertEquals(listOf("rifling_report_summary", "rifling_report_page"),
+        assertEquals(listOf("rifling_report_summary", "rifling_report_page", "rifling_report_search"),
             tools.map { it.jsonObject["name"]!!.jsonPrimitive.content })
         assertTrue(tools.all { it.jsonObject["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.boolean })
     }
@@ -71,6 +71,39 @@ class McpDiagnosticProtocolTest {
         assertNull(McpDiagnosticProtocol.handle(
             """{"jsonrpc":"2.0","method":"tools/call","params":{"name":"rifling_report_summary"}}"""
         ) { error("Notification accessed evidence") })
+    }
+
+    @Test fun searchReturnsOriginalIndicesAndContinuesAfterEmptyWindow() = runBlocking {
+        val samples = List(300) { index ->
+            DiagnosticSample(index.toLong(), if (index == 280 || index == 290)
+                ProcessObservation.RUNNING else ProcessObservation.NOT_OBSERVED)
+        }
+        val large = report.copy(samples = samples)
+        suspend fun search(offset: Int, query: String = "running") = McpDiagnosticProtocol.handle(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_search","arguments":{"report_id":"fixture.app:1234:null","section":"process_samples","query":"$query","offset":$offset,"limit":1}}}"""
+        ) { large }!!["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        val empty = search(0)
+        assertEquals(256, empty["scanned"]!!.jsonPrimitive.int)
+        assertTrue(empty["matches"]!!.jsonArray.isEmpty())
+        assertEquals(256, empty["next_offset"]!!.jsonPrimitive.int)
+        val first = search(256)
+        assertEquals(280, first["matches"]!!.jsonArray.single().jsonObject["index"]!!.jsonPrimitive.int)
+        assertEquals(281, first["next_offset"]!!.jsonPrimitive.int)
+        val second = search(281)
+        assertEquals(290, second["matches"]!!.jsonArray.single().jsonObject["index"]!!.jsonPrimitive.int)
+        val last = search(291)
+        assertEquals(JsonNull, last["next_offset"])
+        assertTrue(last["matches"]!!.jsonArray.isEmpty())
+        assertTrue(search(256, "observation")["matches"]!!.jsonArray.isEmpty())
+        assertTrue(search(256, "RUN.*")["matches"]!!.jsonArray.isEmpty())
+    }
+
+    @Test fun searchRejectsInvalidQueriesBeforeLoadingReport() = runBlocking {
+        for (query in listOf("", " ", "x".repeat(161))) {
+            val request = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_search","arguments":{"report_id":"fixture.app:1234:null","section":"process_samples","query":"$query"}}}"""
+            val response = McpDiagnosticProtocol.handle(request) { error("Invalid search accessed evidence") }!!
+            assertEquals(-32602, response["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        }
     }
 
     @Test fun requiresLoopbackPeerDestinationHostAndNonBrowserRequest() {

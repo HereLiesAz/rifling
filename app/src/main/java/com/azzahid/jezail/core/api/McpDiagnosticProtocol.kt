@@ -14,7 +14,10 @@ internal object McpDiagnosticProtocol {
     const val VERSION = "2025-06-18"
     private const val SUMMARY = "rifling_report_summary"
     private const val PAGE = "rifling_report_page"
+    private const val SEARCH = "rifling_report_search"
     private const val MAX_PAGE = 32
+    private const val MAX_SEARCH_SCAN = 256
+    private const val MAX_QUERY_LENGTH = 160
     private val gson = Gson()
     private val sections = listOf(
         "process_samples", "ui_events", "trace_events", "static_symbols", "dex_files",
@@ -67,7 +70,14 @@ internal object McpDiagnosticProtocol {
                             "section" to mapOf("type" to "string", "enum" to sections),
                             "offset" to mapOf("type" to "integer", "minimum" to 0, "default" to 0),
                             "limit" to mapOf("type" to "integer", "minimum" to 1, "maximum" to MAX_PAGE, "default" to 8)
-                        ), listOf("report_id", "section"))
+                        ), listOf("report_id", "section")),
+                        tool(SEARCH, "Find literal text in a bounded window of an exported report section. Results retain original row indices.", mapOf(
+                            "report_id" to mapOf("type" to "string"),
+                            "section" to mapOf("type" to "string", "enum" to sections),
+                            "query" to mapOf("type" to "string", "minLength" to 1, "maxLength" to MAX_QUERY_LENGTH),
+                            "offset" to mapOf("type" to "integer", "minimum" to 0, "default" to 0),
+                            "limit" to mapOf("type" to "integer", "minimum" to 1, "maximum" to MAX_PAGE, "default" to 8)
+                        ), listOf("report_id", "section", "query"))
                     ))))
                 }
                 "tools/call" -> {
@@ -81,8 +91,11 @@ internal object McpDiagnosticProtocol {
                             val report = loadReport()?.takeIf { it.stopped }
                             result(id, toolResult(summary(report)))
                         }
-                        PAGE -> {
-                            require(arguments.keys.all { it in setOf("report_id", "section", "offset", "limit") })
+                        PAGE, SEARCH -> {
+                            val isSearch = name == SEARCH
+                            val allowed = setOf("report_id", "section", "offset", "limit") +
+                                if (isSearch) setOf("query") else emptySet()
+                            require(arguments.keys.all { it in allowed })
                             val expectedId = requireNotNull(string(arguments["report_id"]))
                             require(expectedId.length <= 512)
                             val section = requireNotNull(string(arguments["section"]))
@@ -90,9 +103,13 @@ internal object McpDiagnosticProtocol {
                             val offset = integer(arguments, "offset", 0)
                             val limit = integer(arguments, "limit", 8)
                             require(offset >= 0 && limit in 1..MAX_PAGE)
+                            val query = if (isSearch) requireNotNull(string(arguments["query"])).also {
+                                require(it.isNotBlank() && it.length <= MAX_QUERY_LENGTH && it.none(Char::isISOControl))
+                            } else null
                             val report = loadReport()?.takeIf { it.stopped && reportId(it) == expectedId }
                             if (report == null) result(id, toolError("Exported report unavailable or changed. Read the summary again."))
-                            else result(id, toolResult(page(report, section, offset, limit)))
+                            else result(id, toolResult(if (query == null) page(report, section, offset, limit)
+                                else search(report, section, query, offset, limit)))
                         }
                         else -> error(id, -32602, "Unknown tool")
                     }
@@ -181,7 +198,7 @@ internal object McpDiagnosticProtocol {
     }
 
     /** Explicit allowlist of existing evidence and analysis functions, never an arbitrary JSON path. */
-    private fun page(report: DiagnosticSession, section: String, offset: Int, limit: Int): JsonObject {
+    private fun sectionRows(report: DiagnosticSession, section: String): List<*>? {
         val baseline = report.staticArtifact
         val candidate = report.comparisonCandidate
         val analysis by lazy { DiagnosticSymbolAnalysis.analyze(report) }
@@ -189,7 +206,7 @@ internal object McpDiagnosticProtocol {
             val fingerprint = baseline?.buildFingerprint
             if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
         }
-        val rows: List<*>? = when (section) {
+        return when (section) {
             "process_samples" -> report.samples
             "ui_events" -> report.uiEvents
             "trace_events" -> report.traceReport?.events
@@ -213,6 +230,11 @@ internal object McpDiagnosticProtocol {
             "native_matches" -> analysis?.nativeStackMatches
             else -> null
         }
+    }
+
+    /** Read a contiguous page, retaining the same indices as search and the JSON report. */
+    private fun page(report: DiagnosticSession, section: String, offset: Int, limit: Int): JsonObject {
+        val rows = sectionRows(report, section)
         val items = rows?.drop(offset)?.take(limit).orEmpty()
         return buildJsonObject {
             put("report_id", reportId(report)); put("section", section)
@@ -221,6 +243,44 @@ internal object McpDiagnosticProtocol {
             put("items", json(items))
             val next = offset.toLong() + items.size
             put("next_offset", if (rows != null && next < rows.size) JsonPrimitive(next) else JsonNull)
+        }
+    }
+
+    /** Match literal text in scalar values only, never regexes, field names or cross-field strings. */
+    private fun containsText(value: JsonElement, query: String): Boolean = when (value) {
+        is JsonObject -> value.values.any { containsText(it, query) }
+        is JsonArray -> value.any { containsText(it, query) }
+        is JsonPrimitive -> value != JsonNull && value.content.contains(query, ignoreCase = true)
+        else -> false
+    }
+
+    /**
+     * Scan at most MAX_SEARCH_SCAN original rows per request. An empty page may have a
+     * continuation; the cursor always advances past the last inspected row, not the last match.
+     */
+    private fun search(report: DiagnosticSession, section: String, query: String, offset: Int, limit: Int): JsonObject {
+        val rows = sectionRows(report, section)
+        val matches = mutableListOf<JsonObject>()
+        var cursor = offset
+        var scanned = 0
+        if (rows != null) {
+            while (cursor < rows.size && scanned < MAX_SEARCH_SCAN && matches.size < limit) {
+                val row = json(rows[cursor])
+                if (containsText(row, query)) matches.add(buildJsonObject {
+                    put("index", cursor)
+                    put("item", row)
+                })
+                cursor++
+                scanned++
+            }
+        }
+        return buildJsonObject {
+            put("report_id", reportId(report)); put("section", section)
+            put("available", rows != null); put("offset", offset)
+            put("total", rows?.size?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("scanned", scanned)
+            put("matches", JsonArray(matches))
+            put("next_offset", if (rows != null && cursor < rows.size) JsonPrimitive(cursor) else JsonNull)
         }
     }
 }
