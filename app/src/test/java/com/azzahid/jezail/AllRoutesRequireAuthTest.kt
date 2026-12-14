@@ -5,7 +5,9 @@ import android.util.Log
 import com.azzahid.jezail.core.api.authBypassPaths
 import com.azzahid.jezail.core.api.configureRouting
 import com.azzahid.jezail.core.api.configureServer
+import io.ktor.client.request.header
 import io.ktor.client.request.request
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.routing.HttpMethodRouteSelector
@@ -108,5 +110,40 @@ class AllRoutesRequireAuthTest {
         }
         val post = client.request("/api/status") { method = HttpMethod.Post }
         assertTrue("POST /api/status -> ${post.status}", post.status != HttpStatusCode.OK)
+    }
+
+    @Test
+    fun foreignOriginsAreRefusedOnEveryKindOfRequestEvenWithoutNeedingAToken() = testApplication {
+        application { configureServer(); configureRouting() }
+        val client = createClient { followRedirects = false }
+        for (origin in listOf("https://evil.example", "http://localhost:9999", "null", "http://attacker.test")) {
+            for ((method, path) in listOf(
+                HttpMethod.Get to "/api/status", HttpMethod.Get to "/pair", HttpMethod.Post to "/pair",
+                HttpMethod.Get to "/api/frida/start", HttpMethod.Options to "/api/frida/start",
+                HttpMethod.Post to "/api/device/reboot", HttpMethod.Get to "/index.html"
+            )) {
+                val response = client.request(path) {
+                    this.method = method
+                    header(HttpHeaders.Origin, origin)
+                    if (method == HttpMethod.Options) {
+                        header(HttpHeaders.AccessControlRequestMethod, "POST")
+                        header(HttpHeaders.AccessControlRequestHeaders, "authorization")
+                    }
+                }
+                assertEquals("${method.value} $path from $origin", HttpStatusCode.Forbidden, response.status)
+                assertTrue("a refusal must not grant cross-origin access", response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
+            }
+        }
+    }
+
+    @Test
+    fun noResponseOffersCrossOriginAccess() = testApplication {
+        application { configureServer(); configureRouting() }
+        val client = createClient { followRedirects = false }
+        for (path in listOf("/api/status", "/api/frida/start", "/pair", "/index.html")) {
+            val response = client.request(path)
+            assertTrue(path, response.headers[HttpHeaders.AccessControlAllowOrigin] == null)
+            assertTrue(path, response.headers[HttpHeaders.AccessControlAllowCredentials] == null)
+        }
     }
 }

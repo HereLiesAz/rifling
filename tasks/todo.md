@@ -73,7 +73,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] a. Replace `anyHost()` + `allowCredentials` (`HttpServer.kt:243-255`) with explicit configurable origins.
 - [x] b. Plugin rejecting mismatched `Origin`/`Host` on all state-changing requests (DNS-rebinding guard).
 - [ ] c. Convert state-changing GETs (`/api/frida/start|stop|install|update`) to POST.
-- [ ] d. Tests on the real `configureServer()`: foreign preflight rejected, foreign Origin 403, rebinding Host rejected, GET-with-Origin rejected.
+- [ ] d. (written, CI pending) Tests on the real `configureServer()`/`configureRouting()` (`AllRoutesRequireAuthTest`): foreign Origin and foreign preflight get 403 on every kind of request including the bypass paths, no response carries CORS allow headers. Rebinding Host is covered at function level by `OriginGuardTest` (the test client cannot reliably spoof `Host`).
 - Risk: web UI on another origin (dev server) breaks; allowed origins must be configurable.
 
 ### P0.4 Frida listener, input validation, lifecycle
