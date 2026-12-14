@@ -118,7 +118,7 @@ class HttpServerService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID, "HTTP Server Service", NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Jezail HTTP Server Status"
+                description = "Rifling HTTP Server Status"
                 setSound(null, null)
                 enableVibration(false)
             }
@@ -144,7 +144,7 @@ class HttpServerService : Service() {
             }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle("Jezail Server")
+        return NotificationCompat.Builder(this, CHANNEL_ID).setContentTitle("Rifling Server")
             .setContentText(statusText).setSmallIcon(R.drawable.ic_dialog_info).setColor(
                 ContextCompat.getColor(
                     this, if (isServerRunning) R.color.holo_green_dark else R.color.holo_red_dark

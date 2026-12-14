@@ -20,6 +20,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "jezail"
+rootProject.name = "rifling"
 include(":app")
  

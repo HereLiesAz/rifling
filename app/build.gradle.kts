@@ -35,7 +35,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.azzahid.jezail"
+        applicationId = "com.hereliesaz.rifling"
         minSdk = 24
         targetSdk = 36
         versionCode = providers.gradleProperty("versionCodeOverride")

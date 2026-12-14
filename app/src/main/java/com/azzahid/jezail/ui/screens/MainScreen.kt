@@ -92,7 +92,7 @@ fun MainScreen(
                 item {
                     Spacer(Modifier.height(48.dp))
                     Text(
-                        text = "JEZAIL",
+                        text = "RIFLING",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 4.sp,
