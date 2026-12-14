@@ -3,7 +3,10 @@ package com.azzahid.jezail
 import com.azzahid.jezail.core.assistant.EvidenceSelector
 import com.azzahid.jezail.core.assistant.FindingsParser
 import com.azzahid.jezail.core.assistant.PreviewBuilder
+import com.azzahid.jezail.core.data.models.BuildEntryFingerprint
+import com.azzahid.jezail.core.data.models.BuildFingerprint
 import com.azzahid.jezail.core.data.models.DiagnosticBookmark
+import com.azzahid.jezail.core.data.models.StaticArtifactInventory
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
@@ -101,6 +104,53 @@ class EvidenceSelectorTest {
         assertTrue(items.size in 1..FindingsParser.MAX_FINDINGS)
         assertEquals(0, result.rejected)
         assertEquals(items.size, result.resolved.size)
+    }
+
+    private val hashA = "a".repeat(64)
+    private val hashB = "b".repeat(64)
+
+    private fun withComparison(baselineEntries: List<BuildEntryFingerprint>, candidateEntries: List<BuildEntryFingerprint>) =
+        session.copy(
+            staticArtifact = StaticArtifactInventory(
+                hashA, emptyList(), emptyList(), emptyList(), emptyList(), false,
+                buildFingerprint = BuildFingerprint(hashA, baselineEntries, true)
+            ),
+            comparisonCandidate = BuildFingerprint(hashB, candidateEntries, true)
+        )
+
+    @Test
+    fun `changed build entries are offered with their comparison index and unchanged ones are not`() {
+        val withBuild = withComparison(
+            listOf(
+                BuildEntryFingerprint("AndroidManifest.xml", hashA),
+                BuildEntryFingerprint("classes.dex", hashA),
+                BuildEntryFingerprint("classes2.dex", hashA),
+            ),
+            listOf(
+                BuildEntryFingerprint("AndroidManifest.xml", hashB),
+                BuildEntryFingerprint("classes.dex", hashA),
+                BuildEntryFingerprint("classes2.dex", hashB),
+            )
+        )
+        // Comparison order is sorted by path: AndroidManifest.xml(0, MODIFIED), classes.dex(1, UNCHANGED), classes2.dex(2, MODIFIED).
+        val chosen = keys(EvidenceSelector.select(withBuild, 8000))
+        assertTrue(chosen.contains("build_changes" to 0))
+        assertTrue(!chosen.contains("build_changes" to 1))
+        assertTrue(chosen.contains("build_changes" to 2))
+        val items = EvidenceSelector.select(withBuild, 8000).filter { it.section == "build_changes" }
+        assertTrue(items.all { it.row.toString().contains("MODIFIED") })
+        val doc = """{"findings":[{"claim":"c","section":"build_changes","index":2,"confidence":"low","limitation":"l"}]}"""
+        assertEquals(1, FindingsParser.parse(doc, withBuild).resolved.size)
+    }
+
+    @Test
+    fun `build change offers are capped and absent without both fingerprints`() {
+        val many = (0 until 10).map { BuildEntryFingerprint("lib/arm64-v8a/lib$it.so", hashA) }
+        val capped = withComparison(many, many.map { BuildEntryFingerprint(it.path, hashB) })
+        assertEquals(EvidenceSelector.MAX_BUILD_CHANGES,
+            keys(EvidenceSelector.select(capped, 20_000)).count { it.first == "build_changes" })
+        assertTrue(keys(EvidenceSelector.select(session, 8000)).none { it.first == "build_changes" })
+        assertTrue(keys(EvidenceSelector.select(capped.copy(comparisonCandidate = null), 8000)).none { it.first == "build_changes" })
     }
 
     @Test

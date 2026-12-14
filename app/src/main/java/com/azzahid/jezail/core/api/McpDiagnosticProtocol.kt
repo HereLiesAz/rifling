@@ -241,6 +241,13 @@ internal object McpDiagnosticProtocol {
 
     internal fun isSection(name: String) = name in sections
 
+    /** The baseline-versus-candidate comparison served as `build_changes`, or null without both fingerprints. */
+    internal fun buildComparison(report: DiagnosticSession): BuildComparison? {
+        val fingerprint = report.staticArtifact?.buildFingerprint
+        val candidate = report.comparisonCandidate
+        return if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
+    }
+
     /** One original row of a section, or null when the section or index does not exist. */
     internal fun rowAt(report: DiagnosticSession, section: String, index: Int): JsonElement? {
         if (!isSection(section) || index < 0) return null
@@ -253,10 +260,7 @@ internal object McpDiagnosticProtocol {
         val candidate = report.comparisonCandidate
         val analysis by lazy { DiagnosticSymbolAnalysis.analyze(report) }
         val timeline by lazy { DiagnosticTimeline.build(report) }
-        val comparison by lazy {
-            val fingerprint = baseline?.buildFingerprint
-            if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
-        }
+        val comparison by lazy { buildComparison(report) }
         return when (section) {
             "process_samples" -> report.samples
             "ui_events" -> report.uiEvents

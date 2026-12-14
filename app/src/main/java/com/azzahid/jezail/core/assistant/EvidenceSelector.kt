@@ -1,6 +1,7 @@
 package com.azzahid.jezail.core.assistant
 
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
+import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.ProcessObservation
 import com.azzahid.jezail.core.data.models.TraceOutcome
@@ -15,14 +16,17 @@ internal data class EvidenceItem(val section: String, val index: Int, val row: J
 
 /**
  * Chooses a small, bounded set of report rows worth showing a model: operator bookmarks, failed trace events, error and
- * warning log lines, the first sample where the process was not observed, the top profile hotspots and the security
- * changes of a comparison. Rows come from the same sections and indexes MCP serves, so what the model cites can be
+ * warning log lines, the first sample where the process was not observed, the top profile hotspots, and the security
+ * and first changed entries of a baseline-versus-candidate build comparison. Rows come from the same sections and indexes MCP serves, so what the model cites can be
  * checked against the report. Oversized rows are skipped, never truncated or paraphrased.
  */
 internal object EvidenceSelector {
     const val MAX_ITEMS = 24
     const val MAX_ROW_CHARS = 600
     private const val OVERHEAD = 48
+    /** Changed baseline-to-candidate entries offered to the model; UNCHANGED and UNKNOWN entries are never offered. */
+    const val MAX_BUILD_CHANGES = 4
+    private val CHANGED = setOf(BuildEntryChangeKind.ADDED, BuildEntryChangeKind.REMOVED, BuildEntryChangeKind.MODIFIED)
 
     fun select(session: DiagnosticSession, budgetChars: Int): List<EvidenceItem> {
         val candidates = ArrayList<Pair<String, Int>>()
@@ -37,6 +41,9 @@ internal object EvidenceSelector {
         if (session.samples.isNotEmpty()) candidates += "process_samples" to session.samples.lastIndex
         if (session.foldedProfile != null) (0..2).forEach { candidates += "profile_hotspots" to it }
         candidates += "build_security_changes" to 0
+        McpDiagnosticProtocol.buildComparison(session)?.entries?.withIndex()
+            ?.filter { it.value.kind in CHANGED }?.take(MAX_BUILD_CHANGES)
+            ?.forEach { candidates += "build_changes" to it.index }
 
         val chosen = LinkedHashSet<Pair<String, Int>>()
         val items = ArrayList<EvidenceItem>()
