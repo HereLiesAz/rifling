@@ -84,6 +84,9 @@ object DiagnosticExport {
                 document.add("foldedProfileResolvedHotspots", gson.toJsonTree(DiagnosticProfileLabels.resolve(it, mapping)))
             }
         }
+        MappingAssociation.check(snapshot.staticMapping, snapshot.staticArtifact)?.let {
+            document.add("mappingAssociation", gson.toJsonTree(it))
+        }
         if (snapshot.samples.any { it.processSnapshot != null }) {
             document.add("memoryTrend", gson.toJsonTree(DiagnosticTrends.memory(snapshot)))
         }
