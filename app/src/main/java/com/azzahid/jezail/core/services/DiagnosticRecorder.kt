@@ -23,6 +23,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.ArchiveEntry
 import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
@@ -189,6 +190,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
             "failure"
         }
         Audit.record("archive.save", outcome)
+        refreshArchive()
     }
 
     /** Free-form text is redacted before it leaves memory: in the checkpoint file and in exports. */
@@ -235,8 +237,28 @@ internal class DiagnosticRecorder private constructor(private val application: A
         InstalledTarget(app.uid, info.lastUpdateTime, DiagnosticBuildKind.classify(debug, shell))
     }.getOrNull()
 
+    private val _archived = MutableStateFlow<List<ArchiveEntry>>(emptyList())
+    /** Exported sessions kept in the archive, newest first. */
+    val archived = _archived.asStateFlow()
+
+    fun refreshArchive() {
+        scope.launch {
+            _archived.value = withContext(Dispatchers.IO) { runCatching { archive.list() }.getOrDefault(emptyList()) }
+        }
+    }
+
+    /** Delete one archived session and its file; the audit log records that it happened. */
+    fun deleteArchived(sessionId: String) {
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) { runCatching { archive.delete(sessionId) }.getOrDefault(false) }
+            Audit.record("archive.delete", if (deleted) "success" else "not-found")
+            refreshArchive()
+        }
+    }
+
     /** Reuse the installed-app inventory without excluding release or system apps. */
     fun refresh() {
+        refreshArchive()
         if (_loading.value) return
         _loading.value = true
         _message.value = ""

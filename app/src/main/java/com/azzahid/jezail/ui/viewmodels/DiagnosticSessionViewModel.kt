@@ -25,7 +25,10 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     val serviceActive = recorder.serviceActive
     val accessibilityConnected = recorder.accessibilityConnected
 
+    val archived = recorder.archived
+
     fun refresh() = recorder.refresh()
+    fun deleteArchived(sessionId: String) = recorder.deleteArchived(sessionId)
     fun restoreCheckpoint() = recorder.restoreCheckpoint()
     fun retryCheckpoint() = recorder.retryCheckpoint()
     fun start(packageName: String, captureUi: Boolean = false, captureLogcat: Boolean = false) =

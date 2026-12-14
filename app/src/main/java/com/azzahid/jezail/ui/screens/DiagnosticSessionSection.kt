@@ -56,6 +56,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val starting by model.starting.collectAsState()
     val serviceActive by model.serviceActive.collectAsState()
     val accessibilityConnected by model.accessibilityConnected.collectAsState()
+    val archived by model.archived.collectAsState()
     val context = LocalContext.current
     var captureUi by rememberSaveable { mutableStateOf(false) }
     var captureLogcat by rememberSaveable { mutableStateOf(false) }
@@ -148,6 +149,22 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             ) {
                 Text(if (captureLogcat) "Logcat on · Root · This app's own log text, redacted when saved · Turn off" else
                     "Logcat off · Opt in to record this app's log lines (root)")
+            }
+            if (archived.isNotEmpty()) {
+                Text("Archived sessions · ${archived.size} kept (newest first); older ones are deleted automatically beyond the retention limit")
+                archived.take(5).forEach { entry ->
+                    val saved = remember(entry.savedAtEpochMillis) {
+                        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(entry.savedAtEpochMillis))
+                    }
+                    ConveyOffer(
+                        purpose = "Delete the archived session of ${entry.packageName} saved $saved",
+                        phase = ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Supporting,
+                        outcome = ConveyOutcome.StateChange("Delete this archived session file and its index entry"),
+                        onInvoke = { model.deleteArchived(entry.sessionId) }
+                    ) { Text("${entry.packageName} · $saved · ${entry.sizeBytes / 1024} KiB · SHA-256 ${entry.sha256.take(12)} · Delete") }
+                }
+                if (archived.size > 5) Text("Showing the newest 5 of ${archived.size}")
             }
             ConveyField(
                 value = query,
