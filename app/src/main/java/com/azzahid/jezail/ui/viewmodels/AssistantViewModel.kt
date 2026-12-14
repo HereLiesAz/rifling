@@ -5,7 +5,12 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
+import com.azzahid.jezail.core.assistant.ActionApprovals
+import com.azzahid.jezail.core.assistant.ActionProposals
+import com.azzahid.jezail.core.assistant.ApprovedAction
 import com.azzahid.jezail.core.assistant.AssistantChatClient
+import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.assistant.FindingsParser
 import com.azzahid.jezail.core.assistant.FindingsResult
 import com.azzahid.jezail.core.assistant.PreviewBuilder
@@ -33,7 +38,10 @@ internal data class AssistantState(
     val preview: String? = null,
     val localReady: Boolean = false,
     /** Findings the model proposed, kept only where they cite a real report row. */
-    val findings: FindingsResult? = null
+    val findings: FindingsResult? = null,
+    /** Actions the model suggested for owned debug targets. Suggestions only: nothing runs until the operator approves. */
+    val proposals: List<ActionApprovals.Pending> = emptyList(),
+    val actionResult: String? = null
 )
 
 /** Native assistant with explicit store selection and one user-initiated text request at a time. */
@@ -43,6 +51,7 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
     private var operation: Job? = null
     /** The exported report the current preview was built from; findings are checked against it. */
     private var evidenceSession: DiagnosticSession? = null
+    private val approvals = ActionApprovals()
 
     /** Accept the granted content URI only, and never run any setup script from the package. */
     fun acquire(uri: Uri?, id: String?, version: String?, entitlement: String?) {
@@ -131,7 +140,43 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         send(url, key, FINDINGS_PROMPT, parseFindings = true)
     }
 
-    fun send(url: String, key: String, prompt: String, parseFindings: Boolean = false) {
+    /** Ask the model to suggest diagnostic actions. They are shown for approval; none runs by itself. */
+    fun askActions(url: String, key: String) {
+        send(url, key, ACTIONS_PROMPT, parseActions = true)
+    }
+
+    /** Run exactly the action the operator approved: one-shot, expiring and bound to what was displayed. */
+    fun approveAction(id: String, shownFingerprint: String) {
+        val action = approvals.approve(id, shownFingerprint)
+        _state.value = _state.value.copy(proposals = _state.value.proposals.filterNot { it.id == id })
+        if (action == null) {
+            Audit.record("assistant.action", "refused")
+            _state.value = _state.value.copy(actionResult = "That suggestion expired or no longer matches; nothing was run.")
+            return
+        }
+        val recorder = DiagnosticRecorder.get(getApplication())
+        val message = when (action) {
+            is ApprovedAction.StartRecording -> {
+                recorder.start(action.packageName, action.captureUi, action.captureLogcat)
+                "Requested a recording of ${action.packageName}; the recording screen shows whether it started."
+            }
+            is ApprovedAction.AnalyzeInstalledApks -> {
+                if (recorder.session.value?.takeIf { it.stopped }?.packageName == action.packageName) {
+                    recorder.importInstalledApkSet()
+                    "Started the installed-APK analysis for ${action.packageName}."
+                } else "Not run: it needs a completed, unexported session of ${action.packageName}."
+            }
+        }
+        Audit.record("assistant.action", "approved", mapOf("type" to action::class.simpleName, "package" to action.packageName))
+        _state.value = _state.value.copy(actionResult = message)
+    }
+
+    fun dismissAction(id: String) {
+        approvals.reject(id)
+        _state.value = _state.value.copy(proposals = _state.value.proposals.filterNot { it.id == id })
+    }
+
+    fun send(url: String, key: String, prompt: String, parseFindings: Boolean = false, parseActions: Boolean = false) {
         val current = _state.value
         val model = current.model ?: return
         if (current.busy || (model.local != null && !current.localReady)) return
@@ -141,7 +186,15 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 val reply = if (model.local != null) LocalInference.complete(getApplication(), model, prompt, current.preview)
                     else AssistantChatClient.complete(model, url, key, prompt, current.preview)
                 val checked = if (parseFindings) evidenceSession?.let { FindingsParser.parse(reply, it) } else null
-                _state.value = _state.value.copy(busy = false, reply = reply, findings = checked)
+                val suggested = if (parseActions) {
+                    val owned = DiagnosticRecorder.get(getApplication()).apps.value
+                        .filter { it.buildKind == DiagnosticBuildKind.DEBUGGABLE }.map { it.app.packageName }.toSet()
+                    ActionProposals.parse(reply, owned).actions.map { approvals.propose(it) }
+                } else emptyList()
+                _state.value = _state.value.copy(
+                    busy = false, reply = reply, findings = checked,
+                    proposals = suggested, actionResult = null
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -167,6 +220,11 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
     }
 
     companion object {
+        const val ACTIONS_PROMPT = "Suggest up to 3 diagnostic actions for the app in the evidence. Reply with only this JSON and nothing else: " +
+            "{\"actions\":[{\"type\":\"start_recording\",\"package\":\"<package>\",\"ui\":false,\"logcat\":false}," +
+            "{\"type\":\"analyze_installed_apks\",\"package\":\"<package>\"}]}. " +
+            "Use only the package named in the evidence. You cannot run anything; the operator decides."
+
         const val FINDINGS_PROMPT = "List up to 5 findings about the evidence rows shown. Reply with only this JSON and nothing else: " +
             "{\"findings\":[{\"claim\":\"one sentence\",\"section\":\"<section of a shown row>\",\"index\":<index of that row>," +
             "\"confidence\":\"low|medium|high\",\"limitation\":\"what this evidence does not show\"}]}. " +
