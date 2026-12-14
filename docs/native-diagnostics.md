@@ -52,6 +52,14 @@ A session is one `DiagnosticSession`. Each list in it has its own origin, time b
 
 Every session has a random `sessionId` assigned at start (absent only in sessions recorded before it existed). The export carries a derived `coverage` list stating, for each source, whether it was collected, imported or unavailable, with a count and a note. Imported evidence is not independently verified. Absence is reported as unavailable, never as empty. The MCP `report_id` is the `sessionId` when present.
 
+## Session archive
+
+After each successful export, Rifling keeps a redacted copy of the session in app-private storage (`noBackupFilesDir/diagnostic-archive`, excluded from backup). One file per session identifier, plus an index that records each file's size and SHA-256. A file whose bytes no longer match its indexed digest is refused when read, not repaired; a corrupt index is kept as `index.json.corrupt` and rebuilt from the files. A single session larger than the store's size limit is not archived, and a failed archive never fails or delays the export it follows.
+
+Retention is by count: the newest 20 sessions are kept by default. The session screen's "Archived sessions to keep" field accepts a whole number from 0 to 200 and applies it at once, deleting the oldest sessions beyond it (0 keeps none). The newest five archived sessions are listed with a delete action. The store can also drop sessions older than a given age, but no setting or screen uses that yet. The audit log records `archive.save`, `archive.delete` and `archive.retention` (with the number kept and deleted), never session content.
+
+The export of a new session includes `sessionComparison` against the newest archived session of the same package. Archived sessions are not served over MCP: MCP reads only the one report exported from the current session.
+
 ## Target logcat (opt-in, root)
 
 The session section offers "Logcat" for the next recording. When enabled, Rifling polls `logcat -d` once per sample for each observed target PID (up to 8) and keeps the lines in `logcat`: elapsed time from session start, priority, PID, tag and message text. Lines from other processes and from before the session are never kept. Repeated dumps are de-duplicated, order is by time, and the list is bounded (5000 lines, 500 characters per message, 64 per tag); the export states when it was truncated. Capture needs root and an explicit opt-in per session, and is reported as unavailable otherwise.
