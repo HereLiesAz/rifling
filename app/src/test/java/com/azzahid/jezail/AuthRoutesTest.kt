@@ -1,5 +1,7 @@
 package com.azzahid.jezail
 
+import com.azzahid.jezail.core.api.AuthPlugin
+import com.azzahid.jezail.core.api.authBypassPaths
 import com.azzahid.jezail.core.data.models.Failure
 import com.azzahid.jezail.core.data.models.Success
 import com.azzahid.jezail.core.utils.AnySerializer
@@ -16,14 +18,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
-import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
-import io.ktor.server.request.path
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
@@ -55,8 +54,6 @@ class AuthRoutesTest {
         unmockkObject(AuthManager)
     }
 
-    private val bypassPaths = listOf("/pair", "/api/status")
-
     private fun Application.authTestModule() {
         install(StatusPages) {
             status(HttpStatusCode.NotFound) { call, status ->
@@ -79,24 +76,8 @@ class AuthRoutesTest {
             })
         }
 
-        val testAuthPlugin = createApplicationPlugin(name = "TestAuthPlugin") {
-            onCall { call ->
-                if (!AuthManager.isEnabled()) return@onCall
-                val path = call.request.path()
-                if (bypassPaths.any { path.startsWith(it) }) return@onCall
-                val authHeader = call.request.headers[HttpHeaders.Authorization]
-                val bearerToken = authHeader?.removePrefix("Bearer ")?.trim()
-                if (bearerToken != null && AuthManager.validateToken(bearerToken)) return@onCall
-                val cookieToken = call.request.cookies["jezail_token"]
-                if (cookieToken != null && AuthManager.validateToken(cookieToken)) return@onCall
-                if (path.startsWith("/api/")) {
-                    call.respond(HttpStatusCode.Unauthorized, Failure(error = "Unauthorized"))
-                } else {
-                    call.respondRedirect("/pair")
-                }
-            }
-        }
-        install(testAuthPlugin)
+        // The production plugin, not a copy: these tests must fail if its behaviour changes.
+        install(AuthPlugin)
 
         routing {
             post("/pair") {
@@ -121,6 +102,15 @@ class AuthRoutesTest {
                     call.respond(Success(data = mapOf("status" to "ok")))
                 }
                 get("/device/env") {
+                    call.respond(Success(data = mapOf("env" to "test")))
+                }
+                get("/swagger") {
+                    call.respond(Success(data = mapOf("doc" to "swagger")))
+                }
+                get("/json") {
+                    call.respond(Success(data = mapOf("doc" to "openapi")))
+                }
+                get("/status-extra") {
                     call.respond(Success(data = mapOf("env" to "test")))
                 }
             }
@@ -211,5 +201,36 @@ class AuthRoutesTest {
             cookie("jezail_token", "cookie-token")
         }
         assertEquals(HttpStatusCode.OK, response.status)
+    }
+
+    @Test
+    fun `only pair and status bypass authentication`() {
+        assertEquals(setOf("/pair", "/api/status"), authBypassPaths)
+    }
+
+    @Test
+    fun `swagger and openapi json require a token`() = testApplication {
+        every { AuthManager.validateToken(any()) } returns false
+        application { authTestModule() }
+
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/swagger").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/json").status)
+    }
+
+    @Test
+    fun `a path that merely starts with a bypass path is not bypassed`() = testApplication {
+        every { AuthManager.validateToken(any()) } returns false
+        application { authTestModule() }
+
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/status-extra").status)
+    }
+
+    @Test
+    fun `authentication cannot be switched off`() = testApplication {
+        // No stubbing of isEnabled: the real value is used.
+        every { AuthManager.validateToken(any()) } returns false
+        application { authTestModule() }
+
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/device/env").status)
     }
 }

@@ -16,9 +16,16 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.azzahid.jezail.MainActivity
+import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
+import com.azzahid.jezail.core.api.LOOPBACK_HOST
 import com.azzahid.jezail.core.api.buildServer
+import com.azzahid.jezail.core.api.serverBindHost
+import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.models.ServerStatus
 import com.azzahid.jezail.core.utils.getLocalIpAddress
+import com.azzahid.jezail.features.managers.AuthManager
+import com.azzahid.jezail.features.managers.FridaManager
 
 class HttpServerService : Service() {
 
@@ -60,7 +67,11 @@ class HttpServerService : Service() {
     private var port = DEFAULT_PORT
     private var httpServer = buildServer(port)
     private var isServerRunning = false
+    private var bindHost = LOOPBACK_HOST
     private val localIp: String get() = getLocalIpAddress()
+
+    /** The address clients can actually reach: the device IP only when bound to all interfaces. */
+    private val reachableAddress: String get() = if (bindHost == ALL_INTERFACES_HOST) localIp else bindHost
     private val binder = HttpServerBinder()
 
     inner class HttpServerBinder : Binder() {
@@ -86,13 +97,18 @@ class HttpServerService : Service() {
     private fun startHttpServer(port: Int) {
         this.port = port
         httpServer.stop()
+        val host = serverBindHost(Preferences.exposeLan)
+        AuthManager.ensureProvisioned()
         try {
-            httpServer = buildServer(port).apply { start() }
+            httpServer = buildServer(port, host).apply { start() }
+            bindHost = host
+            Audit.record("server.start", "success", mapOf("host" to host, "port" to port.toString()))
             isServerRunning = true
             startForeground(NOTIFICATION_ID, createNotification(port))
-            Log.i(TAG, "Server started on port $port")
+            Log.i(TAG, "Server started on $host:$port")
         } catch (e: Exception) {
             isServerRunning = false
+            Audit.record("server.start", "failure", mapOf("host" to host, "port" to port.toString()))
             Log.e(TAG, "Failed to start server on port $port", e)
             startForeground(NOTIFICATION_ID, createNotification(port))
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -100,10 +116,20 @@ class HttpServerService : Service() {
         }
     }
 
+    /** The Frida server has no authentication of its own: it must not outlive the server that gates it. */
+    private fun stopFridaOffMainThread() {
+        Thread {
+            runCatching { FridaManager.stop() }
+                .onFailure { Log.w(TAG, "Frida cleanup failed", it) }
+        }.start()
+    }
+
     private fun stopHttpServer() {
+        stopFridaOffMainThread()
         try {
             httpServer.stop(gracePeriodMillis = 1000, timeoutMillis = 5000)
             isServerRunning = false
+            Audit.record("server.stop", "success")
             Log.i(TAG, "Server stopped")
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping server", e)
@@ -129,7 +155,7 @@ class HttpServerService : Service() {
     }
 
     private fun createNotification(port: Int): Notification {
-        val statusText = if (isServerRunning) "$localIp:$port" else "Stopped"
+        val statusText = if (isServerRunning) "$reachableAddress:$port" else "Stopped"
 
         fun pendingServiceIntent(action: String, requestCode: Int) = PendingIntent.getService(
             this,
@@ -168,6 +194,7 @@ class HttpServerService : Service() {
 
     override fun onDestroy() {
         Log.d(TAG, "Service destroyed")
+        stopFridaOffMainThread()
         httpServer.stop(gracePeriodMillis = 1000, timeoutMillis = 5000)
         super.onDestroy()
     }
@@ -175,8 +202,8 @@ class HttpServerService : Service() {
     fun getServerStatus() = ServerStatus(
         isRunning = isServerRunning,
         port = port,
-        ipAddress = localIp,
-        url = if (isServerRunning) "http://$localIp:$port" else null
+        ipAddress = reachableAddress,
+        url = if (isServerRunning) "http://$reachableAddress:$port" else null
     )
 
 }

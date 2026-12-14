@@ -1,0 +1,163 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.core.data.Preferences
+import com.azzahid.jezail.features.managers.FridaManager
+import com.azzahid.jezail.features.managers.FridaPin
+import com.azzahid.jezail.features.managers.ShellResult
+import com.azzahid.jezail.features.managers.ShellRunner
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+
+/** P0.4 / P0.5: the Frida lifecycle itself, driven through a fake root shell. */
+class FridaManagerTest {
+
+    private val ok = ShellResult(true, emptyList(), emptyList(), 0)
+    private val fail = ShellResult(false, emptyList(), emptyList(), 1)
+    private val commands = mutableListOf<String>()
+    private var sleeps = 0
+    private val binary = "/data/local/tmp/.jezail/frida/frida-server"
+
+    /** Records every command; a multi-command call succeeds only when every command does. */
+    private fun fakeShell(responder: (String) -> ShellResult) = ShellRunner { cmds ->
+        cmds.forEach { commands += it }
+        val results = cmds.map(responder)
+        results.firstOrNull { !it.isSuccess } ?: results.last()
+    }
+
+    private fun installed(binarySha: String = FridaPin.builds["arm64"]!!.binarySha256, running: () -> Boolean = { false }) =
+        fakeShell { cmd ->
+            when {
+                cmd.startsWith("getprop") -> ShellResult(true, listOf("arm64-v8a"), emptyList(), 0)
+                cmd.startsWith("sha256sum") -> ShellResult(true, listOf("$binarySha  $binary"), emptyList(), 0)
+                cmd.startsWith("pgrep") -> if (running()) ok else fail
+                else -> ok
+            }
+        }
+
+    @Before
+    fun setup() {
+        mockkObject(Preferences)
+        every { Preferences.fridaBinaryName } returns "frida-server"
+        every { Preferences.fridaPort } returns 27042
+        every { Preferences.exposeLan } returns false
+        FridaManager.binaryExists = { true }
+        FridaManager.sleeper = { sleeps++ }
+    }
+
+    @After
+    fun teardown() {
+        unmockkObject(Preferences)
+        FridaManager.shell = com.azzahid.jezail.features.managers.LibsuShellRunner
+        FridaManager.sleeper = { Thread.sleep(it) }
+        FridaManager.binaryExists = { it.exists() }
+    }
+
+    @Test
+    fun `start refuses when a server is already running and launches nothing`() {
+        FridaManager.shell = installed(running = { true })
+        assertThrows(IllegalStateException::class.java) { FridaManager.start() }
+        assertTrue(commands.none { it.startsWith("nohup") || it.startsWith("chmod") })
+    }
+
+    @Test
+    fun `start refuses a binary that is not the pinned build`() {
+        FridaManager.shell = installed(binarySha = "f".repeat(64))
+        assertThrows(SecurityException::class.java) { FridaManager.start() }
+        assertTrue(commands.none { it.startsWith("nohup") || it.startsWith("chmod") })
+    }
+
+    @Test
+    fun `start refuses when the integrity tool yields nothing parseable`() {
+        FridaManager.shell = fakeShell { cmd ->
+            when {
+                cmd.startsWith("getprop") -> ShellResult(true, listOf("arm64-v8a"), emptyList(), 0)
+                cmd.startsWith("sha256sum") -> ShellResult(false, emptyList(), listOf("sha256sum: not found"), 127)
+                else -> fail
+            }
+        }
+        assertThrows(SecurityException::class.java) { FridaManager.start() }
+        assertTrue(commands.none { it.startsWith("nohup") })
+    }
+
+    @Test
+    fun `a verified start verifies first, then launches on loopback`() {
+        FridaManager.shell = installed()
+        FridaManager.start()
+        val order = commands.map { it.substringBefore(' ') }
+        assertTrue(order.indexOf("pgrep") < order.indexOf("sha256sum"))
+        assertTrue(order.indexOf("sha256sum") < order.indexOf("nohup"))
+        val launch = commands.single { it.startsWith("nohup") }
+        assertEquals("nohup '$binary' -l 127.0.0.1:27042 &", launch)
+    }
+
+    @Test
+    fun `network exposure is the only way to listen on all interfaces`() {
+        every { Preferences.exposeLan } returns true
+        FridaManager.shell = installed()
+        FridaManager.start()
+        assertTrue(commands.single { it.startsWith("nohup") }.contains("-l 0.0.0.0:27042"))
+    }
+
+    @Test
+    fun `a bad binary name reaches no shell command`() {
+        every { Preferences.fridaBinaryName } returns "x; reboot"
+        FridaManager.shell = installed()
+        assertThrows(IllegalArgumentException::class.java) { FridaManager.start() }
+        assertThrows(IllegalArgumentException::class.java) { FridaManager.stop() }
+        assertTrue(commands.toString(), commands.isEmpty())
+    }
+
+    @Test
+    fun `an out-of-range port reaches no shell command`() {
+        FridaManager.shell = installed()
+        assertThrows(IllegalArgumentException::class.java) { FridaManager.start(80) }
+        assertTrue(commands.toString(), commands.isEmpty())
+    }
+
+    @Test
+    fun `start requires an installed binary`() {
+        FridaManager.binaryExists = { false }
+        FridaManager.shell = installed()
+        assertThrows(IllegalArgumentException::class.java) { FridaManager.start() }
+        assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun `stop reports success only when the process is gone`() {
+        FridaManager.shell = installed(running = { false })
+        assertTrue(FridaManager.stop())
+        assertEquals("pkill -f '^/data/local/tmp/\\.jezail/frida/frida-server( |$)'", commands.first())
+        assertTrue(commands.none { it.startsWith("pkill -9") })
+    }
+
+    @Test
+    fun `stop escalates and then reports failure when the process survives`() {
+        FridaManager.shell = installed(running = { true })
+        assertFalse(FridaManager.stop())
+        assertTrue(commands.any { it.startsWith("pkill -9") })
+        assertTrue("polling must wait between checks", sleeps > 0)
+    }
+
+    @Test
+    fun `stop succeeds after the process exits mid-poll`() {
+        var checks = 0
+        FridaManager.shell = installed(running = { ++checks < 3 })
+        assertTrue(FridaManager.stop())
+        assertTrue(commands.none { it.startsWith("pkill -9") })
+        assertEquals(2, sleeps)
+    }
+
+    @Test
+    fun `the binary path never leaves the install directory`() {
+        assertEquals(File("/data/local/tmp/.jezail/frida"), FridaManager.fridaBinaryPath.parentFile)
+    }
+}

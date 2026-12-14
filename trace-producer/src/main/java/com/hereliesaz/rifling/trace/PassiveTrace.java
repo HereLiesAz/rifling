@@ -8,6 +8,8 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,12 +21,16 @@ import java.util.regex.Pattern;
 
 /**
  * Explicit in-process observation for a cooperating debug application.
- * No hooks, reflection, remote commands, or argument/return payloads are collected.
+ * No hooks, reflection or remote commands. Argument and return values are never collected unless the
+ * host explicitly opts in with {@link #start(Context, boolean, boolean)}; then only short one-way digests
+ * of the values the host passes to {@link #observeValues} are recorded, never the values.
  * The owner creates one recorder for an opted-in run, stops it, then exports to a
  * user-selected document. Operations execute on their original threads exactly once.
  */
 public final class PassiveTrace {
     public static final int MAX_EVENTS = 1024;
+    static final int MAX_DIGESTS = 16;
+    private static final int MAX_DIGEST_INPUT = 4096;
     private static final int MAX_DOCUMENT_BYTES = 512 * 1024;
     private static final int MAX_STACK_DEPTH = 32;
     private static final int MAX_STACK_FRAMES = 256;
@@ -68,6 +74,9 @@ public final class PassiveTrace {
 
     private final String packageName;
     private final boolean captureStacks;
+    private final boolean observeValues;
+    private boolean usesV5;
+    private final ThreadLocal<Integer> correlation = new ThreadLocal<>();
     private int retainedFrames;
     private final LongSupplier elapsedNanos;
     private final long startNanos;
@@ -96,14 +105,34 @@ public final class PassiveTrace {
             System::currentTimeMillis, captureStacks);
     }
 
+    /**
+     * Opt in to stacks and/or value digests. With {@code observeValues}, {@link #observeValues} records a
+     * 64-bit truncated SHA-256 digest of each argument and of the return value. Digests are one-way but short and
+     * unsalted: a low-entropy value (a small number, a boolean, a short PIN) can be guessed from its digest.
+     * Pass only values you are willing to expose that way.
+     */
+    public static PassiveTrace start(Context context, boolean captureStacks, boolean observeValues) {
+        if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            throw new IllegalStateException("PassiveTrace requires a debuggable application");
+        }
+        return new PassiveTrace(context.getPackageName(), SystemClock::elapsedRealtimeNanos,
+            System::currentTimeMillis, captureStacks, observeValues);
+    }
+
     /** Package-private deterministic clock seam for JVM tests. */
     PassiveTrace(String packageName, LongSupplier elapsedNanos, LongSupplier epochMillis) {
-        this(packageName, elapsedNanos, epochMillis, false);
+        this(packageName, elapsedNanos, epochMillis, false, false);
     }
 
     PassiveTrace(String packageName, LongSupplier elapsedNanos, LongSupplier epochMillis,
                  boolean captureStacks) {
+        this(packageName, elapsedNanos, epochMillis, captureStacks, false);
+    }
+
+    PassiveTrace(String packageName, LongSupplier elapsedNanos, LongSupplier epochMillis,
+                 boolean captureStacks, boolean observeValues) {
         this.captureStacks = captureStacks;
+        this.observeValues = observeValues;
         if (packageName == null || packageName.length() > 255 || !IDENTIFIER.matcher(packageName).matches()) {
             throw new IllegalArgumentException("Invalid package name");
         }
@@ -122,13 +151,43 @@ public final class PassiveTrace {
      * Nested observed calls on the same thread have explicit parent event indices.
      */
     public <T> T observe(Site site, int argumentCount, Callable<T> operation) throws Exception {
-        return observeInternal(site, argumentCount, operation, false);
+        return observeInternal(site, argumentCount, operation, false, null, false);
+    }
+
+    /**
+     * Like {@link #observe} for hosts that opted in to value digests: records a digest of each supplied argument and
+     * of the return value. Without the opt-in this behaves exactly like {@code observe(site, arguments.length, ...)}.
+     * At most 16 arguments are digested; more are counted only. The operation runs once, unchanged.
+     */
+    public <T> T observeValues(Site site, Object[] arguments, Callable<T> operation) throws Exception {
+        int count = arguments == null ? 0 : arguments.length;
+        String[] digests = null;
+        if (observeValues && arguments != null && count <= MAX_DIGESTS) {
+            digests = new String[count];
+            for (int i = 0; i < count; i++) digests[i] = digest(arguments[i]);
+        }
+        return observeInternal(site, count, operation, false, digests, true);
+    }
+
+    /**
+     * Mark every event started inside {@code block} on this thread with a host-assigned correlation identifier,
+     * for example one per user action or request. The identifier is the host's assertion; it is not verified.
+     */
+    public <T> T correlated(int correlationId, Callable<T> block) throws Exception {
+        if (correlationId < 0) throw new IllegalArgumentException("Invalid correlation identifier");
+        Integer previous = correlation.get();
+        correlation.set(correlationId);
+        try {
+            return block.call();
+        } finally {
+            if (previous == null) correlation.remove(); else correlation.set(previous);
+        }
     }
 
     /** Observe a void operation, distinguishing void from a null return. */
     public void observeVoid(Site site, int argumentCount, Runnable operation) {
         try {
-            observeInternal(site, argumentCount, () -> { operation.run(); return null; }, true);
+            observeInternal(site, argumentCount, () -> { operation.run(); return null; }, true, null, false);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Exception impossible) {
@@ -136,17 +195,19 @@ public final class PassiveTrace {
         }
     }
 
-    private <T> T observeInternal(Site site, int argumentCount, Callable<T> operation, boolean isVoid)
-            throws Exception {
+    private <T> T observeInternal(Site site, int argumentCount, Callable<T> operation, boolean isVoid,
+                                  String[] argumentDigests, boolean digestReturn) throws Exception {
         Integer previous = parent.get();
-        Event event = begin(site, argumentCount, previous);
+        Event event = begin(site, argumentCount, previous, argumentDigests);
         if (event == null) return operation.call();
         parent.set(event.index);
         String outcome = "FAILURE";
         String result = null;
+        String returnDigest = null;
         try {
             T value = operation.call();
             result = isVoid ? "VOID" : kind(value);
+            if (observeValues && digestReturn && !isVoid) returnDigest = digest(value);
             outcome = "SUCCESS";
             return value;
         } catch (CancellationException cancelled) {
@@ -158,12 +219,12 @@ public final class PassiveTrace {
             throw failure;
         } finally {
             if (previous == null) parent.remove(); else parent.set(previous);
-            complete(event, outcome, result);
+            complete(event, outcome, result, returnDigest);
         }
     }
 
     /** Reserve indices in entry order rather than completion order, preserving nested links. */
-    private synchronized Event begin(Site site, int argumentCount, Integer previous) {
+    private synchronized Event begin(Site site, int argumentCount, Integer previous, String[] argumentDigests) {
         if (!recording) return null;
         if (site == null || argumentCount < 0 || argumentCount > 255 || events.size() >= MAX_EVENTS) {
             omitted++;
@@ -184,6 +245,17 @@ public final class PassiveTrace {
         metadata.addProperty("argumentCount", argumentCount);
         if (site.symbol != null) metadata.addProperty("symbolName", site.symbol);
         if (previous != null) metadata.addProperty("parentEventIndex", previous);
+        Integer correlationId = correlation.get();
+        if (correlationId != null) {
+            metadata.addProperty("correlationId", correlationId);
+            usesV5 = true;
+        }
+        if (argumentDigests != null) {
+            JsonArray digests = new JsonArray();
+            for (String d : argumentDigests) digests.add(d);
+            metadata.add("argumentDigests", digests);
+            usesV5 = true;
+        }
         if (captureStacks) {
             try {
                 metadata.add("entryStack", structuredStack(new Throwable().getStackTrace(), true));
@@ -197,10 +269,14 @@ public final class PassiveTrace {
         return event;
     }
 
-    private synchronized void complete(Event event, String outcome, String result) {
+    private synchronized void complete(Event event, String outcome, String result, String returnDigest) {
         event.metadata.addProperty("durationNanos", Math.max(0L, elapsedNanos.getAsLong() - event.start));
         event.metadata.addProperty("outcome", outcome);
         if (result != null) event.metadata.addProperty("resultKind", result);
+        if (returnDigest != null) {
+            event.metadata.addProperty("returnDigest", returnDigest);
+            usesV5 = true;
+        }
         inFlight--;
     }
 
@@ -242,6 +318,34 @@ public final class PassiveTrace {
         return stack;
     }
 
+    /** First 64 bits of SHA-256 over a type-tagged canonical form; objects contribute their class name only. */
+    static String digest(Object value) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            if (value == null) {
+                md.update("NULL:".getBytes(StandardCharsets.UTF_8));
+            } else if (value instanceof byte[]) {
+                md.update("BYTES:".getBytes(StandardCharsets.UTF_8));
+                md.update((byte[]) value);
+            } else if (value instanceof Boolean || value instanceof Number
+                    || value instanceof CharSequence || value instanceof Character) {
+                String text = value.toString();
+                if (text.length() > MAX_DIGEST_INPUT) text = text.substring(0, MAX_DIGEST_INPUT);
+                md.update((kind(value) + ":").getBytes(StandardCharsets.UTF_8));
+                md.update(text.getBytes(StandardCharsets.UTF_8));
+            } else {
+                md.update("OBJECT:".getBytes(StandardCharsets.UTF_8));
+                md.update(value.getClass().getName().getBytes(StandardCharsets.UTF_8));
+            }
+            byte[] full = md.digest();
+            StringBuilder hex = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) hex.append(String.format("%02x", full[i]));
+            return hex.toString();
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
     /** Only the coarse return category is recorded, never content or toString(). */
     private static String kind(Object value) {
         if (value == null) return "NULL";
@@ -262,7 +366,8 @@ public final class PassiveTrace {
     public synchronized long omittedCount() { return omitted; }
 
     /**
-     * Write a completed version-2 report, or version 3 when stacks are enabled. The caller owns the stream and must choose
+     * Write a completed version-2 report, version 3 when stacks are enabled, or version 5 when value digests or
+     * correlation identifiers were recorded. The caller owns the stream and must choose
      * its destination explicitly. No network or automatic export is performed.
      */
     public void writeReport(OutputStream output) throws IOException {
@@ -270,7 +375,9 @@ public final class PassiveTrace {
         synchronized (this) {
             if (!isReady()) throw new IllegalStateException("Stop and finish pending observations first");
             JsonObject report = new JsonObject();
-            report.addProperty("schemaVersion", captureStacks ? 3 : 2);
+            int schema = usesV5 ? 5 : (captureStacks ? 3 : 2);
+            report.addProperty("schemaVersion", schema);
+            if (schema == 5 && observeValues) report.addProperty("valuesObserved", true);
             report.addProperty("packageName", packageName);
             report.addProperty("startedAtEpochMillis", startEpochMillis);
             report.addProperty("startedAtElapsedRealtimeMillis", startNanos / 1_000_000L);

@@ -44,6 +44,10 @@ See [Azphalt assistant](docs/assistant.md) for the verified LFM3-1.7B Uncensored
 
 See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explicitly exported diagnostic reports.
 
+## Diagnostic sessions
+
+Record a bounded session for an installed app and export one JSON document: process samples, optional accessibility UI metadata and opt-in target logcat (root), imported traces and profiles, static analysis of supplied or installed APKs (base and splits), a merged timeline, a derived evidence-coverage list, a capability report, redaction before anything is saved, a session archive with fingerprints and a comparison with the previous session of the same app. See [native diagnostics](docs/native-diagnostics.md), [static build analysis](docs/static-build-analysis.md) and [compatibility and limitations](docs/compatibility.md). Nothing here has been verified on a device.
+
 ## Features
 
 <table>
@@ -75,11 +79,11 @@ See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explic
 <td width="50%">
 
 ### Security Tools
-- **Frida** server management & auto-install
+- **Frida** server management & install of one pinned, digest-verified build (17.31.1; arm64 and x86_64). It listens on loopback unless network exposure is enabled; use a matching 17.x `frida` client over `adb forward tcp:27042 tcp:27042`
 - **ADB** server control & key management
 - Certificate management (system/user)
 - APK download, backup & XAPK install
-- PIN-based auth with Bearer tokens
+- Mandatory PIN pairing with Bearer tokens (no unauthenticated mode; wrong PINs are throttled; Swagger and OpenAPI JSON also require a token)
 - **Refrida** Web IDE for live instrumentation
 
 </td>
@@ -124,7 +128,9 @@ See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explic
 adb install -g -r jezail.apk
 ```
 
-Launch the app. The HTTP server starts automatically on port **8080**.
+Launch the app and start the HTTP server from the main screen (port **8080**). Nothing starts automatically; start-at-boot is an explicit opt-in under Security.
+
+The server listens on **loopback only** by default. Reach it from a computer with `adb forward tcp:8080 tcp:8080` and `http://localhost:8080/`, or enable "Expose server to the network" under Security (applies on the next server start) to use `http://<device-ip>:8080/`. Requests must address the device by IP or `localhost` (a DNS name as Host is refused) and cross-origin requests are refused.
 
 ### Access
 

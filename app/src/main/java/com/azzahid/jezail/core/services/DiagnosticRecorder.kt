@@ -22,7 +22,22 @@ import com.azzahid.jezail.core.data.models.StaticNameMappingReader
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
+import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.DiagnosticArchiveStore
+import com.azzahid.jezail.core.data.Preferences
+import com.azzahid.jezail.core.data.TextRedactor
+import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.InstalledApkPaths
+import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
+import com.azzahid.jezail.core.data.models.LogcatCollector
+import com.azzahid.jezail.features.managers.FridaCommands
+import com.azzahid.jezail.features.managers.LibsuShellRunner
+import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
+import com.azzahid.jezail.core.data.models.DiagnosticExport
+import com.azzahid.jezail.core.data.models.DiagnosticRedaction
 import com.google.gson.Gson
+import com.topjohnwu.superuser.Shell
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +57,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     companion object {
+        private const val MAX_LOG_PIDS = 8
+        private const val MAX_LOG_LINES_PER_POLL = 2000
         @Volatile private var instance: DiagnosticRecorder? = null
         fun get(application: Application): DiagnosticRecorder =
             instance ?: synchronized(this) {
@@ -71,7 +88,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private var generation = 0L
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
     private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
-    private data class StartRequest(val packageName: String, val target: InstalledTarget, val captureUi: Boolean)
+    private data class StartRequest(
+        val packageName: String, val target: InstalledTarget, val captureUi: Boolean, val captureLogcat: Boolean = false
+    )
     private var pendingStart: StartRequest? = null
     private var activeTarget: InstalledTarget? = null
     private val _starting = MutableStateFlow(false)
@@ -82,6 +101,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     val accessibilityConnected = _accessibilityConnected.asStateFlow()
 
     private val store = DiagnosticCheckpointStore(File(application.noBackupFilesDir, "diagnostic-session.json"))
+    private val archive = DiagnosticArchiveStore(File(application.noBackupFilesDir, "diagnostic-archive"))
     private val _restoring = MutableStateFlow(true)
     val restoring = _restoring.asStateFlow()
     private val _restoreFailed = MutableStateFlow(false)
@@ -149,6 +169,32 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /** The newest archived session of the same package other than this one, for comparison; null if none or unreadable. */
+    private fun previousArchived(snapshot: DiagnosticSession): DiagnosticSession? = runCatching {
+        archive.list().firstOrNull { it.packageName == snapshot.packageName && it.sessionId != snapshot.sessionId }
+            ?.let { archive.load(it.sessionId) }
+    }.getOrNull()
+
+    /** Keep a redacted copy of an exported session. Archiving never fails or delays the export it follows. */
+    private suspend fun archiveQuietly(snapshot: DiagnosticSession) {
+        val outcome = try {
+            withContext(Dispatchers.IO) {
+                archive.save(redacted(snapshot).session)
+                archive.enforceRetention(Preferences.archiveRetentionCount)
+            }
+            "success"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            "failure"
+        }
+        Audit.record("archive.save", outcome)
+    }
+
+    /** Free-form text is redacted before it leaves memory: in the checkpoint file and in exports. */
+    private fun redacted(session: DiagnosticSession) =
+        DiagnosticRedaction.apply(session, TextRedactor.fromPatterns(Preferences.redactionPatterns))
+
     /** Publish a complete state transition, then queue its private checkpoint. */
     private fun publish(session: DiagnosticSession, exported: Boolean = false) {
         _saving.value = true
@@ -167,7 +213,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val revision = ++checkpointRevision
         _saving.value = true
         val queued = checkpoints.trySend(
-            CheckpointRequest(revision, DiagnosticCheckpoint(session = session, exported = _exported.value))
+            CheckpointRequest(
+                revision, DiagnosticCheckpoint(session = redacted(session).session, exported = _exported.value)
+            )
         ).isSuccess
         if (!queued) {
             _saving.value = false
@@ -210,7 +258,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Request a visible foreground recording; never start at boot or from accessibility. */
-    fun start(packageName: String, captureUi: Boolean) {
+    fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false) {
         if (_starting.value || _serviceActive.value || _restoring.value || _restoreFailed.value ||
             _saving.value || _checkpointFailed.value) return
         if (_exporting.value || _importing.value || recording?.isActive == true) return
@@ -228,7 +276,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
             _message.value = "UI event recording requires accessibility and an authorized debug build."
             return
         }
-        pendingStart = StartRequest(packageName, target, captureUi)
+        if (captureLogcat && Shell.getCachedShell()?.isRoot != true) {
+            _message.value = "Logcat capture requires root."
+            return
+        }
+        pendingStart = StartRequest(packageName, target, captureUi, captureLogcat)
         _serviceActive.value = true
         _starting.value = true
         _message.value = ""
@@ -257,12 +309,24 @@ internal class DiagnosticRecorder private constructor(private val application: A
         activeTarget = target
         val currentGeneration = ++generation
         val started = SystemClock.elapsedRealtime()
+        val startedEpoch = System.currentTimeMillis()
+        val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
         publish(DiagnosticSession(
-            packageName, System.currentTimeMillis(),
+            packageName, startedEpoch,
             startedAtElapsedRealtimeMillis = started,
+            logcat = if (request.captureLogcat) emptyList() else null,
             uiEvents = if (request.captureUi) emptyList() else null,
             targetBuildKind = target.kind,
-            targetLastUpdateTime = target.lastUpdateTime
+            targetLastUpdateTime = target.lastUpdateTime,
+            sessionId = UUID.randomUUID().toString(),
+            capabilities = DiagnosticCapabilities.resolve(CapabilityInputs(
+                sdkInt = Build.VERSION.SDK_INT,
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                targetBuildKind = target.kind,
+                accessibilityConnected = _accessibilityConnected.value,
+                notificationsAvailable = true, // verified a few lines above; recording would not have begun otherwise
+                rootAvailable = runCatching { Shell.getCachedShell()?.isRoot }.getOrNull()
+            ))
         ))
         _exportFailed.value = false
         _importFailed.value = false
@@ -297,6 +361,16 @@ internal class DiagnosticRecorder private constructor(private val application: A
                         processSnapshot = processes
                     )
                     _session.value?.append(sample)?.let { publish(it) }
+                    if (logcatCollector != null) {
+                        val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
+                        if (pids.isNotEmpty()) {
+                            val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
+                            val added = logcatCollector.accept(lines, pids.toSet())
+                            val current = _session.value
+                            val next = current?.withLogcat(added, logcatCollector.truncated)
+                            if (next != null && next !== current && generation == currentGeneration) publish(next)
+                        }
+                    }
                     if (_session.value?.stopped == false) delay(1000)
                 }
             } finally {
@@ -307,6 +381,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
         return true
     }
+
+    /** The target pid's recent log lines (threadtime with epoch). Failure yields nothing, never a guess. */
+    private fun dumpLogcat(pid: Int): List<String> = runCatching {
+        LibsuShellRunner.run("logcat -d -v threadtime -v epoch -t $MAX_LOG_LINES_PER_POLL --pid=$pid").out
+    }.getOrDefault(emptyList())
 
     /** Cancel a start request without creating an empty session. */
     fun cancelStart(reason: String? = null) {
@@ -404,6 +483,39 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /**
+     * Analyse every installed APK (base and splits) of the recorded package. Paths come from `pm path` and are
+     * validated; each file is copied read-only into private scratch storage through root, read, and deleted.
+     * Nothing is installed, modified or executed.
+     */
+    fun importInstalledApkSet() = attachStatic { snapshot ->
+        val packageName = snapshot.packageName
+        val paths = InstalledApkPaths.validate(MyPackageManager.getApkPaths(packageName))
+        val scratchDir = File(application.cacheDir, "apkset")
+        scratchDir.deleteRecursively()
+        scratchDir.mkdirs()
+        try {
+            val copies = paths.map { path ->
+                val name = path.substringAfterLast('/')
+                val target = File(scratchDir, name)
+                val quotedTarget = FridaCommands.quote(target.absolutePath)
+                val result = Shell.cmd("cp ${FridaCommands.quote(path)} $quotedTarget", "chmod 644 $quotedTarget").exec()
+                check(result.isSuccess) { "Could not copy $name" }
+                name to target
+            }
+            val base = copies.single { it.first == StaticArtifactSetReader.BASE_NAME }.second
+            require(pm.getPackageArchiveInfo(base.absolutePath, 0)?.packageName == packageName) { "APK package does not match" }
+            val set = StaticArtifactSetReader.read(copies)
+            Audit.record("static.apkset", "success", mapOf("package" to packageName, "artifacts" to set.entries.size.toString()))
+            snapshot.copy(staticArtifactSet = set)
+        } catch (e: Exception) {
+            Audit.record("static.apkset", "failure", mapOf("package" to packageName))
+            throw e
+        } finally {
+            scratchDir.deleteRecursively()
+        }
+    }
+
     /** Attach the separately built candidate without modifying the baseline or either APK. */
     fun importComparison(uri: Uri) = attachStatic { snapshot ->
         requireNotNull(snapshot.staticArtifact?.buildFingerprint)
@@ -477,24 +589,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     val resolver = application.contentResolver
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                            val gson = Gson()
-                            val document = gson.toJsonTree(snapshot).asJsonObject
-                            DiagnosticSymbolAnalysis.analyze(snapshot)?.let { analysis ->
-                                document.add("symbolAnalysis", gson.toJsonTree(analysis))
-                            }
-                            snapshot.foldedProfile?.let { profile ->
-                                document.add("foldedProfileHotspots", gson.toJsonTree(profile.hotspots()))
-                            }
-                            val baseline = snapshot.staticArtifact?.buildFingerprint
-                            val candidate = snapshot.comparisonCandidate
-                            if (baseline != null && candidate != null) {
-                                document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
-                            }
-                            gson.toJson(document, writer)
+                            val result = redacted(snapshot)
+                            val previous = previousArchived(snapshot)
+                            Gson().toJson(DiagnosticExport.toJson(result.session, redaction = result.report, previous = previous), writer)
                         }
                     }
                 }
                 publish(snapshot, exported = true)
+                archiveQuietly(snapshot)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

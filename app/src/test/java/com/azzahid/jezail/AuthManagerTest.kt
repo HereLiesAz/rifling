@@ -19,21 +19,17 @@ class AuthManagerTest {
 
     private var storedPin = ""
     private var storedToken = ""
-    private var storedEnabled = false
 
     @Before
     fun setup() {
         storedPin = ""
         storedToken = ""
-        storedEnabled = false
 
         mockkObject(Preferences)
         every { Preferences.authPin = any() } answers { storedPin = firstArg() }
         every { Preferences.authPin } answers { storedPin }
         every { Preferences.authToken = any() } answers { storedToken = firstArg() }
         every { Preferences.authToken } answers { storedToken }
-        every { Preferences.authEnabled = any() } answers { storedEnabled = firstArg() }
-        every { Preferences.authEnabled } answers { storedEnabled }
     }
 
     @After
@@ -87,11 +83,60 @@ class AuthManagerTest {
     }
 
     @Test
-    fun `setEnabled true generates pin and token`() {
-        AuthManager.setEnabled(true)
-        assertTrue(storedEnabled)
-        assertTrue(storedPin.isNotEmpty())
-        assertTrue(storedToken.isNotEmpty())
+    fun `authentication is always enabled`() {
+        assertTrue(AuthManager.isEnabled())
+    }
+
+    @Test
+    fun `ensureProvisioned creates a pin only when none exists`() {
+        AuthManager.ensureProvisioned()
+        val first = storedPin
+        assertEquals(6, first.length)
+        AuthManager.ensureProvisioned()
+        assertEquals(first, storedPin)
+    }
+
+    @Test
+    fun `pair with an empty stored pin never succeeds`() {
+        assertNull(AuthManager.pair(""))
+    }
+
+    @Test
+    fun `pairing locks out after repeated wrong pins and recovers after the lockout`() {
+        var now = 1_000L
+        AuthManager.clock = { now }
+        try {
+            AuthManager.generatePin()
+            val pin = storedPin
+            repeat(AuthManager.MAX_PIN_FAILURES) { assertNull(AuthManager.pair("bad$it")) }
+            assertTrue(AuthManager.isLockedOut())
+            assertNull("correct PIN is refused while locked out", AuthManager.pair(pin))
+            now += AuthManager.LOCKOUT_MILLIS
+            assertNotNull(AuthManager.pair(pin))
+        } finally {
+            AuthManager.clock = System::currentTimeMillis
+            AuthManager.regeneratePin()
+        }
+    }
+
+    @Test
+    fun `regeneratePin clears a lockout`() {
+        var now = 1_000L
+        AuthManager.clock = { now }
+        try {
+            AuthManager.generatePin()
+            repeat(AuthManager.MAX_PIN_FAILURES) { AuthManager.pair("bad$it") }
+            assertTrue(AuthManager.isLockedOut())
+            AuthManager.regeneratePin()
+            assertFalse(AuthManager.isLockedOut())
+        } finally {
+            AuthManager.clock = System::currentTimeMillis
+        }
+    }
+
+    @Test
+    fun `validateToken rejects any token while none is stored`() {
+        assertFalse(AuthManager.validateToken("anything"))
     }
 
     @Test

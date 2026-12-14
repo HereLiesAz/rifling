@@ -12,6 +12,7 @@ import com.azzahid.jezail.core.api.routes.intentRoutes
 import com.azzahid.jezail.core.api.routes.mcpRoutes
 import com.azzahid.jezail.core.api.routes.packageRoutes
 import com.azzahid.jezail.core.data.models.AssetsResourceProvider
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.models.Failure
 import com.azzahid.jezail.core.data.models.Success
 import com.azzahid.jezail.core.data.models.respondAssetNoCache
@@ -24,7 +25,6 @@ import io.github.smiley4.ktoropenapi.openApi
 import io.github.smiley4.ktorswaggerui.swaggerUI
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.HttpStatusCode.Companion.BadRequest
 import io.ktor.http.HttpStatusCode.Companion.Conflict
@@ -42,7 +42,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.server.plugins.cors.routing.CORS
+import io.ktor.server.plugins.origin
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.httpMethod
@@ -67,28 +67,81 @@ typealias CIOEmbeddedServer = EmbeddedServer<CIOApplicationEngine, Configuration
 
 private const val TAG = "HttpServer"
 
-fun buildServer(port: Int): CIOEmbeddedServer {
-    return embeddedServer(CIO, port = port) {
+const val LOOPBACK_HOST = "127.0.0.1"
+const val ALL_INTERFACES_HOST = "0.0.0.0"
+
+/** Loopback unless LAN exposure was explicitly enabled. */
+fun serverBindHost(exposeLan: Boolean): String =
+    if (exposeLan) ALL_INTERFACES_HOST else LOOPBACK_HOST
+
+/** Builds the server bound to [host]; the default is loopback so no caller exposes it by omission. */
+fun buildServer(port: Int, host: String = LOOPBACK_HOST): CIOEmbeddedServer {
+    return embeddedServer(CIO, host = host, port = port) {
         configureServer()
         configureRouting()
     }
 }
 
-private val bypassPaths = listOf("/pair", "/api/status", "/api/json", "/api/swagger")
+/** Exact paths reachable without a token: the pairing endpoint and liveness. Everything else needs one. */
+internal val authBypassPaths = setOf("/pair", "/api/status")
 
-private val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
+private val ipv4Literal = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+
+/**
+ * Whether a request's `Origin` and `Host` headers are acceptable.
+ *
+ * A present `Host` must name an IP literal or `localhost`: a DNS name means the request reached the device
+ * through a hostname the page controls (DNS rebinding). A browser-supplied `Origin` must equal the
+ * `Host` (same origin); the server serves its own UI, so cross-origin access is not offered. Clients
+ * that send no `Origin` (curl, scripts) pass this check and still need a token.
+ */
+internal fun isRequestOriginAllowed(origin: String?, host: String?): Boolean {
+    val authority = host?.trim()?.lowercase().orEmpty()
+    // No Host header: not a browser (browsers always send one). Fine without an Origin, refused with one.
+    if (authority.isEmpty()) return origin == null
+    val hostName = if (authority.startsWith("[")) authority.substringBefore("]") + "]"
+    else authority.substringBefore(":")
+    val literal = hostName == "localhost" || hostName.startsWith("[") || ipv4Literal.matches(hostName)
+    if (!literal) return false
+    if (origin == null) return true
+    if (!origin.contains("://")) return false
+    return origin.trim().lowercase().substringAfter("://") == authority
+}
+
+/** Allowed requests that are audited: every state-changing call and the explicit Frida lifecycle routes. */
+internal fun isAuditedOperation(method: String, path: String): Boolean =
+    path.startsWith("/api/") && (method != "GET" || path in auditedGetPaths)
+
+private val auditedGetPaths = setOf("/api/frida/start", "/api/frida/stop", "/api/frida/install", "/api/frida/update")
+
+internal val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
     onCall { call ->
-        if (!AuthManager.isEnabled()) return@onCall
         val path = call.request.path()
-        if (bypassPaths.any { path.startsWith(it) }) return@onCall
+        val method = call.request.httpMethod.value
+        val peer = call.request.origin.remoteAddress
+        if (!isRequestOriginAllowed(
+                call.request.headers[HttpHeaders.Origin], call.request.headers[HttpHeaders.Host]
+            )
+        ) {
+            Audit.record("http.request", "denied-origin", mapOf("method" to method, "path" to path, "peer" to peer))
+            call.respond(HttpStatusCode.Forbidden, Failure(error = "Forbidden origin"))
+            return@onCall
+        }
+        if (path in authBypassPaths) return@onCall
 
         val authHeader = call.request.headers[HttpHeaders.Authorization]
         val bearerToken = authHeader?.removePrefix("Bearer ")?.trim()
-        if (bearerToken != null && AuthManager.validateToken(bearerToken)) return@onCall
-
         val cookieToken = call.request.cookies["jezail_token"]
-        if (cookieToken != null && AuthManager.validateToken(cookieToken)) return@onCall
+        val authorized = (bearerToken != null && AuthManager.validateToken(bearerToken)) ||
+            (cookieToken != null && AuthManager.validateToken(cookieToken))
+        if (authorized) {
+            if (isAuditedOperation(method, path)) {
+                Audit.record("http.request", "allowed", mapOf("method" to method, "path" to path, "peer" to peer))
+            }
+            return@onCall
+        }
 
+        Audit.record("http.request", "denied-auth", mapOf("method" to method, "path" to path, "peer" to peer))
         if (path.startsWith("/api/")) {
             call.respond(HttpStatusCode.Unauthorized, Failure(error = "Unauthorized"))
         } else {
@@ -108,10 +161,6 @@ fun Application.configureRouting() {
 
     routing {
         get("/pair") {
-            if (!AuthManager.isEnabled()) {
-                call.respondRedirect("/")
-                return@get
-            }
             val resource = pairFiles.getResource("index.html")
             if (resource != null) call.respondAssetNoCache(resource)
             else call.respond(NotFound, Failure(error = "Pairing page not found"))
@@ -126,9 +175,15 @@ fun Application.configureRouting() {
                 call.respond(BadRequest, Failure(error = "Missing pin"))
                 return@post
             }
+            if (AuthManager.isLockedOut()) {
+                call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts; try again later"))
+                return@post
+            }
             val token = AuthManager.pair(pin)
             if (token != null) {
-                call.response.cookies.append(Cookie("jezail_token", token, path = "/", httpOnly = true))
+                call.response.cookies.append(
+                    Cookie("jezail_token", token, path = "/", httpOnly = true, extensions = mapOf("SameSite" to "Strict"))
+                )
                 call.respond(Success(data = mapOf("token" to token)))
             } else {
                 call.respond(Forbidden, Failure(error = "Invalid PIN"))
@@ -240,19 +295,7 @@ fun Application.configureServer() {
 
     install(WebSockets)
 
-    install(CORS) {
-        anyHost() // Only for testing purposes.
-        allowMethod(HttpMethod.Get)
-        allowMethod(HttpMethod.Post)
-        allowMethod(HttpMethod.Put)
-        allowMethod(HttpMethod.Patch)
-        allowMethod(HttpMethod.Delete)
-        allowMethod(HttpMethod.Options)
-        allowHeader(HttpHeaders.ContentType)
-        allowHeader(HttpHeaders.Authorization)
-        exposeHeader(HttpHeaders.ContentDisposition)
-        allowCredentials = true
-    }
+    // No CORS: the UI is served from this origin, and AuthPlugin rejects any foreign Origin or non-IP Host.
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         install(OpenApi)
@@ -281,40 +324,26 @@ fun Application.configureServer() {
         }
 
         exception<IllegalAccessException> { call, cause ->
-            call.respond(BadRequest, Failure(error = cause.message ?: "Access denied"))
+            call.respond(Forbidden, Failure(error = cause.message ?: "Access denied"))
             Log.w(
                 TAG,
-                "Bad Request (400) - IllegalAccessException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
+                "Forbidden (403) - IllegalAccessException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
                 cause
             )
         }
 
         exception<SecurityException> { call, cause ->
-            call.respond(BadRequest, Failure(error = cause.message ?: "Security error"))
+            call.respond(Forbidden, Failure(error = cause.message ?: "Security error"))
             Log.w(
                 TAG,
-                "Bad Request (400) - SecurityException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
+                "Forbidden (403) - SecurityException: ${call.request.httpMethod.value} ${call.request.path()} - ${cause.message}",
                 cause
             )
         }
 
         exception<Throwable> { call, cause ->
-            call.respond(
-                InternalServerError,
-                Failure(
-                    error = mapOf(
-                        "type" to cause::class.simpleName,
-                        "message" to cause.message,
-                        "localizedMessage" to cause.localizedMessage,
-                        "stackTrace" to cause.stackTrace.take(5).map { it.toString() },
-                        "cause" to cause.cause?.let {
-                            mapOf(
-                                "type" to it::class.simpleName,
-                                "message" to it.message
-                            )
-                        }
-                    ).toString())
-            )
+            // Details stay in logcat; clients never receive exception types, messages or stack frames.
+            call.respond(InternalServerError, Failure(error = "Internal server error"))
             Log.e(
                 TAG,
                 "Internal Server Error (500): ${call.request.httpMethod.value} ${call.request.path()}",

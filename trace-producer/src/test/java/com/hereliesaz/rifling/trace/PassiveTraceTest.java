@@ -182,4 +182,115 @@ public class PassiveTraceTest {
         assertEquals(2L, trace.omittedCount());
         assertFalse(export(trace).contains("example.conflict"));
     }
+
+    private PassiveTrace valuesRecorder() {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        return new PassiveTrace("example.app", () -> clock.getAndAdd(10L), () -> 1000L, false, true);
+    }
+
+    @Test public void valueDigestsAreRecordedOnlyWithTheOptIn() throws Exception {
+        PassiveTrace off = recorder();
+        off.observeValues(OUTER, new Object[] {"private-argument", 42}, () -> "private-result");
+        off.stop();
+        JsonObject doc = JsonParser.parseString(export(off)).getAsJsonObject();
+        assertEquals(2, doc.get("schemaVersion").getAsInt());
+        assertFalse(doc.has("valuesObserved"));
+        JsonObject event = doc.getAsJsonArray("events").get(0).getAsJsonObject();
+        assertEquals(2, event.get("argumentCount").getAsInt());
+        assertFalse(event.has("argumentDigests"));
+        assertFalse(event.has("returnDigest"));
+    }
+
+    @Test public void digestsReplaceValuesAndNeverRevealThem() throws Exception {
+        PassiveTrace trace = valuesRecorder();
+        trace.observeValues(OUTER, new Object[] {"private-argument", 42, null}, () -> "private-result");
+        trace.stop();
+        String text = export(trace);
+        assertFalse(text.contains("private-argument"));
+        assertFalse(text.contains("private-result"));
+        JsonObject doc = JsonParser.parseString(text).getAsJsonObject();
+        assertEquals(5, doc.get("schemaVersion").getAsInt());
+        assertTrue(doc.get("valuesObserved").getAsBoolean());
+        JsonObject event = doc.getAsJsonArray("events").get(0).getAsJsonObject();
+        assertEquals(3, event.get("argumentCount").getAsInt());
+        JsonArray digests = event.getAsJsonArray("argumentDigests");
+        assertEquals(3, digests.size());
+        for (int i = 0; i < 3; i++) assertTrue(digests.get(i).getAsString().matches("[a-f0-9]{16}"));
+        assertTrue(event.get("returnDigest").getAsString().matches("[a-f0-9]{16}"));
+        assertEquals("TEXT", event.get("resultKind").getAsString());
+    }
+
+    @Test public void digestsAreDeterministicTypeTaggedAndObjectsContributeOnlyTheirClass() {
+        assertEquals(PassiveTrace.digest("a"), PassiveTrace.digest("a"));
+        assertNotEquals(PassiveTrace.digest("1"), PassiveTrace.digest(1));
+        assertNotEquals(PassiveTrace.digest(null), PassiveTrace.digest("null"));
+        Object a = new Object() { @Override public String toString() { return "leaky-one"; } };
+        Object b = new Object() { @Override public String toString() { return "leaky-two"; } };
+        // Anonymous classes differ by class name, never by toString().
+        assertNotEquals(PassiveTrace.digest(a), PassiveTrace.digest(b));
+        // Two lists with different contents share a class and therefore a digest: contents are never read.
+        assertEquals(PassiveTrace.digest(new java.util.ArrayList<String>(java.util.Arrays.asList("p"))),
+            PassiveTrace.digest(new java.util.ArrayList<String>(java.util.Arrays.asList("q"))));
+    }
+
+    @Test public void voidOperationsHaveNoReturnDigest() throws Exception {
+        PassiveTrace trace = valuesRecorder();
+        trace.observeValues(OUTER, new Object[] {"x"}, () -> null);
+        trace.observeVoid(INNER, 0, () -> { });
+        trace.stop();
+        JsonArray rows = rows(trace);
+        assertTrue(rows.get(0).getAsJsonObject().has("returnDigest")); // a null return is a value (NULL)
+        assertFalse(rows.get(1).getAsJsonObject().has("returnDigest"));
+    }
+
+    @Test public void correlationIdsMarkOnlyEventsStartedInsideTheBlock() throws Exception {
+        PassiveTrace trace = recorder();
+        trace.observe(OUTER, 0, () -> 1);
+        trace.correlated(7, () -> {
+            trace.observe(OUTER, 0, () -> 2);
+            return trace.observe(INNER, 0, () -> 3);
+        });
+        trace.observe(OUTER, 0, () -> 4);
+        trace.stop();
+        JsonObject doc = JsonParser.parseString(export(trace)).getAsJsonObject();
+        assertEquals(5, doc.get("schemaVersion").getAsInt());
+        assertFalse(doc.has("valuesObserved"));
+        JsonArray rows = doc.getAsJsonArray("events");
+        assertFalse(rows.get(0).getAsJsonObject().has("correlationId"));
+        assertEquals(7, rows.get(1).getAsJsonObject().get("correlationId").getAsInt());
+        assertEquals(7, rows.get(2).getAsJsonObject().get("correlationId").getAsInt());
+        assertFalse(rows.get(3).getAsJsonObject().has("correlationId"));
+    }
+
+    @Test public void correlationNestsAndRejectsNegativeIds() throws Exception {
+        PassiveTrace trace = recorder();
+        trace.correlated(1, () -> trace.correlated(2, () -> trace.observe(OUTER, 0, () -> 1)));
+        trace.correlated(1, () -> trace.observe(OUTER, 0, () -> 1));
+        trace.stop();
+        JsonArray rows = rows(trace);
+        assertEquals(2, rows.get(0).getAsJsonObject().get("correlationId").getAsInt());
+        assertEquals(1, rows.get(1).getAsJsonObject().get("correlationId").getAsInt());
+        try {
+            trace.correlated(-1, () -> 0);
+            fail("negative identifiers must be refused");
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void documentsWithoutNewFeaturesKeepTheirOldVersion() throws Exception {
+        PassiveTrace trace = valuesRecorder();
+        trace.observe(OUTER, 1, () -> 1);
+        trace.stop();
+        assertEquals(2, JsonParser.parseString(export(trace)).getAsJsonObject().get("schemaVersion").getAsInt());
+    }
+
+    @Test public void moreThanTheDigestLimitAreCountedButNotDigested() throws Exception {
+        PassiveTrace trace = valuesRecorder();
+        Object[] many = new Object[PassiveTrace.MAX_DIGESTS + 1];
+        java.util.Arrays.fill(many, "v");
+        trace.observeValues(OUTER, many, () -> 1);
+        trace.stop();
+        JsonObject event = rows(trace).get(0).getAsJsonObject();
+        assertEquals(PassiveTrace.MAX_DIGESTS + 1, event.get("argumentCount").getAsInt());
+        assertFalse(event.has("argumentDigests"));
+    }
 }

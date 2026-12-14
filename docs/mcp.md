@@ -2,7 +2,7 @@
 
 Rifling exposes a read-only Model Context Protocol (MCP) endpoint at
 `http://127.0.0.1:<server-port>/api/mcp`. Start the existing HTTP server,
-enable its authentication, pair locally, and supply the existing bearer token
+pair locally (authentication is always on), and supply the existing bearer token
 as an Authorization header. The endpoint checks the loopback peer and local
 address, a loopback Host header, absence of browser Origin, enabled
 authentication and a valid explicit bearer token on every request. Cookies
@@ -48,8 +48,10 @@ The named sections cover process samples, UI event metadata, supplied trace
 events and stacks, static symbols, DEX files, native libraries, skipped
 entries, mapping candidates, baseline and candidate entry fingerprints and
 security metadata, build differences, profile stacks and hotspots, site
-profiles, supplied call edges, behavior groups, temporal UI associations and
-native symbol candidates. Derived sections reuse Rifling's existing
+profiles, supplied call edges, behavior groups, temporal UI associations,
+native symbol candidates, and a merged chronological `timeline` (process samples,
+UI events and trace events whose clock claim is consistent with the session) with a
+`timeline_unaligned` list of trace events that could not be placed. Derived sections reuse Rifling's existing
 analysis, not a second recording backend. All evidence retains its original
 limitations: an imported trace is not independently authenticated, sampled
 weights are not method invocation counts, and static native candidates are

@@ -10,7 +10,6 @@ import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
@@ -52,20 +51,14 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 val uiState by viewModel.uiState.collectAsState()
 
-                LaunchedEffect(uiState.isRooted) {
-                    if (uiState.isRooted) {
-                        viewModel.startServer(this@MainActivity)
-                        delayedStatusUpdate()
-                    }
-                }
-
                 MainScreen(
                     isServerRunning = uiState.serverStatus.isRunning,
                     deviceIpAddress = uiState.serverStatus.ipAddress,
                     serverPort = uiState.serverStatus.port,
                     isRooted = uiState.isRooted,
                     isAdbRunning = uiState.isAdbRunning,
-                    isAuthEnabled = uiState.isAuthEnabled,
+                    isLanExposed = uiState.isLanExposed,
+                    startOnBoot = uiState.startOnBoot,
                     authPin = uiState.authPin,
                     adbPort = uiState.adbPort.toString(),
                     onStartServer = {
@@ -83,7 +76,8 @@ class MainActivity : ComponentActivity() {
                     onStopAdb = {
                         viewModel.stopAdb()
                     },
-                    onToggleAuth = { enabled -> viewModel.toggleAuth(enabled) },
+                    onToggleLan = { enabled -> viewModel.setLanExposed(enabled) },
+                    onToggleStartOnBoot = { enabled -> viewModel.setStartOnBoot(enabled) },
                     onRegeneratePin = { viewModel.regeneratePin() },
                     onPortChange = { newPort -> viewModel.setServerPort(newPort) },
                     onAdbPortChange = { newPort -> viewModel.setAdbPort(newPort) })

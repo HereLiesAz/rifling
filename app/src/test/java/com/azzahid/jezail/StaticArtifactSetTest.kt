@@ -1,0 +1,197 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.core.api.McpDiagnosticProtocol
+import com.azzahid.jezail.core.data.models.ArtifactRole
+import com.azzahid.jezail.core.data.models.DiagnosticCoverage
+import com.azzahid.jezail.core.data.models.DiagnosticExport
+import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.EvidenceSource
+import com.azzahid.jezail.core.data.models.EvidenceStatus
+import com.azzahid.jezail.core.data.models.InstalledApkPaths
+import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
+import com.google.gson.Gson
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** P3.1: a base APK and its splits are analysed together, each keeping its own identity. */
+class StaticArtifactSetTest {
+
+    private lateinit var dir: File
+
+    @Before
+    fun setup() {
+        dir = Files.createTempDirectory("apkset").toFile()
+    }
+
+    @After
+    fun teardown() {
+        dir.deleteRecursively()
+    }
+
+    /** Small fixed-layout method reference fixture; no APK code is executed. */
+    private fun dex(): ByteArray {
+        val data = ByteArray(152)
+        val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        "dex\n035\u0000".toByteArray().copyInto(data)
+        b.putInt(32, 152); b.putInt(36, 112); b.putInt(40, 0x12345678)
+        b.putInt(56, 2); b.putInt(60, 112)
+        b.putInt(64, 1); b.putInt(68, 120)
+        b.putInt(88, 1); b.putInt(92, 124)
+        b.putInt(112, 132); b.putInt(116, 140); b.putInt(120, 0)
+        b.putShort(124, 0); b.putShort(126, 0); b.putInt(128, 1)
+        byteArrayOf(5, 76, 120, 47, 121, 59, 0).copyInto(data, 132)
+        byteArrayOf(4, 119, 111, 114, 107, 0).copyInto(data, 140)
+        return data
+    }
+
+    /** ELF64 string table plus one defined function and one undefined import. */
+    private fun elf(): ByteArray {
+        val data = ByteArray(512)
+        val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        byteArrayOf(127, 69, 76, 70, 2, 1, 1).copyInto(data)
+        b.putShort(16, 3); b.putShort(18, 183)
+        b.putLong(40, 64); b.putShort(58, 64); b.putShort(60, 4)
+        b.putInt(132, 3); b.putLong(152, 320); b.putLong(160, 32)
+        b.putInt(196, 11); b.putLong(216, 352); b.putLong(224, 72)
+        b.putInt(232, 1); b.putLong(248, 24)
+        b.putInt(260, 1); b.putLong(264, 6); b.putLong(272, 0x1000)
+        b.putLong(280, 480); b.putLong(288, 16)
+        "\u0000owned_fn\u0000external_fn\u0000".toByteArray().copyInto(data, 320)
+        b.putInt(376, 1); data[380] = 0x12; b.putShort(382, 3)
+        b.putLong(384, 0x1004); b.putLong(392, 8)
+        b.putInt(400, 10); data[404] = 0x12; b.putShort(406, 0)
+        return data
+    }
+
+    private fun apk(name: String, vararg entries: Pair<String, ByteArray>): File {
+        val file = File(dir, name)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            entries.forEach { (entry, data) -> zip.putNextEntry(ZipEntry(entry)); zip.write(data); zip.closeEntry() }
+        }
+        return file
+    }
+
+    private fun base() = apk("base.apk", "classes.dex" to dex())
+    private fun splitArm64() = apk("split_config.arm64_v8a.apk", "lib/arm64-v8a/libsample.so" to elf())
+
+    @Test
+    fun `artifacts keep their own role and inventory, base first`() {
+        val set = StaticArtifactSetReader.read(listOf("split_config.arm64_v8a.apk" to splitArm64(), "base.apk" to base()))
+        assertEquals(listOf("base.apk", "split_config.arm64_v8a.apk"), set.entries.map { it.name })
+        assertEquals(listOf(ArtifactRole.BASE, ArtifactRole.SPLIT), set.entries.map { it.role })
+        assertEquals(1, set.entries[0].inventory.dexFiles.size)
+        assertEquals(0, set.entries[0].inventory.nativeLibraries.size)
+        assertEquals(1, set.entries[1].inventory.nativeLibraries.size)
+        assertEquals(1, set.dexFileCount)
+        assertEquals(1, set.nativeLibraryCount)
+        assertEquals(64, set.combinedSha256.length)
+        set.validate()
+    }
+
+    @Test
+    fun `the combined digest does not depend on read order`() {
+        val a = StaticArtifactSetReader.read(listOf("base.apk" to base(), "split_config.arm64_v8a.apk" to splitArm64()))
+        val b = StaticArtifactSetReader.read(listOf("split_config.arm64_v8a.apk" to splitArm64(), "base.apk" to base()))
+        assertEquals(a.combinedSha256, b.combinedSha256)
+    }
+
+    @Test
+    fun `the same internal path in two artifacts is allowed because identity is per artifact`() {
+        val splitWithDex = apk("split_feature.apk", "classes.dex" to dex())
+        val set = StaticArtifactSetReader.read(listOf("base.apk" to base(), "split_feature.apk" to splitWithDex))
+        assertEquals(2, set.dexFileCount)
+        assertEquals(listOf("classes.dex"), set.entries[0].inventory.dexFiles)
+        assertEquals(listOf("classes.dex"), set.entries[1].inventory.dexFiles)
+    }
+
+    @Test
+    fun `native symbols resolve only inside the named artifact`() {
+        val set = StaticArtifactSetReader.read(listOf("base.apk" to base(), "split_config.arm64_v8a.apk" to splitArm64()))
+        val lib = "lib/arm64-v8a/libsample.so"
+        assertEquals(listOf("owned_fn"), set.resolveNative("split_config.arm64_v8a.apk", lib, 0x1004).map { it.name })
+        assertTrue(set.resolveNative("base.apk", lib, 0x1004).isEmpty())
+        assertTrue(set.resolveNative("missing.apk", lib, 0x1004).isEmpty())
+    }
+
+    @Test
+    fun `a set without exactly one base, with bad or duplicate names, or empty is refused`() {
+        val b = base()
+        assertThrows(IllegalArgumentException::class.java) { StaticArtifactSetReader.read(emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { StaticArtifactSetReader.read(listOf("split_a.apk" to b)) }
+        assertThrows(IllegalArgumentException::class.java) { StaticArtifactSetReader.read(listOf("base.apk" to b, "base.apk" to b)) }
+        listOf("../x.apk", "x.txt", ".hidden.apk", "a b.apk", "").forEach { bad ->
+            assertThrows("name '$bad'", IllegalArgumentException::class.java) {
+                StaticArtifactSetReader.read(listOf("base.apk" to b, bad to b))
+            }
+        }
+    }
+
+    @Test
+    fun `too many artifacts are refused`() {
+        val b = base()
+        val many = listOf("base.apk" to b) + List(StaticArtifactSetReader.MAX_ARTIFACTS) { "split_$it.apk" to b }
+        assertThrows(IllegalArgumentException::class.java) { StaticArtifactSetReader.read(many) }
+    }
+
+    @Test
+    fun `a tampered combined digest fails validation`() {
+        val set = StaticArtifactSetReader.read(listOf("base.apk" to base()))
+        assertThrows(IllegalArgumentException::class.java) { set.copy(combinedSha256 = "0".repeat(64)).validate() }
+    }
+
+    @Test
+    fun `install paths must be plain apk paths in one directory with a single base`() {
+        val dirPath = "/data/app/~~abc123==/com.example.app-xyz789==/"
+        val ok = listOf(dirPath + "base.apk", dirPath + "split_config.xxhdpi.apk")
+        assertEquals(ok, InstalledApkPaths.validate(ok))
+        val bad = listOf(
+            emptyList(),
+            listOf(dirPath + "split_only.apk"),
+            listOf(dirPath + "base.apk", "/data/app/other/split.apk"),
+            listOf(dirPath + "base.apk", dirPath + "../x.apk"),
+            listOf(dirPath + "base.apk", dirPath + "a;reboot.apk"),
+            listOf(dirPath + "base.apk", dirPath + "a b.apk"),
+            listOf(dirPath + "base.apk", dirPath + "notes.txt"),
+            listOf("base.apk"),
+        )
+        bad.forEach { paths -> assertThrows("$paths", IllegalArgumentException::class.java) { InstalledApkPaths.validate(paths) } }
+    }
+
+    @Test
+    fun `a session with an apk set reports static coverage and exports per-artifact inventories`() {
+        val set = StaticArtifactSetReader.read(listOf("base.apk" to base(), "split_config.arm64_v8a.apk" to splitArm64()))
+        val session = DiagnosticSession("example.app", 1L, stopped = true, staticArtifactSet = set)
+        val cov = DiagnosticCoverage.of(session).single { it.source == EvidenceSource.STATIC_ARTIFACT }
+        assertEquals(EvidenceStatus.IMPORTED, cov.status)
+        assertEquals(2, cov.count)
+        val doc = DiagnosticExport.toJson(session)
+        assertEquals(2, doc["staticArtifactSet"].asJsonObject["entries"].asJsonArray.size())
+        assertEquals(session, Gson().fromJson(doc, DiagnosticSession::class.java))
+    }
+
+    @Test
+    fun `mcp exposes the artifacts of the set`() = runBlocking {
+        val set = StaticArtifactSetReader.read(listOf("base.apk" to base(), "split_config.arm64_v8a.apk" to splitArm64()))
+        val session = DiagnosticSession("example.app", 10000L, stopped = true, staticArtifactSet = set)
+        val page = McpDiagnosticProtocol.handle(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_page","arguments":{"report_id":"example.app:10000:null","section":"apk_artifacts"}}}"""
+        ) { session }!!["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals(2, page["total"]!!.jsonPrimitive.int)
+        assertEquals("BASE", page["items"]!!.jsonArray[0].jsonObject["role"]!!.jsonPrimitive.content)
+    }
+}

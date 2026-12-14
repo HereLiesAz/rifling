@@ -9,9 +9,13 @@ object Preferences {
     private const val PREFS_NAME = "jezail_prefs"
     private const val KEY_SERVER_PORT = "server_port"
     private const val KEY_ADB_PORT = "adb_port"
-    private const val KEY_AUTH_ENABLED = "auth_enabled"
     private const val KEY_AUTH_TOKEN = "auth_token"
     private const val KEY_AUTH_PIN = "auth_pin"
+    private const val KEY_EXPOSE_LAN = "expose_lan"
+    private const val KEY_START_ON_BOOT = "start_on_boot"
+    private const val KEY_REDACTION_PATTERNS = "redaction_patterns"
+    private const val KEY_ARCHIVE_RETENTION = "archive_retention_count"
+    const val DEFAULT_ARCHIVE_RETENTION = 20
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -30,9 +34,25 @@ object Preferences {
         get() = prefs.getInt(KEY_ADB_PORT, DEFAULT_ADB_PORT)
         set(value) = prefs.edit().putInt(KEY_ADB_PORT, value).apply()
 
-    var authEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AUTH_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_AUTH_ENABLED, value).apply()
+    /** Bind the HTTP server to all interfaces. Off by default: the server listens on loopback only. */
+    var exposeLan: Boolean
+        get() = prefs.getBoolean(KEY_EXPOSE_LAN, false)
+        set(value) = prefs.edit().putBoolean(KEY_EXPOSE_LAN, value).apply()
+
+    /** Operator regular expressions applied on top of the built-in redaction; one per line. Empty by default. */
+    var redactionPatterns: List<String>
+        get() = (prefs.getString(KEY_REDACTION_PATTERNS, "") ?: "").lines().filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_REDACTION_PATTERNS, value.joinToString("\n")).apply()
+
+    /** How many completed, exported sessions are kept in the archive; the oldest beyond this are deleted. */
+    var archiveRetentionCount: Int
+        get() = prefs.getInt(KEY_ARCHIVE_RETENTION, DEFAULT_ARCHIVE_RETENTION).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_ARCHIVE_RETENTION, value.coerceAtLeast(0)).apply()
+
+    /** Start the HTTP server at boot. Off by default: the server starts only on explicit request. */
+    var serverStartOnBoot: Boolean
+        get() = prefs.getBoolean(KEY_START_ON_BOOT, false)
+        set(value) = prefs.edit().putBoolean(KEY_START_ON_BOOT, value).apply()
 
     var authToken: String
         get() = prefs.getString(KEY_AUTH_TOKEN, "") ?: ""

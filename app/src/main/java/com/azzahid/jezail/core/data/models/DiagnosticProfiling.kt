@@ -1,0 +1,103 @@
+package com.azzahid.jezail.core.data.models
+
+/** One frame in a flame graph: [totalWeight] counts every stack through it, [selfWeight] only stacks ending here. */
+data class FlameNode(
+    val label: String,
+    val totalWeight: Long,
+    val selfWeight: Long,
+    val children: List<FlameNode>,
+)
+
+/**
+ * Builds a flame-graph tree from an imported folded profile. Frames merge by label along the path from the root,
+ * so recursion produces a deeper chain rather than inflated counts. Weights keep the import's units (samples,
+ * not method calls or time); this describes the imported data and proves nothing about the target's code.
+ */
+object DiagnosticFlameGraph {
+
+    const val ROOT_LABEL = "all"
+
+    private class Builder(val label: String) {
+        var total = 0L
+        var self = 0L
+        val children = LinkedHashMap<String, Builder>()
+    }
+
+    fun build(profile: DiagnosticFoldedProfile): FlameNode {
+        profile.validate()
+        val root = Builder(ROOT_LABEL)
+        for (stack in profile.stacks) {
+            var node = root
+            node.total += stack.weight
+            for (frame in stack.frames) {
+                node = node.children.getOrPut(frame) { Builder(frame) }
+                node.total += stack.weight
+            }
+            node.self += stack.weight
+        }
+        return freeze(root)
+    }
+
+    private fun freeze(b: Builder): FlameNode = FlameNode(
+        b.label, b.total, b.self,
+        b.children.values.map(::freeze).sortedWith(compareByDescending<FlameNode> { it.totalWeight }.thenBy { it.label })
+    )
+}
+
+/** Total virtual size across the target's observed processes at one sample; null when any process lacked the value. */
+data class MemoryPoint(val elapsedMillis: Long, val virtualKiB: Long?, val processCount: Int)
+
+data class MemoryTrend(
+    val metric: String,
+    val points: List<MemoryPoint>,
+    val firstKiB: Long?,
+    val lastKiB: Long?,
+    val minKiB: Long?,
+    val maxKiB: Long?,
+    val deltaKiB: Long?,
+)
+
+object DiagnosticTrends {
+
+    const val VIRTUAL_SIZE_METRIC = "virtual size (VSZ) summed over the target's observed processes; not resident or heap memory"
+
+    /** Samples without a process snapshot, or with a truncated one, yield a point with no value, never an estimate. */
+    fun memory(session: DiagnosticSession): MemoryTrend {
+        val points = session.samples.mapNotNull { sample ->
+            val snapshot = sample.processSnapshot ?: return@mapNotNull null
+            val sizes = snapshot.processes.map { it.virtualMemoryKiB }
+            val complete = !snapshot.truncated && sizes.isNotEmpty() && sizes.all { it != null }
+            MemoryPoint(sample.elapsedMillis, if (complete) sizes.sumOf { it!! } else null, snapshot.processes.size)
+        }
+        val values = points.mapNotNull { it.virtualKiB }
+        return MemoryTrend(
+            VIRTUAL_SIZE_METRIC, points,
+            firstKiB = values.firstOrNull(), lastKiB = values.lastOrNull(),
+            minKiB = values.minOrNull(), maxKiB = values.maxOrNull(),
+            deltaKiB = if (values.size >= 2) values.last() - values.first() else null
+        )
+    }
+}
+
+/**
+ * A profile hotspot with the original names an operator-supplied mapping offers for its obfuscated label.
+ * [originals] is empty when the mapping has no exact match and holds several names when the match is ambiguous;
+ * Rifling never picks one. The mapping is not verified to belong to the profiled build.
+ */
+data class ResolvedHotspot(
+    val label: String,
+    val inclusiveWeight: Long,
+    val selfWeight: Long,
+    val originals: List<String>,
+    val ambiguous: Boolean,
+)
+
+object DiagnosticProfileLabels {
+
+    /** Derived at analysis time; the stored profile keeps its raw labels. */
+    fun resolve(profile: DiagnosticFoldedProfile, mapping: StaticNameMapping): List<ResolvedHotspot> =
+        profile.hotspots().map { h ->
+            val originals = mapping.originals(h.label)
+            ResolvedHotspot(h.label, h.inclusiveWeight, h.selfWeight, originals, originals.size > 1)
+        }
+}

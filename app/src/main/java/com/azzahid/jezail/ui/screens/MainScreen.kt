@@ -54,14 +54,16 @@ fun MainScreen(
     serverPort: Int,
     isRooted: Boolean,
     isAdbRunning: Boolean,
-    isAuthEnabled: Boolean,
     authPin: String,
     onStartServer: () -> Unit,
     onStopServer: () -> Unit,
     onStartAdb: () -> Unit,
     onStopAdb: () -> Unit,
-    onToggleAuth: (Boolean) -> Unit,
     onRegeneratePin: () -> Unit,
+    isLanExposed: Boolean = false,
+    startOnBoot: Boolean = false,
+    onToggleLan: (Boolean) -> Unit = {},
+    onToggleStartOnBoot: (Boolean) -> Unit = {},
     onPortChange: (Int) -> Unit = {},
     onAdbPortChange: (Int) -> Unit = {},
     adbPort: String = Preferences.adbPort.toString(),
@@ -116,6 +118,9 @@ fun MainScreen(
                     item { Spacer(Modifier.height(24.dp)) }
                 }
 
+                item { PatchWorkspaceSection() }
+                item { Spacer(Modifier.height(24.dp)) }
+
                 item { AssistantSection() }
                 item { Spacer(Modifier.height(24.dp)) }
 
@@ -153,10 +158,12 @@ fun MainScreen(
 
                 item {
                     SecurityOffers(
-                        isAuthEnabled = isAuthEnabled,
                         authPin = authPin,
-                        onToggleAuth = onToggleAuth,
-                        onRegeneratePin = onRegeneratePin
+                        onRegeneratePin = onRegeneratePin,
+                        isLanExposed = isLanExposed,
+                        startOnBoot = startOnBoot,
+                        onToggleLan = onToggleLan,
+                        onToggleStartOnBoot = onToggleStartOnBoot
                     )
                 }
 
@@ -304,43 +311,57 @@ internal fun ServiceRow(
     Divider()
 }
 
-/** Keep authentication state and the consequence of each existing action on its own offer. */
+/** Keep the pairing PIN and the consequence of each security action on its own offer. Authentication is always on. */
 @Composable
 internal fun SecurityOffers(
-    isAuthEnabled: Boolean,
     authPin: String,
-    onToggleAuth: (Boolean) -> Unit,
-    onRegeneratePin: () -> Unit
+    onRegeneratePin: () -> Unit,
+    isLanExposed: Boolean = false,
+    startOnBoot: Boolean = false,
+    onToggleLan: (Boolean) -> Unit = {},
+    onToggleStartOnBoot: (Boolean) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConveyOffer(
-            purpose = if (isAuthEnabled) "Disable authentication" else "Enable authentication",
+            purpose = if (isLanExposed) "Restrict server to this device" else "Expose server to the network",
             phase = ConveyOfferPhase.Invite,
-            phaseDescription = { if (isAuthEnabled) "Authentication enabled" else "Authentication disabled" },
-            outcome = ConveyOutcome.StateChange("Change server authentication requirement"),
+            phaseDescription = { if (isLanExposed) "Network exposure enabled" else "Local only" },
+            outcome = ConveyOutcome.StateChange("Change which interfaces the server binds on its next start"),
             weight = ConveyWeight.Secondary,
             modifier = Modifier.fillMaxWidth(),
-            onInvoke = { onToggleAuth(!isAuthEnabled) }
+            onInvoke = { onToggleLan(!isLanExposed) }
         ) {
             Text(
-                if (isAuthEnabled) "Authentication on · Disable (allow unauthenticated access)"
-                else "Authentication off · Enable (require pairing)"
+                if (isLanExposed) "Network exposure on · Restrict to this device (applies on next start)"
+                else "Local only · Expose to the network (applies on next start)"
             )
         }
-        if (isAuthEnabled) {
-            ConveyOffer(
-                purpose = "Regenerate pairing PIN and revoke existing tokens",
-                phase = ConveyOfferPhase.Invite,
-                outcome = ConveyOutcome.StateChange("Replace the pairing PIN and revoke existing tokens"),
-                weight = ConveyWeight.Tertiary,
-                modifier = Modifier.fillMaxWidth(),
-                onInvoke = onRegeneratePin
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Pairing PIN")
-                    Text(authPin, fontFamily = Monospace, fontSize = 24.sp)
-                    Text("Regenerate PIN · Existing tokens revoked")
-                }
+        ConveyOffer(
+            purpose = if (startOnBoot) "Stop starting the server at boot" else "Start the server at boot",
+            phase = ConveyOfferPhase.Invite,
+            phaseDescription = { if (startOnBoot) "Starts at boot" else "Starts only on request" },
+            outcome = ConveyOutcome.StateChange("Change whether the server starts when the device boots"),
+            weight = ConveyWeight.Tertiary,
+            modifier = Modifier.fillMaxWidth(),
+            onInvoke = { onToggleStartOnBoot(!startOnBoot) }
+        ) {
+            Text(
+                if (startOnBoot) "Start at boot on · Disable"
+                else "Start at boot off · Enable"
+            )
+        }
+        ConveyOffer(
+            purpose = "Regenerate pairing PIN and revoke existing tokens",
+            phase = ConveyOfferPhase.Invite,
+            outcome = ConveyOutcome.StateChange("Replace the pairing PIN and revoke existing tokens"),
+            weight = ConveyWeight.Tertiary,
+            modifier = Modifier.fillMaxWidth(),
+            onInvoke = onRegeneratePin
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Pairing PIN")
+                Text(authPin, fontFamily = Monospace, fontSize = 24.sp)
+                Text("Regenerate PIN · Existing tokens revoked")
             }
         }
     }

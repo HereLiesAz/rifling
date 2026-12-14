@@ -1,10 +1,31 @@
 package com.azzahid.jezail.features.managers
 
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.random.Random
 
+/**
+ * Pairing-PIN and token authentication for the privileged API.
+ *
+ * Authentication is mandatory: there is no unauthenticated mode. A stored legacy `auth_enabled=false`
+ * preference is ignored. Wrong PINs are throttled: [MAX_PIN_FAILURES] consecutive failures lock pairing
+ * for [LOCKOUT_MILLIS].
+ */
 object AuthManager {
+
+    const val MAX_PIN_FAILURES = 5
+    const val LOCKOUT_MILLIS = 60_000L
+
+    /** Replaceable in tests. */
+    internal var clock: () -> Long = System::currentTimeMillis
+
+    private var pinFailures = 0
+    private var lockedUntilMillis = 0L
+
+    private fun constantTimeEquals(a: String, b: String): Boolean =
+        MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
 
     fun generatePin(): String {
         val pin = Random.nextInt(100000, 999999).toString()
@@ -18,25 +39,52 @@ object AuthManager {
         return token
     }
 
+    /** True while pairing is locked out after repeated wrong PINs. */
+    @Synchronized
+    fun isLockedOut(): Boolean = clock() < lockedUntilMillis
+
+    @Synchronized
     fun pair(pin: String): String? {
-        if (pin != Preferences.authPin) return null
+        val now = clock()
+        if (now < lockedUntilMillis) {
+            Audit.record("auth.pair", "denied-locked-out")
+            return null
+        }
+        val expected = Preferences.authPin
+        if (expected.isEmpty() || !constantTimeEquals(pin, expected)) {
+            if (++pinFailures >= MAX_PIN_FAILURES) {
+                lockedUntilMillis = now + LOCKOUT_MILLIS
+                pinFailures = 0
+                Audit.record("auth.pair", "lockout-started", mapOf("seconds" to (LOCKOUT_MILLIS / 1000).toString()))
+            } else {
+                Audit.record("auth.pair", "denied-wrong-pin")
+            }
+            return null
+        }
+        pinFailures = 0
+        Audit.record("auth.pair", "granted")
         return generateToken()
     }
 
-    fun validateToken(token: String): Boolean = token.isNotEmpty() && token == Preferences.authToken
-
-    fun isEnabled(): Boolean = Preferences.authEnabled
-
-    fun setEnabled(enabled: Boolean) {
-        Preferences.authEnabled = enabled
-        if (enabled) {
-            generatePin()
-            generateToken()
-        }
+    fun validateToken(token: String): Boolean {
+        val expected = Preferences.authToken
+        return token.isNotEmpty() && expected.isNotEmpty() && constantTimeEquals(token, expected)
     }
 
+    /** Always true: authentication cannot be disabled. */
+    fun isEnabled(): Boolean = true
+
+    /** Guarantee a pairing PIN exists before the server accepts requests. */
+    fun ensureProvisioned() {
+        if (Preferences.authPin.isEmpty()) generatePin()
+    }
+
+    @Synchronized
     fun regeneratePin() {
         generatePin()
         Preferences.authToken = ""
+        pinFailures = 0
+        lockedUntilMillis = 0L
+        Audit.record("auth.revoke", "success", mapOf("reason" to "pin regenerated"))
     }
 }

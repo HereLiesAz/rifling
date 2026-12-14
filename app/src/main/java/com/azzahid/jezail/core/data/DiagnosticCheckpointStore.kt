@@ -2,6 +2,8 @@ package com.azzahid.jezail.core.data
 
 import android.util.AtomicFile
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.LogcatCollector
+import com.azzahid.jezail.core.data.models.LogcatParser
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
 import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
 import com.google.gson.GsonBuilder
@@ -111,6 +113,19 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 }
             }
         }
+        session.logcat?.let { lines ->
+            require(lines.size <= LogcatCollector.MAX_ENTRIES)
+            var previousLine = 0L
+            lines.forEach { line ->
+                require(line.elapsedMillis >= previousLine && line.priority.length == 1 && line.priority[0] in "VDIWEFA")
+                require(line.tag.length <= LogcatParser.MAX_TAG && line.message.length <= LogcatParser.MAX_MESSAGE)
+                previousLine = line.elapsedMillis
+            }
+        }
+        session.staticArtifactSet?.let { set ->
+            require(session.stopped)
+            set.validate()
+        }
         session.comparisonCandidate?.let { candidate ->
             require(session.stopped && session.staticArtifact?.buildFingerprint != null)
             candidate.validate()
@@ -125,7 +140,7 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             profile.validate()
         }
         session.traceReport?.let { report ->
-            require(session.stopped && report.schemaVersion in 1..4)
+            require(session.stopped && report.schemaVersion in 1..5)
             require(report.packageName == session.packageName)
             DiagnosticTraceReader.validateRelationships(report)
         }

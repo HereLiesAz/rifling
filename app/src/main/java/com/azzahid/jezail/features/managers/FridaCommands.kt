@@ -1,0 +1,50 @@
+package com.azzahid.jezail.features.managers
+
+import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
+import com.azzahid.jezail.core.api.LOOPBACK_HOST
+
+/**
+ * Builds and validates the shell commands used to run the Frida server.
+ *
+ * Everything that reaches a root shell goes through here: values are validated against strict
+ * allowlists and quoted, so a configured binary name or a request parameter can never inject shell
+ * syntax or escape the install directory.
+ */
+internal object FridaCommands {
+
+    const val MIN_PORT = 1024
+    const val MAX_PORT = 65535
+
+    private val safeName = Regex("^[A-Za-z0-9._-]{1,64}$")
+
+    fun isValidBinaryName(name: String): Boolean =
+        safeName.matches(name) && name != "." && name != ".." && !name.startsWith("-")
+
+    fun requireValidBinaryName(name: String): String {
+        require(isValidBinaryName(name)) { "Invalid Frida binary name" }
+        return name
+    }
+
+    fun requireValidPort(port: Int): Int {
+        require(port in MIN_PORT..MAX_PORT) { "Frida port must be between $MIN_PORT and $MAX_PORT" }
+        return port
+    }
+
+    /** Single-quote [value] for a POSIX shell. */
+    fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    /** Listens on loopback unless the caller explicitly passes [ALL_INTERFACES_HOST]. */
+    fun startCommand(binaryPath: String, port: Int, host: String = LOOPBACK_HOST): String {
+        require(host == LOOPBACK_HOST || host == ALL_INTERFACES_HOST) { "Unsupported listen address" }
+        return "nohup ${quote(binaryPath)} -l $host:${requireValidPort(port)} &"
+    }
+
+    /** Extended-regex matching only a process running exactly [binaryPath] (any arguments). */
+    fun processPattern(binaryPath: String): String =
+        "^" + binaryPath.replace(Regex("[^A-Za-z0-9/_-]")) { "\\" + it.value } + "( |$)"
+
+    fun isRunningCommand(binaryPath: String): String = "pgrep -f ${quote(processPattern(binaryPath))}"
+
+    fun terminateCommand(binaryPath: String, force: Boolean = false): String =
+        "pkill ${if (force) "-9 " else ""}-f ${quote(processPattern(binaryPath))}"
+}

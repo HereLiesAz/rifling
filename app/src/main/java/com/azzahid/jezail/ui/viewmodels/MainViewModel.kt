@@ -13,7 +13,9 @@ import com.azzahid.jezail.core.data.models.ServerUiState
 import com.azzahid.jezail.core.services.HttpServerService
 import com.azzahid.jezail.features.managers.AdbManager
 import com.azzahid.jezail.features.managers.AuthManager
+import com.azzahid.jezail.features.managers.FridaManager
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,12 +37,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             Log.i(TAG, "ViewModel initializing")
+            AuthManager.ensureProvisioned()
             val isRooted = runCatching { Shell.getShell().isRoot }.getOrElse {
                 Log.e(TAG, "Error checking root status", it); false
             }
             _uiState.value = _uiState.value.copy(
                 isRooted = isRooted,
-                isAuthEnabled = AuthManager.isEnabled(),
+                isLanExposed = Preferences.exposeLan,
+                startOnBoot = Preferences.serverStartOnBoot,
                 authPin = Preferences.authPin
             )
             if (isRooted) updateAdbStatus()
@@ -118,16 +122,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isRooted) updateAdbStatus()
     }
 
-    fun toggleAuth(enabled: Boolean) {
-        AuthManager.setEnabled(enabled)
-        _uiState.value = _uiState.value.copy(
-            isAuthEnabled = enabled,
-            authPin = Preferences.authPin
-        )
+    /** Takes effect the next time the server is started. */
+    fun setLanExposed(enabled: Boolean) {
+        Preferences.exposeLan = enabled
+        _uiState.value = _uiState.value.copy(isLanExposed = enabled)
+    }
+
+    fun setStartOnBoot(enabled: Boolean) {
+        Preferences.serverStartOnBoot = enabled
+        _uiState.value = _uiState.value.copy(startOnBoot = enabled)
     }
 
     fun regeneratePin() {
         AuthManager.regeneratePin()
+        // Revocation must end instrumentation access too: the Frida server is not token-gated.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { FridaManager.stop() } }
         _uiState.value = _uiState.value.copy(authPin = Preferences.authPin)
     }
 

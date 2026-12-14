@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.api
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
+import com.azzahid.jezail.core.data.models.DiagnosticTimeline
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
@@ -24,7 +25,7 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches"
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -162,9 +163,12 @@ internal object McpDiagnosticProtocol {
         put("isError", true)
     }
 
-    /** Stable within the immutable exported session; changing sessions invalidates old page requests. */
-    private fun reportId(report: DiagnosticSession) =
-        report.packageName + ":" + report.startedAtEpochMillis + ":" + report.startedAtElapsedRealtimeMillis
+    /**
+     * Stable within the immutable exported session; changing sessions invalidates old page requests.
+     * Uses the session identifier; sessions recorded before identifiers existed fall back to the old composite.
+     */
+    private fun reportId(report: DiagnosticSession) = report.sessionId
+        ?: (report.packageName + ":" + report.startedAtEpochMillis + ":" + report.startedAtElapsedRealtimeMillis)
 
     private fun summary(report: DiagnosticSession?): JsonObject {
         if (report == null) return buildJsonObject { put("available", false) }
@@ -197,11 +201,20 @@ internal object McpDiagnosticProtocol {
         )) as JsonObject
     }
 
+    internal fun isSection(name: String) = name in sections
+
+    /** One original row of a section, or null when the section or index does not exist. */
+    internal fun rowAt(report: DiagnosticSession, section: String, index: Int): JsonElement? {
+        if (!isSection(section) || index < 0) return null
+        return sectionRows(report, section)?.getOrNull(index)?.let { json(it) }
+    }
+
     /** Explicit allowlist of existing evidence and analysis functions, never an arbitrary JSON path. */
     private fun sectionRows(report: DiagnosticSession, section: String): List<*>? {
         val baseline = report.staticArtifact
         val candidate = report.comparisonCandidate
         val analysis by lazy { DiagnosticSymbolAnalysis.analyze(report) }
+        val timeline by lazy { DiagnosticTimeline.build(report) }
         val comparison by lazy {
             val fingerprint = baseline?.buildFingerprint
             if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
@@ -228,6 +241,17 @@ internal object McpDiagnosticProtocol {
             "behavior_groups" -> analysis?.behaviorGroups
             "ui_associations" -> analysis?.uiAssociations
             "native_matches" -> analysis?.nativeStackMatches
+            "timeline" -> timeline.entries
+            "timeline_unaligned" -> timeline.unalignedTraceEvents
+            "logcat" -> report.logcat
+            "correlation_groups" -> analysis?.correlationGroups
+            "apk_artifacts" -> report.staticArtifactSet?.entries?.map { e ->
+                mapOf(
+                    "name" to e.name, "role" to e.role.name, "sha256" to e.inventory.sha256,
+                    "dexFiles" to e.inventory.dexFiles.size, "nativeLibraries" to e.inventory.nativeLibraries.size,
+                    "symbols" to e.inventory.symbols.size, "truncated" to e.inventory.truncated
+                )
+            }
             else -> null
         }
     }

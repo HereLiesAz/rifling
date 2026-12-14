@@ -1,0 +1,47 @@
+# Compatibility and limitations
+
+This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a physical device or emulator.** Unit tests run in CI on the JVM; instrumented tests are compiled but not executed (see the capability audit's completion protocol).
+
+## Build configuration
+
+| Item | Value | Source |
+|---|---|---|
+| minSdk / targetSdk / compileSdk | 24 / 36 / 37 | `app/build.gradle.kts` |
+| Native library ABIs (`rifling_llama`) | `arm64-v8a`, `x86_64` | `abiFilters` |
+| Other ABIs (`armeabi-v7a`, `x86`) | App installs; local inference is unavailable; Frida is refused | no native build, no pinned Frida build |
+| Root | Required for the HTTP server controls, ADB, Frida and most inherited tooling | libsu |
+
+## Supported-matrix status
+
+| Android version | arm64-v8a | x86_64 | Verified |
+|---|---|---|---|
+| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk | Declared supported by minSdk/targetSdk | No. No device or emulator matrix is executed. Defining one is plan item P6.1 |
+
+## What each target build type can provide
+
+Rifling reports this per session as `capabilities` in the export (see `DiagnosticCapabilities`). Summary:
+
+| Evidence path | Debuggable build | Profileable release | Ordinary release | Unknown build type |
+|---|---|---|---|---|
+| Process-name sampling | Yes | Yes | Yes | Yes |
+| Accessibility UI metadata (opt-in, needs the accessibility service) | Yes | No | No | Unknown |
+| Cooperating-app trace import (the producer refuses to run in a non-debuggable app) | Yes | No | No | Unknown |
+| Imported Simpleperf / Perfetto profile (operator-supplied) | Yes | Yes | Yes | Yes |
+| Static analysis of a supplied APK | Yes | Yes | Yes | Yes |
+| Target logcat (opt-in, root) | Yes | Yes | Yes | Yes |
+| Live Simpleperf / Perfetto capture | Not implemented | Not implemented | Not implemented | Not implemented |
+| Frida server (pinned 17.31.1) | Root and arm64 or x86_64 only; Rifling does not consume Frida events | same | same | same |
+
+A profileable release build is classified from the public `isProfileableByShell` flag (API 31+); on older Android versions it is reported as unknown, not false.
+
+## Known limitations
+
+- Imported traces, profiles and artifacts are operator-supplied and not independently authenticated.
+- Folded-profile weights are sample counts with no timestamps; they are not method call counts or durations.
+- Memory trend data is virtual size (VSZ), not resident or heap memory.
+- Process observations show a process name was present, not that the app was used or tested.
+- Free-form text is redacted on a best-effort basis before it is saved or exported; trace symbol names and static symbols are not rewritten.
+- Logcat is collected only when the operator opts in, with root, for the target's own processes; busy apps can lose lines between polls (rotation), the text is redacted best-effort, and the path has not been run on a device.
+- Obfuscated builds need an operator-supplied mapping; lookup is by name and does not verify that the mapping belongs to the artifact.
+- A supplied APK is analysed on its own. The installed base and split APKs of the recorded package can be analysed together (root required): each keeps its own name, role, digest and inventory and the set has a combined digest. Operator-supplied split documents, cross-artifact comparison and per-artifact build fingerprints are not implemented. Package identity of a set is a claim that its APKs share one install directory and that the base matches the package name; it is not a signature check.
+- The Frida pin supports `arm64` and `x86_64` only. The pinned digests were computed from the official release assets and not cross-checked against an independent source.

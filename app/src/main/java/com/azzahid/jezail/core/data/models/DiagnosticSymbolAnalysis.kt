@@ -23,6 +23,14 @@ data class DiagnosticBehaviorGroup(
     val childCategories: List<TraceCategory>,
     val sites: List<DiagnosticSiteKey>
 )
+/** Events the app itself marked with one correlation identifier (version 5). Asserted by the app, not verified. */
+data class DiagnosticCorrelationGroup(
+    val correlationId: Int,
+    val eventIndexes: List<Int>,
+    val categories: List<TraceCategory>,
+    val spanNanos: Long,
+)
+
 enum class DiagnosticClockAlignment { UNAVAILABLE, CONSISTENT_CLAIM }
 
 /** Temporal association, not a claim of causality. */
@@ -35,7 +43,8 @@ data class DiagnosticSymbolAnalysis(
     val behaviorGroups: List<DiagnosticBehaviorGroup>,
     val clockAlignment: DiagnosticClockAlignment,
     val uiAssociations: List<DiagnosticUiAssociation>,
-    val nativeStackMatches: List<DiagnosticNativeMatch> = emptyList()
+    val nativeStackMatches: List<DiagnosticNativeMatch> = emptyList(),
+    val correlationGroups: List<DiagnosticCorrelationGroup> = emptyList()
 ) {
     companion object {
         private const val MAX_BOOT_DIFFERENCE_MS = 2000L
@@ -98,11 +107,22 @@ data class DiagnosticSymbolAnalysis(
                 DiagnosticBehaviorGroup(signature.first, signature.second, members.map { it.site })
             }
             return DiagnosticSymbolAnalysis(profiles, edges, groups, alignment, associations,
-                DiagnosticNativeMatch.resolve(report, session.staticArtifact))
+                DiagnosticNativeMatch.resolve(report, session.staticArtifact), correlationGroups(report))
         }
 
+        /** Group events by the identifier the app assigned. Groups are listed by identifier; indexes are in event order. */
+        internal fun correlationGroups(report: DiagnosticTraceReport): List<DiagnosticCorrelationGroup> =
+            report.events.withIndex().filter { it.value.correlationId != null }
+                .groupBy { it.value.correlationId!! }.toSortedMap().map { (id, rows) ->
+                    val first = rows.minOf { it.value.elapsedNanos }
+                    val last = rows.maxOf { it.value.elapsedNanos + (it.value.durationNanos ?: 0L) }
+                    DiagnosticCorrelationGroup(
+                        id, rows.map { it.index }, rows.map { it.value.category }.distinct().sortedBy { it.ordinal }, last - first
+                    )
+                }
+
         /** Same-boot claim consistency check, not verification of the reporter or its clock. */
-        private fun alignment(session: DiagnosticSession, report: DiagnosticTraceReport): DiagnosticClockAlignment {
+        internal fun alignment(session: DiagnosticSession, report: DiagnosticTraceReport): DiagnosticClockAlignment {
             val local = session.startedAtElapsedRealtimeMillis ?: return DiagnosticClockAlignment.UNAVAILABLE
             val supplied = report.startedAtElapsedRealtimeMillis ?: return DiagnosticClockAlignment.UNAVAILABLE
             if (report.schemaVersion < 2 || local !in 0..session.startedAtEpochMillis ||

@@ -53,12 +53,20 @@ internal object LocalModelStore {
         file.takeIf { actual == asset.checksum }
     }
 
-    /** Download only after user approval; never upload prompts or evidence. */
-    suspend fun install(context: Context, asset: LocalModelAsset): File = withContext(Dispatchers.IO) {
+    /** A declared minimum must be sane and met by the device's total memory; no declaration means no requirement. */
+    fun hasEnoughRam(totalMemBytes: Long, minRamMB: Long?): Boolean =
+        minRamMB == null || minRamMB in 1..65536 && totalMemBytes / (1024 * 1024) >= minRamMB
+
+    /** Enforced at install and again before every inference, since the asset descriptor outlives the install. */
+    fun requireRam(context: Context, asset: LocalModelAsset) {
         val memory = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        require(asset.minRamMB == null || asset.minRamMB in 1..65536 &&
-            memory.totalMem / (1024 * 1024) >= asset.minRamMB) { "Insufficient device RAM" }
+        require(hasEnoughRam(memory.totalMem, asset.minRamMB)) { "Insufficient device RAM" }
+    }
+
+    /** Download only after user approval; never upload prompts or evidence. */
+    suspend fun install(context: Context, asset: LocalModelAsset): File = withContext(Dispatchers.IO) {
+        requireRam(context, asset)
         verified(context, asset)?.let { return@withContext it }
         val file = target(context, asset)
         check(file.parentFile!!.mkdirs() || file.parentFile!!.isDirectory)
