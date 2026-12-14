@@ -36,6 +36,10 @@
 
 Jezail is an all-in-one Android application that runs entirely on your rooted device. It exposes a rich **REST API** and serves an embedded [**web interface**](./UI.md), accessible from any browser on your network, giving you remote control over device management, system internals, and security tooling without any external dependencies.
 
+## Local MCP diagnostics
+
+See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explicitly exported diagnostic reports.
+
 ## Features
 
 <table>

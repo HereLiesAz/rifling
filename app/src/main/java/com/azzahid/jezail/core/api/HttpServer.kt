@@ -9,6 +9,7 @@ import com.azzahid.jezail.core.api.routes.deviceRoutes
 import com.azzahid.jezail.core.api.routes.filesRoutes
 import com.azzahid.jezail.core.api.routes.fridaRoutes
 import com.azzahid.jezail.core.api.routes.intentRoutes
+import com.azzahid.jezail.core.api.routes.mcpRoutes
 import com.azzahid.jezail.core.api.routes.packageRoutes
 import com.azzahid.jezail.core.data.models.AssetsResourceProvider
 import com.azzahid.jezail.core.data.models.Failure
@@ -181,6 +182,7 @@ fun Application.configureRouting() {
             certificateRoutes()
             intentRoutes()
             appDataRoutes()
+            mcpRoutes()
         }
 
         get("/mirror") {

@@ -1,0 +1,48 @@
+# Rifling MCP diagnostic endpoint
+
+Rifling exposes a read-only Model Context Protocol (MCP) endpoint at
+`http://127.0.0.1:<server-port>/api/mcp`. Start the existing HTTP server,
+enable its authentication, pair locally, and supply the existing bearer token
+as an Authorization header. The endpoint checks the loopback peer and local
+address, a loopback Host header, absence of browser Origin, enabled
+authentication and a valid explicit bearer token on every request. Cookies
+alone do not authenticate MCP. Do not expose or reverse-proxy this endpoint
+to the network. The inherited REST API has its own existing policy, which is
+unchanged.
+
+Only a stopped report that has been exported explicitly in Rifling and
+successfully checkpointed is available. An MCP call cannot start or stop a
+recording, select a target, change settings, invoke arbitrary REST routes,
+run commands, inspect private files, inject hooks or capture traffic.
+
+## Transport
+
+Stateless JSON-only Streamable HTTP, MCP revision 2025-06-18. POST supports
+initialize, ping, tools/list and tools/call. Notifications receive HTTP 202
+without a body. GET and DELETE are unsupported (405 for authorized requests).
+No SSE, resource subscriptions, OAuth discovery or MCP session IDs are
+implemented. Use a local client that accepts explicit bearer headers and
+JSON responses. The client must negotiate the returned protocol version.
+Request bodies are limited to 16 KiB, responses to 512 KiB, and two concurrent
+POST requests. Use smaller pages if a response exceeds the limit.
+
+## Tools
+
+- `rifling_report_summary`: identifies the current exported report,
+  capability/provenance metadata, source fingerprints and supported sections.
+  Returns available=false if no report is eligible.
+- `rifling_report_page`: requires report_id from the summary and a named
+  section. Optional offset (default 0) and limit (default 8, maximum 32).
+  Returns available, total, items and next_offset. Missing evidence is
+  different from a known empty list. A stale report ID fails closed.
+
+The named sections cover process samples, UI event metadata, supplied trace
+events and stacks, static symbols, DEX files, native libraries, skipped
+entries, mapping candidates, baseline and candidate entry fingerprints and
+security metadata, build differences, profile stacks and hotspots, site
+profiles, supplied call edges, behavior groups, temporal UI associations and
+native symbol candidates. Derived sections reuse Rifling's existing
+analysis, not a second recording backend. All evidence retains its original
+limitations: an imported trace is not independently authenticated, sampled
+weights are not method invocation counts, and static native candidates are
+not observed calls.
