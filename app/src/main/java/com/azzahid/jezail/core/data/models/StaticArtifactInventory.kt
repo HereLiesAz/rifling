@@ -30,7 +30,9 @@ data class StaticArtifactInventory(
     val symbols: List<StaticSymbol>,
     val skippedEntries: List<String>,
     val truncated: Boolean,
-    val buildFingerprint: BuildFingerprint? = null
+    val buildFingerprint: BuildFingerprint? = null,
+    /** Libraries the APK declares through metadata files; null for inventories read before this existed. */
+    val dependencies: List<DeclaredDependency>? = null
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -134,7 +136,7 @@ internal object StaticArtifactReader {
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
         return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
-            fingerprint(apk, hash))
+            fingerprint(apk, hash), DependencyScanner.scan(apk))
     }
 
     /**

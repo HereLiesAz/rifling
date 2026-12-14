@@ -71,6 +71,8 @@ object DiagnosticExport {
         gson: Gson = Gson(),
         redaction: RedactionReport? = null,
         previous: DiagnosticSession? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+        serialNumber: String = java.util.UUID.randomUUID().toString(),
     ): JsonObject {
         val document = gson.toJsonTree(snapshot).asJsonObject
         DiagnosticSymbolAnalysis.analyze(snapshot)?.let { document.add("symbolAnalysis", gson.toJsonTree(it)) }
@@ -88,6 +90,17 @@ object DiagnosticExport {
         val candidate = snapshot.comparisonCandidate
         if (baseline != null && candidate != null) {
             document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
+        }
+        snapshot.staticArtifact?.let { artifact ->
+            artifact.dependencies?.let { deps ->
+                document.add(
+                    "sbom",
+                    SbomExporter.cycloneDx(
+                        snapshot.packageName, artifact.sha256, deps, artifact.nativeLibraries,
+                        SbomExporter.timestamp(nowMillis), serialNumber
+                    )
+                )
+            }
         }
         val basePermissions = PermissionAnalyzer.analyze(baseline?.security)
         val candidatePermissions = PermissionAnalyzer.analyze(candidate?.security)
