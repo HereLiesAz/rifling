@@ -42,4 +42,22 @@ The input file is never modified. The output keeps entry order and compression, 
 
 Next to the output, a provenance file records the input and output SHA-256 and sizes, every operation with the before and after hashes, the signer certificate fingerprints, the signature verification result, the tool, a timestamp and notes. The same inputs give byte-identical output on the same platform and library versions; this is not promised across platforms. Limits: 128 MiB input, 10,000 entries, 64 MiB per patched entry, 256 operations, 4096 bytes per byte patch.
 
-Status: the engine and its JVM tests exist. There is no screen for it yet, no manifest attribute editor (binary XML edits other than replacing the whole entry), and no Smali editing.
+### Patch-set document
+
+The patch set is a JSON file, read strictly (exact keys, no duplicates, at most 16 MiB; replacement bytes inline as base64, at most 8 MiB each):
+
+~~~
+{"format":"rifling-patch-set-1","id":"debug-variant","description":"what this changes and why",
+ "ops":[
+  {"type":"bytes","path":"classes.dex","offset":120,"expected":"01020304","replacement":"09090909"},
+  {"type":"replace","path":"AndroidManifest.xml","expectedSha256":"<64 hex>","content":"<base64>"},
+  {"type":"add","path":"assets/probe.json","content":"<base64>"},
+  {"type":"remove","path":"assets/old.txt","expectedSha256":"<64 hex>"}
+ ]}
+~~~
+
+### Screen
+
+The main screen has a Patch workspace section (no root needed): choose the APK, choose the patch-set document, optionally choose a PKCS#12 keystore and enter its passphrase (and a key alias if it holds several), build, then save the patched APK and its provenance through the document picker. Inputs are copied to private scratch storage; the keystore copy is deleted after every build and the passphrase is cleared; "Discard workspace" removes everything. Each build is recorded in the audit log (patch set id and the input and output hashes, never keys or passphrases).
+
+Status: engine, document reader, screen and JVM tests exist. Not implemented: a binary-manifest attribute editor (only whole-entry replacement), Smali or DEX-level editing, installing or testing the result on a device, and comparing the output with its input through the build comparison. The patched APK has never been installed on a device.
