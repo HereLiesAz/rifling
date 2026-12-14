@@ -25,10 +25,10 @@ Rules (from the audit's completion protocol):
 | D1 | LAN access: remove, or keep as explicit opt-in toggle? | P0.1, P0.4 | Opt-in toggle, off by default; `adb forward` documented |
 | D2 | Auth-off mode: delete, or keep behind a visible unsafe flag? | P0.2 | Delete; migrate stored `auth_enabled=false` to on |
 | D3 | **Decided: pin.** Code currently tracks `releases/latest` (`FridaManager.kt:26-41`). P0.5 pins one Frida version with a bundled per-ABI SHA-256 table. **Version: 17.31.1** (user-confirmed 2026-12-14; latest release at that date). Per-ABI digests computed at P0.5 | P0.5 | — |
-| D4 | **Decided: in-app.** Conflicts with `static-build-analysis.md` "no rewriting"; that doc is revised in the same change. Open sub-question: what "build" means on-device (see P3.4–P3.6) | P3.4+ | — |
+| D4 | **Decided: in-app, and patching is in scope.** "Build" means repackaging and re-signing a developer-supplied artifact with patches applied (not compiling source on a phone). Patches are developer-supplied, verified against the exact original bytes, reversible (the original is never modified) and recorded in a provenance manifest. Conflicts with `static-build-analysis.md` "no rewriting"; that doc is revised in the same change. Scope stays authorized, developer-owned or explicitly authorized artifacts: no protection-bypass features | P3.4+ | — |
 | D5 | **Decided: not metadata-only; full logcat (message text) capture.** Conflicts with the trace-format rule against retaining log messages; that doc is revised. Redaction (P1.6) must run before persistence and export | P1.3 | — |
-| D6 | Trace schema v5 (value digests + correlation ids): accept one-way door for older readers? | P2.3, P2.4 | One bump, documented in `trace-format.md` |
-| D7 | Emulator matrix scope and who owns central-workflow changes in `HereLiesAz/workflows` | P5.5, P6.5 | API 24/30/34/36 x x86_64 in CI; arm64 manual |
+| D6 | **Decided: yes.** Trace schema v5 (value digests + correlation ids); older readers cannot read v5 | P2.3, P2.4 | One bump, documented in `trace-format.md` |
+| D7 | **Decided: the project owner makes the central-workflow changes** in `HereLiesAz/workflows` (CI matrix wiring that needs them, post-release smoke). Work in this repository's own workflow files stays possible | P5.5, P6.5 | — |
 
 ## Critical path
 
@@ -58,14 +58,14 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ### P0.2 Mandatory, scoped authentication (D2)
 - **Slice 1 status (code written, NOT verified; CI + device pending):** a, b, c and part of d below. `AuthPlugin` is now `internal` and `AuthRoutesTest` installs the production plugin; `isEnabled()` is always true, stored `auth_enabled` is ignored (no migration needed), PIN provisioned at server/app start; bypass is the exact set {`/pair`, `/api/status`}, so Swagger/OpenAPI JSON need a token; constant-time compare; 5 failures lock pairing for 60 s; empty stored PIN never pairs. Also: `/pair` returns 429 while locked out; `SecurityException`/`IllegalAccessException` now map to 403 (f); cookie is `SameSite=Strict` (e, `Secure` not set: plain HTTP). Not done: token expiry, `/pair` session replacement semantics, g (scope to session/target), h.
-- [ ] a. Extract `AuthPlugin` into `Application.installAuth()` shared by production and tests; rewrite `AuthRoutesTest` against it.
-- [ ] b. Auth always on; first run generates PIN/token. Migrate stored `auth_enabled=false`.
-- [ ] c. Bypass narrowed from `startsWith` to exact `/pair` (GET/POST) and `/api/status`; decide swagger/json (default: require auth).
-- [ ] d. `AuthManager`: PIN attempt throttling + lockout, `MessageDigest.isEqual`, token expiry, revocation; `/pair` no longer silently kills the existing session.
+- [x] a. Extract `AuthPlugin` into `Application.installAuth()` shared by production and tests; rewrite `AuthRoutesTest` against it.
+- [x] b. Auth always on; first run generates PIN/token. Migrate stored `auth_enabled=false`.
+- [x] c. Bypass narrowed from `startsWith` to exact `/pair` (GET/POST) and `/api/status`; decide swagger/json (default: require auth).
+- [ ] d. `AuthManager`: PIN attempt throttling + lockout, `MessageDigest.isEqual`, token expiry, revocation; `/pair` no longer silently kills the existing session. **Token expiry: decided no (2026-12-14).** Throttling, constant-time compare and revocation are done and verified (CI 871e6cb); `/pair` still replaces the stored token.
 - [ ] e. Cookie `SameSite=Strict`, `HttpOnly`; `Secure` where TLS.
 - [ ] f. Map `SecurityException`/`IllegalAccessException` to 401/403 (`HttpServer.kt:283-299`), not 400.
-- [ ] g. Scope: route-level guard binding privileged routes (adb, frida, files, package, appdata, intent, certificate) to the active session id + target package. **Needs a read of `DiagnosticSession` and each route group first; split into one sub-PR per route group.**
-- [ ] h. Model on `McpAccess`/`authorizeMcp` (`routes/mcp.kt:25-55`), already fail-closed.
+- ~~g. Scope: route-level guard binding privileged routes (adb, frida, files, package, appdata, intent, certificate) to the active session id + target package. **Needs a read of `DiagnosticSession` and each route group first; split into one sub-PR per route group.**~~ **Decided not to do (2026-12-14): single-token scope is accepted as is.**
+- ~~h. Model on `McpAccess`/`authorizeMcp` (`routes/mcp.kt:25-55`), already fail-closed.~~ **Decided not to do (2026-12-14): single-token scope is accepted as is.**
 - Done when: every `/api` route returns 401 unauthenticated; wrong-target requests return 403; lockout verified.
 
 ### P0.3 CORS and origin/Host validation
@@ -261,7 +261,7 @@ Written 2026-12-14, mid-implementation. Status is by evidence, not by effort.
 
 **JVM-verified in CI at 7fac60d, never run on a device:** P4.2 validator (not wired), P5.3 session comparison, P3.1 APK sets, P1.3 logcat capture. **Verified at 871e6cb:** P4.5 core (not wired), export schema test.
 
-**Not started or blocked:** P0.2 g/h (scoping authorization to a session and target: needs a design decision), token expiry, P0.7 device checks, P2.2 backend lifecycle, P2.3/P2.4 (trace v5), P3.2, P3.4-P3.6 (D4 sub-question), P4.3/P4.5, P5.1/P5.2/P5.5, P6.2/P6.4/P6.5.
+**Decided not to do:** P0.2 g/h (single-token scope is accepted as is) and token expiry (no). **Not started or blocked:** P0.7 device checks, P2.2 backend lifecycle, P2.3/P2.4 (trace v5), P3.2, P3.4-P3.6 (D4 sub-question), P4.3/P4.5, P5.1/P5.2/P5.5, P6.2/P6.4/P6.5.
 
 **Nothing in this plan has been verified on a device or emulator.** The exit gates for P0-P6 require that.
 
