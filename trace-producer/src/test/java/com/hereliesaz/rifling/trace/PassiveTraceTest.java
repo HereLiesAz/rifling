@@ -330,4 +330,24 @@ public class PassiveTraceTest {
         assertEquals(5L, rows.get(1).getAsJsonObject().get("bytesTransferred").getAsLong());
         assertEquals(5L, trace.omittedCount());
     }
+
+    /** P2.4: no per-category wrapper is needed; the generic API records every category with its own site identity. */
+    @Test public void everyCategoryIsObservableThroughTheGenericApi() throws Exception {
+        PassiveTrace trace = recorder();
+        PassiveTrace.Category[] all = PassiveTrace.Category.values();
+        for (int i = 0; i < all.length; i++) {
+            PassiveTrace.Site site = new PassiveTrace.Site(all[i], 100 + i, "example.category" + i);
+            assertEquals("done", trace.observe(site, 0, () -> "done"));
+        }
+        trace.stop();
+        JsonArray rows = rows(trace);
+        assertEquals(all.length, rows.size());
+        for (int i = 0; i < all.length; i++) {
+            JsonObject row = rows.get(i).getAsJsonObject();
+            assertEquals(all[i].name(), row.get("category").getAsString());
+            assertEquals(100 + i, row.get("siteId").getAsInt());
+            assertEquals("SUCCESS", row.get("outcome").getAsString());
+        }
+        assertEquals(12, all.length);
+    }
 }
