@@ -28,6 +28,7 @@ import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.ScenarioReader
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
 import com.azzahid.jezail.core.data.models.LogcatCollector
@@ -543,6 +544,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         } finally {
             scratchDir.deleteRecursively()
         }
+    }
+
+    /** Attach a scenario document; the session is checked against it when exported. Replacing it is allowed. */
+    fun importScenario(uri: Uri) = attachStatic { snapshot ->
+        val bytes = checkNotNull(application.contentResolver.openInputStream(uri)).use { ScenarioReader.readBounded(it) }
+        snapshot.copy(scenario = ScenarioReader.read(bytes))
     }
 
     /** Attach the separately built candidate without modifying the baseline or either APK. */

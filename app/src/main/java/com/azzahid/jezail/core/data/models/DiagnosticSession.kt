@@ -69,7 +69,9 @@ data class DiagnosticSession(
     val logcat: List<LogcatEntry>? = null,
     val logcatTruncated: Boolean = false,
     /** Operator bookmarks, oldest first; null when none were added. */
-    val bookmarks: List<DiagnosticBookmark>? = null
+    val bookmarks: List<DiagnosticBookmark>? = null,
+    /** A scenario the operator attached; it is evaluated against the session when the report is exported. */
+    val scenario: ScenarioSpec? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {

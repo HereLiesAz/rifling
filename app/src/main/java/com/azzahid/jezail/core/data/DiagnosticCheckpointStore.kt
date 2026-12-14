@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.data
 import android.util.AtomicFile
 import com.azzahid.jezail.core.data.models.DiagnosticBookmark
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.ScenarioReader
 import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.core.data.models.LogcatParser
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
@@ -119,6 +120,9 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                     require(it.virtualAddress >= 0 && it.byteSize >= 0)
                 }
             }
+        }
+        session.scenario?.let { spec ->
+            require(spec.assertions.size in 1..ScenarioReader.MAX_ASSERTIONS && spec.id.length in 1..64)
         }
         session.bookmarks?.let { marks ->
             require(marks.size <= DiagnosticBookmark.MAX_BOOKMARKS)

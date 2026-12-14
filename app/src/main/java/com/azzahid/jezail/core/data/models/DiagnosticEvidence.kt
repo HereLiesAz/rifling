@@ -107,6 +107,7 @@ object DiagnosticExport {
         if (basePermissions != null || candidatePermissions != null) {
             document.add("permissionAnalysis", gson.toJsonTree(mapOf("baseline" to basePermissions, "candidate" to candidatePermissions)))
         }
+        snapshot.scenario?.let { document.add("scenarioResult", gson.toJsonTree(ScenarioEvaluator.evaluate(it, snapshot))) }
         document.add("coverage", gson.toJsonTree(DiagnosticCoverage.of(snapshot)))
         document.add("timeline", gson.toJsonTree(DiagnosticTimeline.build(snapshot)))
         redaction?.let { document.add("redaction", gson.toJsonTree(it)) }

@@ -39,6 +39,7 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     fun importFoldedProfile(uri: Uri) = recorder.importFoldedProfile(uri)
     fun importArtifact(uri: Uri) = recorder.importArtifact(uri)
     fun importInstalledApkSet() = recorder.importInstalledApkSet()
+    fun importScenario(uri: Uri) = recorder.importScenario(uri)
     fun importComparison(uri: Uri) = recorder.importComparison(uri)
     fun clearComparison() = recorder.clearComparison()
     fun importMapping(uri: Uri) = recorder.importMapping(uri)

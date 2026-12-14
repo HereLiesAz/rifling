@@ -81,6 +81,9 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val apkImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importArtifact(uri)
     }
+    val scenarioImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> if (uri != null) model.importScenario(uri)
+    }
     val comparisonImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importComparison(uri)
     }
@@ -290,6 +293,13 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         outcome = ConveyOutcome.StateChange("Attach baseline inventory; replacement clears its mapping and comparison"),
                         onInvoke = { apkImporter.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")) }
                     ) { Text(if (importing) "Reading document" else if (recorded.staticArtifact == null) "Import authorized build APK" else "Replace baseline and clear mapping and comparison") }
+                    ConveyOffer(
+                        purpose = "Check this session against a developer-defined scenario",
+                        phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Supporting,
+                        outcome = ConveyOutcome.StateChange("Attach the scenario; the export reports which expectations passed"),
+                        onInvoke = { scenarioImporter.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                    ) { Text(recorded.scenario?.let { "Scenario ${it.id} attached · Replace" } ?: "Attach scenario (JSON)") }
                     ConveyOffer(
                         purpose = "Analyze the installed base and split APKs of the recorded package",
                         phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
