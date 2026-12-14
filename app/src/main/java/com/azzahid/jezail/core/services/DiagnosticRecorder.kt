@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.services
 import android.app.Application
 import android.net.Uri
 import android.os.SystemClock
+import android.os.Build
 import android.content.pm.ApplicationInfo
 import com.azzahid.jezail.core.data.models.DiagnosticUiEvent
 import com.azzahid.jezail.core.data.models.DiagnosticUiKind
@@ -16,7 +17,8 @@ import com.azzahid.jezail.core.data.models.DiagnosticTraceReader
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.core.data.models.StaticNameMappingReader
-import com.azzahid.jezail.core.data.models.SimplePackageInfo
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
+import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
@@ -45,7 +47,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
             }
     }
     private val pm = application.packageManager
-    private val _apps = MutableStateFlow<List<SimplePackageInfo>>(emptyList())
+    private val _apps = MutableStateFlow<List<DiagnosticTarget>>(emptyList())
     val apps = _apps.asStateFlow()
     private val _session = MutableStateFlow<DiagnosticSession?>(null)
     val session = _session.asStateFlow()
@@ -65,9 +67,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
     val importFailed = _importFailed.asStateFlow()
     private var recording: Job? = null
     private var generation = 0L
-    private data class StartRequest(val packageName: String, val uid: Int, val captureUi: Boolean)
+    /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
+    private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
+    private data class StartRequest(val packageName: String, val target: InstalledTarget, val captureUi: Boolean)
     private var pendingStart: StartRequest? = null
-    private var targetUid: Int? = null
+    private var activeTarget: InstalledTarget? = null
     private val _starting = MutableStateFlow(false)
     val starting = _starting.asStateFlow()
     private val _serviceActive = MutableStateFlow(false)
@@ -160,8 +164,17 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
-    private fun installedUid(packageName: String): Int? =
-        runCatching { pm.getApplicationInfo(packageName, 0).uid }.getOrNull()
+    /**
+     * Read documented manifest flags, not hidden APIs or root privileges.
+     * isProfileableByShell is public on API 31+, so earlier releases remain unknown.
+     */
+    private fun installedTarget(packageName: String): InstalledTarget? = runCatching {
+        val info = pm.getPackageInfo(packageName, 0)
+        val app = requireNotNull(info.applicationInfo)
+        val debug = app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val shell = if (Build.VERSION.SDK_INT >= 31) app.isProfileableByShell() else null
+        InstalledTarget(app.uid, info.lastUpdateTime, DiagnosticBuildKind.classify(debug, shell))
+    }.getOrNull()
 
     /** Reuse the installed-app inventory without excluding release or system apps. */
     fun refresh() {
@@ -173,6 +186,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 _apps.value = withContext(Dispatchers.IO) {
                     MyPackageManager.getAllInstalledApps(application)
                         .sortedBy { it.name.lowercase() }
+                        .map { DiagnosticTarget(it, installedTarget(it.packageName)?.kind) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -184,19 +198,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
-    /** UI event recording is limited to a debug target, with explicit per-session opt-in. */
-    private fun isDebugTarget(packageName: String): Boolean = runCatching {
-        pm.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    }.getOrDefault(false)
-
     /** Request a visible foreground recording; never start at boot or from accessibility. */
     fun start(packageName: String, captureUi: Boolean) {
         if (_starting.value || _serviceActive.value || _restoring.value || _restoreFailed.value ||
             _saving.value || _checkpointFailed.value) return
         if (_exporting.value || _importing.value || recording?.isActive == true) return
         if (_session.value != null && !_exported.value) return
-        val uid = installedUid(packageName)
-        if (_apps.value.none { it.packageName == packageName } || uid == null) {
+        val target = installedTarget(packageName)
+        if (_apps.value.none { it.app.packageName == packageName } || target == null) {
             _message.value = "Target is no longer an installed app."
             return
         }
@@ -204,11 +213,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
             _message.value = "Enable recording notifications before recording."
             return
         }
-        if (captureUi && (!_accessibilityConnected.value || !isDebugTarget(packageName))) {
+        if (captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE)) {
             _message.value = "UI event recording requires accessibility and an authorized debug build."
             return
         }
-        pendingStart = StartRequest(packageName, uid, captureUi)
+        pendingStart = StartRequest(packageName, target, captureUi)
         _serviceActive.value = true
         _starting.value = true
         _message.value = ""
@@ -226,20 +235,23 @@ internal class DiagnosticRecorder private constructor(private val application: A
         pendingStart = null
         _starting.value = false
         val packageName = request.packageName
-        val uid = request.uid
-        if (installedUid(packageName) != uid || !DiagnosticRecordingService.notificationAvailable(application) ||
-            (request.captureUi && (!_accessibilityConnected.value || !isDebugTarget(packageName)))) {
+        val target = request.target
+        val uid = target.uid
+        if (installedTarget(packageName) != target || !DiagnosticRecordingService.notificationAvailable(application) ||
+            (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE))) {
             _message.value = "Recording prerequisites changed before startup."
             return false
         }
         _serviceActive.value = true
-        targetUid = uid
+        activeTarget = target
         val currentGeneration = ++generation
         val started = SystemClock.elapsedRealtime()
         publish(DiagnosticSession(
             packageName, System.currentTimeMillis(),
             startedAtElapsedRealtimeMillis = started,
-            uiEvents = if (request.captureUi) emptyList() else null
+            uiEvents = if (request.captureUi) emptyList() else null,
+            targetBuildKind = target.kind,
+            targetLastUpdateTime = target.lastUpdateTime
         ))
         _exportFailed.value = false
         _importFailed.value = false
@@ -251,18 +263,22 @@ internal class DiagnosticRecorder private constructor(private val application: A
                         _message.value = "Recording stopped: notifications unavailable."
                         break
                     }
-                    if (request.captureUi && (!isDebugTarget(packageName) || !_accessibilityConnected.value)) {
+                    if (request.captureUi && !_accessibilityConnected.value) {
                         _message.value = "Recording stopped: UI observation unavailable."
                         break
                     }
                     val queryStarted = SystemClock.elapsedRealtime()
                     val processes = withContext(Dispatchers.IO) {
-                        if (installedUid(packageName) != uid) null
+                        if (installedTarget(packageName) != target) null
                         else runCatching {
                             MyPackageManager.getDiagnosticProcessSnapshot(packageName, uid)
                         }.getOrNull()
                     }
                     if (generation != currentGeneration || _session.value?.stopped != false) break
+                    if (installedTarget(packageName) != target) {
+                        _message.value = "Recording stopped: installed target changed or became unavailable."
+                        break
+                    }
                     val sample = DiagnosticSample(
                         SystemClock.elapsedRealtime() - started,
                         DiagnosticSession.classify(packageName, processes?.processes?.map { it.name }?.toSet()),
@@ -270,10 +286,6 @@ internal class DiagnosticRecorder private constructor(private val application: A
                         processSnapshot = processes
                     )
                     _session.value?.append(sample)?.let { publish(it) }
-                    if (installedUid(packageName) != uid) {
-                        _message.value = "Target is no longer an installed app."
-                        break
-                    }
                     if (_session.value?.stopped == false) delay(1000)
                 }
             } finally {
@@ -295,7 +307,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     /** Service destruction closes the capture boundary before any subsequent session. */
     fun serviceDestroyed() {
         stop()
-        targetUid = null
+        activeTarget = null
         _serviceActive.value = false
     }
 
@@ -313,7 +325,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val current = _session.value ?: return
         if (!_serviceActive.value || current.stopped || current.uiEvents == null ||
             current.packageName != packageName || !_accessibilityConnected.value ||
-            installedUid(packageName) != targetUid || !isDebugTarget(packageName) ||
+            activeTarget?.kind != DiagnosticBuildKind.DEBUGGABLE || installedTarget(packageName) != activeTarget ||
             !DiagnosticRecordingService.notificationAvailable(application)) return
         val origin = current.startedAtElapsedRealtimeMillis ?: return
         val next = current.appendUiEvent(DiagnosticUiEvent(SystemClock.elapsedRealtime() - origin, kind))

@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.viewmodels.DiagnosticSessionViewModel
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import compose.conveyance.ConveyWeight
 import compose.conveyance.foundation.ConveyField
 import compose.conveyance.foundation.ConveyGate
@@ -59,8 +60,10 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val snapshot = session
     val active = snapshot?.stopped == false
     val awaitingExport = snapshot?.stopped == true && !exported
-    val selectedApp = apps.firstOrNull { it.packageName == selected }
-    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null && !saving && !checkpointFailed && !starting && !serviceActive }
+    val selectedTarget = apps.firstOrNull { it.app.packageName == selected }
+    val selectedApp = selectedTarget?.app
+    val buildKind = selectedTarget?.buildKind
+    val gate = ConveyGate("diagnostics.installedApp") { selectedApp != null && buildKind != null && !saving && !checkpointFailed && !starting && !serviceActive }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) model.export(uri) }
@@ -115,7 +118,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 outcome = ConveyOutcome.ExternalAction("Open system accessibility settings"),
                 onInvoke = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             ) { Text(if (accessibilityConnected) "Accessibility connected · Settings" else "Enable optional accessibility in Settings") }
-            ConveyOffer(
+            if (buildKind == DiagnosticBuildKind.DEBUGGABLE) ConveyOffer(
                 purpose = "Choose UI event metadata for the next authorized debug session",
                 phase = ConveyOfferPhase.Invite,
                 weight = ConveyWeight.Secondary,
@@ -133,20 +136,33 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth().conveyGateLocation(gate)
             )
             val matches = apps.filter {
-                it.name.contains(query, ignoreCase = true) ||
-                    it.packageName.contains(query, ignoreCase = true)
+                it.app.name.contains(query, ignoreCase = true) ||
+                    it.app.packageName.contains(query, ignoreCase = true)
             }
             if (matches.isEmpty() && !loading) Text("No matching installed apps")
-            matches.take(8).forEach { app ->
+            matches.take(8).forEach { target ->
+                val app = target.app
                 ConveyListItem(
                     title = { Text(app.name) },
-                    subtitle = { Text(app.packageName) },
+                    subtitle = { Text(app.packageName + " · " + buildLabel(target.buildKind)) },
                     trailing = { Text(if (app.isRunning) "Observed" else "Not observed") },
                     state = if (selected == app.packageName) ConveyState.Selected else ConveyState.Rest,
-                    onClick = { selected = app.packageName }
+                    onClick = { selected = app.packageName; captureUi = false }
                 )
             }
             if (matches.size > 8) Text("${matches.size} matches · 8 shown")
+            if (selectedTarget != null) {
+                Text("Selected: " + buildLabel(buildKind))
+                Text("Recording backend: process accounting")
+                Text(when (buildKind) {
+                    DiagnosticBuildKind.DEBUGGABLE -> "Optional UI events; cooperating debug trace import available."
+                    DiagnosticBuildKind.PROFILEABLE_RELEASE -> "Shell profiling declared; CPU sampling backend not integrated."
+                    DiagnosticBuildKind.ORDINARY_RELEASE -> "No shell profiling declared. Process observations and supplied artifacts available."
+                    DiagnosticBuildKind.PROFILEABILITY_UNKNOWN -> "Shell profileability unknown on this Android version. Process observations available."
+                    null -> "Target capabilities unavailable · Refresh apps"
+                })
+                Text("No automatic method injection or active invocation.")
+            }
             ConveyOffer(
                 purpose = "Refresh installed apps",
                 phase = if (loading) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
@@ -173,7 +189,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             modifier = Modifier.fillMaxWidth(),
             onInvoke = {
                 selectedApp?.let {
-                    model.start(it.packageName, captureUi)
+                    model.start(it.packageName, captureUi && buildKind == DiagnosticBuildKind.DEBUGGABLE)
                     captureUi = false
                 }
             },
@@ -187,6 +203,8 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
         }
 
         snapshot?.let { recorded ->
+            Text("Recorded target: " + buildLabel(recorded.targetBuildKind))
+            Text("Observed backend: process accounting" + if (recorded.uiEvents != null) " and optional UI metadata" else "")
             if (recorded.interrupted) Text("Recovered interrupted session · recording stopped")
             recorded.uiEvents?.let { events ->
                 Text("${events.size} UI events" + if (recorded.uiEventsTruncated) " · event limit reached" else "")
@@ -403,4 +421,13 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
         }
         if (message.isNotBlank()) Text(message)
     }
+}
+
+/** Display a declared build capability independently of the recorder's implemented backend. */
+private fun buildLabel(kind: DiagnosticBuildKind?): String = when (kind) {
+    DiagnosticBuildKind.DEBUGGABLE -> "Debuggable"
+    DiagnosticBuildKind.PROFILEABLE_RELEASE -> "Profileable release"
+    DiagnosticBuildKind.ORDINARY_RELEASE -> "Ordinary release"
+    DiagnosticBuildKind.PROFILEABILITY_UNKNOWN -> "Profileability unknown"
+    null -> "Build capability unavailable"
 }

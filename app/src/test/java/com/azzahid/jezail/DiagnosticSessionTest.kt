@@ -1,6 +1,7 @@
 package com.azzahid.jezail
 
 import com.azzahid.jezail.core.data.models.DiagnosticSample
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.ProcessObservation
 import com.azzahid.jezail.core.data.models.DiagnosticUiEvent
@@ -10,6 +11,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticSessionTest {
+    @Test fun buildCapabilitiesDistinguishUnknownFromOrdinaryRelease() {
+        assertEquals(DiagnosticBuildKind.DEBUGGABLE, DiagnosticBuildKind.classify(true, null))
+        assertEquals(DiagnosticBuildKind.DEBUGGABLE, DiagnosticBuildKind.classify(true, false))
+        assertEquals(DiagnosticBuildKind.DEBUGGABLE, DiagnosticBuildKind.classify(true, true))
+        assertEquals(DiagnosticBuildKind.PROFILEABLE_RELEASE, DiagnosticBuildKind.classify(false, true))
+        assertEquals(DiagnosticBuildKind.ORDINARY_RELEASE, DiagnosticBuildKind.classify(false, false))
+        assertEquals(DiagnosticBuildKind.PROFILEABILITY_UNKNOWN, DiagnosticBuildKind.classify(false, null))
+    }
+
+    @Test fun recordingRetainsTheBuildCapabilityAcrossSamplesAndStop() {
+        val session = DiagnosticSession("a.b", 100L,
+            targetBuildKind = DiagnosticBuildKind.PROFILEABLE_RELEASE, targetLastUpdateTime = 55L)
+            .append(DiagnosticSample(10L, ProcessObservation.RUNNING)).copy(stopped = true)
+        assertEquals(DiagnosticBuildKind.PROFILEABLE_RELEASE, session.targetBuildKind)
+        assertEquals(55L, session.targetLastUpdateTime)
+    }
+
     @Test fun exactAndPrivateProcessNamesMatch() {
         assertEquals(ProcessObservation.RUNNING, DiagnosticSession.classify("a.b", setOf("a.b")))
         assertEquals(ProcessObservation.RUNNING, DiagnosticSession.classify("a.b", setOf("a.b:worker")))

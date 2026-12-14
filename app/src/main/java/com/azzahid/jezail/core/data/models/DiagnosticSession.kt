@@ -16,6 +16,24 @@ data class DiagnosticSample(
 enum class DiagnosticUiKind { CLICK, SCROLL, WINDOW_TRANSITION }
 data class DiagnosticUiEvent(val elapsedMillis: Long, val kind: DiagnosticUiKind)
 
+/** Public Android manifest capability; not proof of a working profiler backend. */
+enum class DiagnosticBuildKind {
+    DEBUGGABLE, PROFILEABLE_RELEASE, ORDINARY_RELEASE, PROFILEABILITY_UNKNOWN;
+
+    companion object {
+        /** Debuggability takes priority; unavailable profileability must not be treated as false. */
+        fun classify(debuggable: Boolean, profileableByShell: Boolean?): DiagnosticBuildKind = when {
+            debuggable -> DEBUGGABLE
+            profileableByShell == true -> PROFILEABLE_RELEASE
+            profileableByShell == false -> ORDINARY_RELEASE
+            else -> PROFILEABILITY_UNKNOWN
+        }
+    }
+}
+
+/** A diagnostic-only inventory item; the existing package API remains unchanged. */
+data class DiagnosticTarget(val app: SimplePackageInfo, val buildKind: DiagnosticBuildKind?)
+
 /** A bounded process recording for one selected installed application. */
 data class DiagnosticSession(
     val packageName: String,
@@ -28,7 +46,9 @@ data class DiagnosticSession(
     val uiEvents: List<DiagnosticUiEvent>? = null,
     val uiEventsTruncated: Boolean = false,
     val staticArtifact: StaticArtifactInventory? = null,
-    val staticMapping: StaticNameMapping? = null
+    val staticMapping: StaticNameMapping? = null,
+    val targetBuildKind: DiagnosticBuildKind? = null,
+    val targetLastUpdateTime: Long? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
