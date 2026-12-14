@@ -77,6 +77,7 @@ class AllRoutesRequireAuthTest {
             configureRouting()
             found = endpoints(routing { })
         }
+        startApplication() // the application block runs lazily; the route tree exists only after it has run
         val client = createClient { followRedirects = false }
         val endpoints = found.filter { it.method != HttpMethod.Options && it.method != HttpMethod.Head }.distinct()
         assertTrue("route enumeration found only ${endpoints.size} endpoints", endpoints.size >= 25)
