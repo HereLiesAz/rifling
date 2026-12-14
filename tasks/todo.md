@@ -106,7 +106,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ### P0.7 Regression suite + gate
 - [ ] a. Real-server tests (injectable SDK check or Robolectric): defaults, unauth on every route group, origin/Host, target boundary, integrity failure, lifecycle cleanup. **Partly written, CI pending:** `AllRoutesRequireAuthTest` registers the real `configureServer()` + `configureRouting()` (asset context stubbed by reflection, `Log` mocked), enumerates every registered method+path from the router and asserts each is refused without a token except the exact bypass paths; plus look-alike path cases. `ServerErrorResponsesTest` drives the real `configureServer()` for error mapping. Origin/Host is covered by `OriginGuardTest`. Not covered: target boundary, integrity failure and lifecycle cleanup through the real server.
-- [ ] b. Prefs migration test for stored `auth_enabled=false`.
+- [ ] b. (written, CI pending) Prefs migration for stored `auth_enabled=false`: no code reads the key, so the migration is "ignore it"; `NoAuthOffSwitchTest` is a source guard that fails if any file references an auth switch again, and `AllRoutesRequireAuthTest` shows no route is open. Not a preferences fixture: there is nothing to migrate.
 - [ ] c. Device check on a rooted device: nothing exposed at boot; `nmap`/`ss` shows loopback only; shutdown closes Frida. **Manual; record honestly if not run.**
 - **Gate:** no privileged service usable without explicit authorization; negative tests green.
 
