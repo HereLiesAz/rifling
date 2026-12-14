@@ -1,0 +1,225 @@
+# Rifling implementation plan
+
+Source: `docs/capability-audit.md` (historical; unchanged). Reconciled against `main` @ `2b36873` by source reading only. Nothing built, run, or device-tested.
+
+Rules (from the audit's completion protocol):
+- One independently reviewable change per task. Security gates precede capability growth.
+- A box is checked only with: commit, production caller, regression test, observed result.
+- Pending CI or unexecuted device tests are not passes. Record evidence in the "Evidence" column of the log at the bottom, not in the audit.
+- Paths: `J/` = `app/src/main/java/com/azzahid/jezail/`, `T/` = `app/src/test/java/com/azzahid/jezail/`.
+
+## Reconciliation deltas against the audit
+
+- Audit P0.1 missed `BootReceiver.kt:11-13` (starts server on boot) and the bind: `HttpServer.kt:70-71` calls `embeddedServer(CIO, port)`, no host, so 0.0.0.0.
+- New finding: `routes/frida.kt:114` writes an unvalidated `binaryName` into `pkill -f` / `killall` / `nohup` (`FridaManager.kt:17,120`). Shell injection and path traversal for any authenticated caller. Folded into P0.4.
+- `AuthRoutesTest` exercises a copy of the plugin (`:64-90`), not the real `AuthPlugin`. Existing auth tests do not prove production behavior. Folded into P0.7.
+- Audit text "local inference pending PR #2" is stale: PR #2 is merged (`LocalInference.kt`, `LocalModelAsset.kt`, `cpp/`). It has zero tests. P4.1 reworded accordingly.
+- Web UI and Refrida are downloaded from `releases/latest` at build time (`app/build.gradle.kts:161-207`): unpinned, conflicts with P0.5, and the UI's token handling cannot be inspected from this repo.
+- `android-ci.yml` runs JVM tests and only compiles the androidTest APK. No lint, release build, or device run. `ci-report@main` is unpinned.
+- No fixture apps, APKs, `.so`, or Flutter artifacts exist. No `profileable` markers.
+
+## Decisions needed before the marked tasks
+
+| # | Decision | Blocks | Default if unanswered |
+|---|---|---|---|
+| D1 | LAN access: remove, or keep as explicit opt-in toggle? | P0.1, P0.4 | Opt-in toggle, off by default; `adb forward` documented |
+| D2 | Auth-off mode: delete, or keep behind a visible unsafe flag? | P0.2 | Delete; migrate stored `auth_enabled=false` to on |
+| D3 | Frida: pin one version + per-ABI SHA-256, or fetch digests from release metadata? | P0.5 | Pin in a bundled resource |
+| D4 | P3.4–P3.6 (variant workspace, build, sign): in-app, or external Gradle task/CLI? Conflicts with `static-build-analysis.md` "no rewriting" | P3.4+ | External tool; app only compares |
+| D5 | Logcat capture: metadata-only (tag, priority, count, pid)? Trace-format rule forbids retaining messages | P1.3 | Metadata-only |
+| D6 | Trace schema v5 (value digests + correlation ids): accept one-way door for older readers? | P2.3, P2.4 | One bump, documented in `trace-format.md` |
+| D7 | Emulator matrix scope and who owns central-workflow changes in `HereLiesAz/workflows` | P5.5, P6.5 | API 24/30/34/36 x x86_64 in CI; arm64 manual |
+
+## Critical path
+
+~~~
+P0.1 -> P0.2 -> P0.3 -> P0.4 -> P0.5 -> P0.6 -> P0.7 (gate)
+   P1.2 -> P1.6 -> P1.3 -> P1.5 -> P1.4 -> P1.7 (gate)
+      P2.1 -> P2.2 -> P2.3+P2.4 -> P2.5 -> P2.6 -> P2.7 (gate)
+P3.1 -> P3.2 -> P3.3 -> (D4) -> P3.4 -> P3.5 -> P3.6 -> P3.7 (gate)
+P4.1 (independent, may start now) ; P4.2/4.3 after P1.2 ; P4.5 after P0 gate
+P5.* incremental ; P6.* last
+~~~
+
+Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, P5.5a (CI pinning), P1.1 contract doc.
+
+---
+
+## P0 — Secure privileged services
+
+### P0.1 Local-only, explicit-start server (D1)
+- [ ] a. Remove `LaunchedEffect(isRooted)` auto-start (`MainActivity.kt:55-59`).
+- [ ] b. `BootReceiver.kt`: start only if new pref `serverStartOnBoot` (default false).
+- [ ] c. `HttpServer.buildServer(port, host)`; default `host = "127.0.0.1"`. Pref `exposeLan` (default false) + toggle in `MainScreen`.
+- [ ] d. Notification and `ServerStatus.url` (`HttpServerService`) show the real bind address.
+- [ ] e. Tests: Preferences defaults; BootReceiver starts nothing by default; engine config host is loopback unless `exposeLan`.
+- Done when: fresh install on a rooted device exposes nothing until the user starts it, and it listens on loopback only.
+
+### P0.2 Mandatory, scoped authentication (D2)
+- [ ] a. Extract `AuthPlugin` into `Application.installAuth()` shared by production and tests; rewrite `AuthRoutesTest` against it.
+- [ ] b. Auth always on; first run generates PIN/token. Migrate stored `auth_enabled=false`.
+- [ ] c. Bypass narrowed from `startsWith` to exact `/pair` (GET/POST) and `/api/status`; decide swagger/json (default: require auth).
+- [ ] d. `AuthManager`: PIN attempt throttling + lockout, `MessageDigest.isEqual`, token expiry, revocation; `/pair` no longer silently kills the existing session.
+- [ ] e. Cookie `SameSite=Strict`, `HttpOnly`; `Secure` where TLS.
+- [ ] f. Map `SecurityException`/`IllegalAccessException` to 401/403 (`HttpServer.kt:283-299`), not 400.
+- [ ] g. Scope: route-level guard binding privileged routes (adb, frida, files, package, appdata, intent, certificate) to the active session id + target package. **Needs a read of `DiagnosticSession` and each route group first; split into one sub-PR per route group.**
+- [ ] h. Model on `McpAccess`/`authorizeMcp` (`routes/mcp.kt:25-55`), already fail-closed.
+- Done when: every `/api` route returns 401 unauthenticated; wrong-target requests return 403; lockout verified.
+
+### P0.3 CORS and origin/Host validation
+- [ ] a. Replace `anyHost()` + `allowCredentials` (`HttpServer.kt:243-255`) with explicit configurable origins.
+- [ ] b. Plugin rejecting mismatched `Origin`/`Host` on all state-changing requests (DNS-rebinding guard).
+- [ ] c. Convert state-changing GETs (`/api/frida/start|stop|install|update`) to POST.
+- [ ] d. Tests on the real `configureServer()`: foreign preflight rejected, foreign Origin 403, rebinding Host rejected, GET-with-Origin rejected.
+- Risk: web UI on another origin (dev server) breaks; allowed origins must be configurable.
+
+### P0.4 Frida listener, input validation, lifecycle
+- [ ] a. `-l 127.0.0.1:$port` (`FridaManager.kt:100`); LAN only via D1 opt-in.
+- [ ] b. Validate port range; `binaryName` against `[A-Za-z0-9._-]+`; quote all shell args.
+- [ ] c. Track pid; drop `pkill -f` / `killall`; `stop()` verifies termination; route returns failure when not stopped (`routes/frida.kt:64`).
+- [ ] d. `start()` refuses if already running.
+- [ ] e. `FridaManager.stop()` from `HttpServerService.stopHttpServer`/`onDestroy` and on `AuthManager.regeneratePin()`.
+- [ ] f. Extract command construction to a pure function.
+- [ ] g. Tests: loopback bind asserted, injection rejected, stop failure reported, cleanup on shutdown/revocation.
+- Risk: Wi-Fi Frida (`-H device:27042`) and the Refrida UI break; document `adb forward`.
+
+### P0.5 Frida integrity (D3)
+- [ ] a. Bundled pinned version + per-ABI SHA-256 table.
+- [ ] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
+- [ ] c. Size cap in `NetworkUtils.downloadFile`; refuse unpinned versions; `/update` no longer tracks "latest".
+- [ ] d. Review install at `/data/local/tmp` (world-writable parent): tighten location/permissions.
+- [ ] e. Re-verify an existing install before start.
+- [ ] f. Pin web UI + Refrida build-time downloads (`app/build.gradle.kts:161-207`) by tag + checksum.
+- [ ] g. Tests: mismatch rejected without writing; ABI map completeness.
+
+### P0.6 Redacted audit log
+- [ ] a. `AuditLog`: append-only, bounded, JSON lines, app-private storage; redactor for tokens, PINs, `Authorization`, `Cookie`.
+- [ ] b. Emit from `AuthPlugin` (allow/deny, method, path, peer), `AuthManager` (pair, failure, revoke), `FridaManager` (start/stop/install + digest result), `HttpServerService` lifecycle. `/api` and `/pair` only; never MCP bearer token.
+- [ ] c. Stop returning stack traces/exception detail to clients (`HttpServer.kt:301-317`).
+- [ ] d. Tests: token never appears; deny/allow/revoke events present; bounding.
+
+### P0.7 Regression suite + gate
+- [ ] a. Real-server tests (injectable SDK check or Robolectric): defaults, unauth on every route group, origin/Host, target boundary, integrity failure, lifecycle cleanup.
+- [ ] b. Prefs migration test for stored `auth_enabled=false`.
+- [ ] c. Device check on a rooted device: nothing exposed at boot; `nmap`/`ss` shows loopback only; shutdown closes Frida. **Manual; record honestly if not run.**
+- **Gate:** no privileged service usable without explicit authorization; negative tests green.
+
+---
+
+## P1 — Unified recording and evidence (after P0 gate)
+
+### P1.1 Contract inventory
+- [ ] Contract table in `docs/native-diagnostics.md`: time origins (session `elapsedMillis` vs trace `elapsedNanos`), stack types, provenance per list. No code.
+
+### P1.2 Session identity, provenance, coverage
+- [ ] a. `DiagnosticSession`: nullable `sessionId`, `schemaVersion` (assign in `beginRequested`, `DiagnosticRecorder.kt:260`).
+- [ ] b. `DiagnosticEvidence.kt`: `EvidenceSource`, `EvidenceStatus {COLLECTED, IMPORTED, UNAVAILABLE}`, derived `DiagnosticCoverage` (computed at export, not stored).
+- [ ] c. MCP `reportId` uses `sessionId`, falls back to the old composite (`McpDiagnosticProtocol.kt:166`).
+- [ ] d. Checkpoint compat: `DiagnosticCheckpointStore.kt:72` requires `schemaVersion == 1`. Add only nullable fields, or accept `1..2`.
+- [ ] e. Do NOT add session metadata to `DiagnosticTraceReport` (reader rejects unknown fields).
+- [ ] f. Tests: id uniqueness/persistence; coverage derivation; old checkpoint still reads.
+
+### P1.6 Redaction (before P1.3 logcat and P2.3)
+- [ ] a. `DiagnosticRedaction` pure policy: denylist regexes, hash-or-drop for symbols, profile labels, process names. Policy in Preferences.
+- [ ] b. Apply in `publish` before `queueCheckpoint` (`:153`) and in the export transform (`:481-493`); record policy id + counts in export.
+- [ ] c. Re-merge duplicate folded stacks after label redaction (`DiagnosticFoldedProfile.validate` needs distinct stacks).
+- [ ] d. Define scope: trace symbols vs static symbols (redaction breaks `DiagnosticNativeMatch` exact-name matching).
+- [ ] e. Tests: ordering; duplicate merge; checkpoint and export both redacted; old checkpoint compat.
+
+### P1.3 Unified timeline (D5)
+- [ ] a. `DiagnosticTimeline.build(session)`: `TimelineEntry(source, status, elapsedMillis?, refIndex, kind)`. Unaligned trace events flagged, never fabricated. Folded profile as session-level summary entry only (no timestamps).
+- [ ] b. Metadata-only `LogcatObservation`, bounded, explicit opt-in like `captureUi`, root/READ_LOGS authorization check. Recorder coroutine beside the sampler (`DiagnosticRecorder.kt:270-307`).
+- [ ] c. MCP section `timeline` (additive).
+- [ ] d. Tests: ordering with ties; unaligned events; profile-only session; logcat bounds.
+
+### P1.5 Session archives
+- [ ] a. `DiagnosticArchiveStore`: directory under `noBackupFilesDir`, one `AtomicFile` per sessionId, index with SHA-256 + size; reuse `DiagnosticCheckpoint.validate`.
+- [ ] b. Retention prefs (count/age); delete actions in `DiagnosticRecorder` and `DiagnosticSessionViewModel`. Checkpoint stays the live recovery path.
+- [ ] c. Revisit `exportedSnapshot()` single-session assumption (`DiagnosticRecorder.kt:123`).
+- [ ] d. Tests: index corruption; fingerprint mismatch; eviction; delete while active; 32 MiB quota.
+
+### P1.4 Search, filters, bookmarks, comparison
+- [ ] a. MCP `rifling_report_search`: optional `source`, `from_ms`, `to_ms` (additive).
+- [ ] b. `DiagnosticBookmark(elapsedMillis, label)` nullable bounded list; labels length-limited/redacted.
+- [ ] c. `DiagnosticSessionComparison.compare(a, b)` over summary stats, coverage, per-site profiles (needs P1.5).
+- [ ] d. Tests: filter combinations; bookmark limits; differing coverage.
+
+### P1.7 Tests + gate
+- [ ] a. Extract export assembly (`DiagnosticRecorder.kt:480-493`) to pure `DiagnosticExport.toJson(session)`.
+- [ ] b. Reusable fixture-session builder; androidTest for recorder start/stop/restore with a fake store.
+- [ ] c. Tests: cross-source ordering, interrupted recovery, missing evidence, filtering, export parse-back.
+- **Gate:** fixture produces a reproducible searchable session; export distinguishes collected/imported/unavailable.
+
+---
+
+## P2 — Authorized diagnostics and profiling (after P0, P1)
+
+- [ ] P2.1 `DiagnosticCapabilityReport` + resolver: build kind, `SDK_INT`, ABIs, accessibility, notifications, root, Simpleperf/Perfetto, Frida state. Per-backend `AVAILABLE|UNSUPPORTED|UNKNOWN` + reason; snapshot stored at start. Frida not selectable until P0.4/P0.5. Pure matrix test.
+- [ ] P2.2 `DiagnosticBackend` (`prepare`, `isReady`, `cancel`, `cleanup`); adapt current sampler; `serviceDestroyed` (`:319`) calls `cleanup`. Fake-backend lifecycle tests.
+- [ ] P2.3 + P2.4 (one schema bump, D6) — trace v5: optional per-event `argumentDigests`, `returnDigest`, `correlationId`; separate `ValueObserver` opt-in; new `PassiveTrace.start` overload (keep existing); category helpers (`observeNetwork`, ...). Keep v1–4 accepted; update checkpoint range (`DiagnosticCheckpointStore.kt:128`); carve out the "no raw values" statements in `trace-format.md`/`passive-instrumentation.md`. Requires P1.6. Label correlation "temporal proximity, not causality".
+- [ ] P2.5 Profile import: optional operator-claimed `buildSha256`, match check vs `staticArtifact.sha256` (claim-only); apply `StaticNameMapping` at analysis time, stored labels stay raw. Live capture = `DiagnosticBackend` behind P2.1.
+- [ ] P2.6 `DiagnosticFlameGraph.build` (tree merge, handles recursion); `DiagnosticTrends.memory` labelled "virtual size" (VSZ, not RSS); UI composable. Allocation/contention/ANR need new importers — separate later tasks.
+- [ ] P2.7 Fixture module(s): debuggable, profileable release, ordinary release, instrumented with `PassiveTrace`; androidTests; typed "unsupported" results.
+- **Gate:** fixture tests show observations, attribution, authorization boundary, cleanup.
+
+## P3 — Static analysis and build workspace (after P0)
+
+- [ ] P3.1 `ArtifactSet(artifacts: [ArtifactEntry(name, role BASE|SPLIT, sha256, inventory)])`; `importApkSet`; feed `MyPackageManager.getApkPaths` into it; per-artifact key (paths collide on `AndroidManifest.xml`/`classes.dex`, `BuildComparison.kt:18`); size budget per artifact + total; checkpoint-compatible. Tests: duplicate paths, mismatched `split=`, malformed zips.
+- [ ] P3.2 DEX class-def/proto reader (`DexIndex`), ELF `DT_NEEDED`/imports, line-aware retrace, mapping-to-APK association check.
+- [ ] P3.3 `DependencyInventory`, permission protection-level classification, `SbomExporter` (CycloneDX), advisory data bundled and versioned (no network).
+- [ ] P3.4–P3.6 (D4) Default: external Gradle task/CLI producing a provenance manifest (commit, toolchain, artifact SHA-256, keystore alias only); app compares via existing `BuildComparison`. Keys never enter the app. Do not start before D4.
+- [ ] P3.7 Tests: split handling, malformed input, rollback, known-good vs tampered signature, reproducible comparison fixture.
+- **Gate:** owned fixture analyzed, built, verified, compared; original untouched.
+
+## P4 — AI and scoped MCP
+
+- [ ] P4.1 (start now) Reconcile merged inference: injectable downloader + `LocalModelStore` JVM tests (bad magic/size/checksum, cancel, `.part` cleanup, `validateUrl`); RAM check inside `LocalInference.complete` (currently install-only, `LocalModelAsset.kt:91`); wall-clock timeout; UTF-8 truncation at cut; tiny-GGUF androidTest (not executed in CI until P5.5); correct stale audit text via an addendum in the Evidence log, not by editing the audit.
+- [ ] P4.2 `core/assistant/Findings.kt` (claim, section, index, reportId, confidence, limitation); bounded evidence selector; expose `McpDiagnosticProtocol.sectionRows` internally; strict JSON parse; drop findings whose (section, index) do not resolve; UI shows resolved rows. `reportId` becomes content-bound after P1.2/P1.5.
+- [ ] P4.3 Feed session comparison and `build_changes`/`build_security_changes` into the assistant (needs P1.4).
+- [ ] P4.4 Route-level tests: `McpAccess.bearer`, token rotation, 429 concurrency, 512 KiB cap, `exportedSnapshot()` gating.
+- [ ] P4.5 (after P0 gate) Sealed `ApprovedAction` allowlist; UI confirmation showing exact action; one-shot token bound to parameters + package; gate on `DiagnosticBuildKind.DEBUGGABLE`; model text reaches executor only as a proposal object; never reuse `JezailApp` REST routes.
+- [ ] P4.6 Tests: injected instructions in `ui_events`/`trace_events`/symbol names stay inside the data block; unauthorized action rejected; unsupported-capability messaging; Kotlin port or native test for `safe_content`.
+- **Gate:** local inference runs on a supported device, emits evidence-linked findings, cannot extend its permissions.
+
+## P5 — Testing and regression (incremental)
+
+- [ ] P5.1 Fixture modules (`:fixture-jvm`, `:fixture-native`, obfuscated R8 variant + mapping; Flutter AOT if feasible) + `expected.json` specified independently of the collector.
+- [ ] P5.2 Scenario spec + runner next to `DiagnosticRecorder`: operations, assertions, cancellation.
+- [ ] P5.3 Session/artifact baseline comparison with tolerances and coverage diff (needs P1.4); golden JSON.
+- [ ] P5.4 Per-capability unit, integration, device, and negative-authorization tests (tracked in each task above).
+- [ ] P5.5 CI:
+  - [ ] a. Pin `ci-report@main` to a SHA (now).
+  - [ ] b. Add `:app:lintDebug`, `:app:assembleRelease`.
+  - [ ] c. Emulator job running `connectedDebugAndroidTest` (D7).
+  - [ ] d. Upload `**/build/reports/**`, `**/build/test-results/**`.
+  - [ ] e. README note: Local = real execution; Central = tracker only.
+- **Gate:** one fixture shows expected observations and a deliberate regression caught.
+
+## P6 — Compatibility and release
+
+- [ ] P6.1 Matrix (API 24/29/31/34/36 x arm64-v8a/x86_64) in CI + `docs/compatibility.md`. armeabi-v7a/x86 are excluded by `abiFilters`; document that.
+- [ ] P6.2 Run fixtures across debug and profileable (`src/profileable/AndroidManifest.xml` or build type).
+- [ ] P6.3 Consolidate ordinary-release limitations from `native-diagnostics.md:11-15` into a limitations table.
+- [ ] P6.4 Device tests: service kill/recovery, resource use, retention, redaction.
+- [ ] P6.5 Post-release smoke: download release APK, `apksigner verify`, install, launch. Needs central-workflow change (D7).
+- [ ] P6.6 Update capability matrix with verified evidence and remaining gaps (addendum, not edit of history).
+- **Gate:** every supported capability has reproducible evidence; unsupported combinations documented.
+
+---
+
+## Verification protocol per task
+1. Reconcile against current `main`; do not duplicate existing code.
+2. Failing test first; implement; JVM tests green locally (`./gradlew :app:testDebugUnitTest :trace-producer:testDebugUnitTest`).
+3. Inspect non-test callers.
+4. Update docs in the same change; keep schemas backward-compatible or document migration.
+5. Open draft PR; subscribe to PR activity; do not poll CI. Outcomes via `.github/workflows/README.md` badges and `workflow-outcomes` branch.
+6. Log below.
+
+## Evidence log
+
+| Task | Commit | Production caller | Regression test | Observed result |
+|---|---|---|---|---|
+| (none yet) | | | | |
+
+## Review
+_Pending. Fill after each phase gate._
