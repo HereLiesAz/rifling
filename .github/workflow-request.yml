@@ -42,6 +42,9 @@
 #   cloudflare-worker-deploy  test and deploy a Cloudflare Worker with Wrangler
 #
 requested:
+  - ci-validation
+  - codeql-scan
+  - android-dependency-update
   - android-github-release
 
 new_workflow_request:
