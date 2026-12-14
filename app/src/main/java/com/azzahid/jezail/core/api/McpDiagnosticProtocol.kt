@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.api
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
+import com.azzahid.jezail.core.data.models.DiagnosticTimeline
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
@@ -24,7 +25,7 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches"
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -205,6 +206,7 @@ internal object McpDiagnosticProtocol {
         val baseline = report.staticArtifact
         val candidate = report.comparisonCandidate
         val analysis by lazy { DiagnosticSymbolAnalysis.analyze(report) }
+        val timeline by lazy { DiagnosticTimeline.build(report) }
         val comparison by lazy {
             val fingerprint = baseline?.buildFingerprint
             if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
@@ -231,6 +233,8 @@ internal object McpDiagnosticProtocol {
             "behavior_groups" -> analysis?.behaviorGroups
             "ui_associations" -> analysis?.uiAssociations
             "native_matches" -> analysis?.nativeStackMatches
+            "timeline" -> timeline.entries
+            "timeline_unaligned" -> timeline.unalignedTraceEvents
             else -> null
         }
     }

@@ -102,7 +102,7 @@ data class DiagnosticSymbolAnalysis(
         }
 
         /** Same-boot claim consistency check, not verification of the reporter or its clock. */
-        private fun alignment(session: DiagnosticSession, report: DiagnosticTraceReport): DiagnosticClockAlignment {
+        internal fun alignment(session: DiagnosticSession, report: DiagnosticTraceReport): DiagnosticClockAlignment {
             val local = session.startedAtElapsedRealtimeMillis ?: return DiagnosticClockAlignment.UNAVAILABLE
             val supplied = report.startedAtElapsedRealtimeMillis ?: return DiagnosticClockAlignment.UNAVAILABLE
             if (report.schemaVersion < 2 || local !in 0..session.startedAtEpochMillis ||

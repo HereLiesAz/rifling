@@ -65,6 +65,7 @@ object DiagnosticExport {
             document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
         }
         document.add("coverage", gson.toJsonTree(DiagnosticCoverage.of(snapshot)))
+        document.add("timeline", gson.toJsonTree(DiagnosticTimeline.build(snapshot)))
         redaction?.let { document.add("redaction", gson.toJsonTree(it)) }
         return document
     }
