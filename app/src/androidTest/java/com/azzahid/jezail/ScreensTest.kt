@@ -1,9 +1,12 @@
 package com.azzahid.jezail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.azzahid.jezail.ui.design.RiflingTheme
 import com.azzahid.jezail.ui.model.AppRowUi
@@ -36,6 +39,11 @@ class ScreensTest {
 
     private val violations = mutableListOf<String>()
 
+    /** Lazy lists compose only what is on screen; bring the node into view before asserting on it. */
+    private fun scrollTo(text: String) {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+    }
+
     private fun show(content: @Composable () -> Unit) {
         compose.setContent { RiflingTheme(strict = true, onViolation = { violations += it }, content = content) }
     }
@@ -64,6 +72,7 @@ class ScreensTest {
         var chosen: String? = null
         var recorded = 0
         show { RecordScreen(record(selected = "com.example.one"), recordActions(onSelect = { chosen = it }, onRecord = { recorded++ })) }
+        scrollTo("Two")
         compose.onNodeWithText("Two").performClick()
         compose.onNodeWithText("Record One").performClick()
         compose.runOnIdle {
@@ -77,6 +86,7 @@ class ScreensTest {
         var builds = 0
         val empty = PatchUiState(null, null, null, null, false, null, null, false)
         show { PatchScreen(empty, PatchActions({}, {}, {}, { builds++ }, {}, {}, {})) }
+        scrollTo("Choose an APK and a valid patch set first.")
         compose.onNodeWithText("Choose an APK and a valid patch set first.").assertExists()
         compose.onNodeWithText("No keystore: the build will be unsigned").assertDoesNotExist()
         assertEquals(emptyList<String>(), violations)

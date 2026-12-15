@@ -52,8 +52,7 @@ internal object PatchResultStore {
         val provenance = requireNotNull(gson.fromJson(tree, PatchProvenance::class.java))
         // Touch what the screen reads: a record that lacks them would otherwise fail later, far from here.
         require(sha256.matches(provenance.outputSha256) && provenance.applied.isNotEmpty())
-        provenance.signerCertificateSha256.size
-        provenance.notes.size
+        require(provenance.signerCertificateSha256.size >= 0 && provenance.notes.size >= 0)
         require(apk.length() == provenance.outputBytes)
         require(digest(apk) == provenance.outputSha256)
         val comparison = comparisonJson?.let { runCatching { gson.fromJson(it, BuildComparison::class.java) }.getOrNull() }

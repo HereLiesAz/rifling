@@ -204,7 +204,11 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 val result = PatchWorkspace.build(input, bundle, key, if (key != null) passphrase else null, alias, resultDir)
                 build = result
                 // Keeping the result across a restart is a convenience: if it cannot be written, the build itself still stands.
-                runCatching { PatchResultStore.commit(resultDir, result) }
+                try {
+                    PatchResultStore.commit(resultDir, result)
+                } catch (_: Exception) {
+                    // Not kept across a restart; the build is still in memory and can be saved now.
+                }
                 val p = result.provenance
                 Audit.record(
                     "patch.build", "success",

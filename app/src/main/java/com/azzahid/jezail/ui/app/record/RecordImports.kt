@@ -124,7 +124,8 @@ object RecordImports {
             "SHA-256 ${RecordFormat.shortHash(candidate.sha256)}" + when {
                 changed == null -> ""
                 baseline?.sha256 == candidate.sha256 -> " · same archive"
-                else -> " · ${RecordFormat.count(changed, "entry", "entries")} differ"
+                changed == 1 -> " · 1 entry differs"
+                else -> " · $changed entries differ"
             }
         }
         ImportKind.INSTALLED_APK_SET -> session.staticArtifactSet?.let {
