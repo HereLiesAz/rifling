@@ -1,6 +1,6 @@
 # UI redesign plan
 
-Status: **plan only, awaiting approval.** No UI code has been written. Written 2026-12-15.
+Status: **plan approved with four decisions (section 10); implementation starts at P0.** Written 2026-12-15.
 
 Inputs: a screen-by-screen audit of the current UI (47 `ConveyOffer`s on one scrolling page, no navigation), and a catalogue of the whole Convey library read from its source (tags 0.8.11 to 0.8.13). The owner's three device screenshots were checked against the audit.
 
@@ -17,6 +17,8 @@ Ranked by impact. Evidence is in the audit (file and line are cited there).
 7. **Developer-dump content.** "Process accounting", "Observed backend", raw SHA strings, raw JSON in findings, `take(8)` caps ("790 matches · 8 shown", no scroll), jargon build kinds with no explanation.
 8. **Accessibility and robustness.** No `contentDescription`, heading or semantics anywhere in `ui/`; no insets or IME handling; rotation loses assistant, patch and port drafts; every string is a Kotlin literal; the window theme is light and flashes at launch.
 9. **Hidden capability.** The web UI, MCP endpoint, token, Frida, archived sessions, SBOM and the audit log have no native surface or even a hint.
+
+**Root cause of the look (found by rendering Convey headless).** `ConveyOffer`, `ConveyChip` and the other tone-coloured elements draw **no fill** unless the style's tone is `ConveyTone.Accent`; the default `ConveyTone.Mono` leaves them as bare text. The app never sets a tone, so every button in the owner's screenshots is plain text with no shape. Setting an Accent tone turns the same 47 offers into filled pills. The fix is a theme decision, not 47 edits. Offers also leave content padding to the caller (text touches the pill edge without it).
 
 ## 2. Convey: what it gives and what binds us
 
@@ -71,7 +73,7 @@ Answers: *is it up, where, who can reach it, how do I connect a computer.*
 2. **One Heroic `ConveyOffer`**: "Start bridge" / "Stop bridge", with `phase` and `state = Yielding` while starting. Failure phase shows the cause.
 3. **Connect a computer** (`ConveyDisclosure`, open until first pairing): three numbered steps, the pairing address as a copyable URL, the PIN in a masked `ConveyField` with reveal and a Copy action. Also states where the web UI, Swagger and the MCP endpoint are, and that MCP needs the token from `/pair`.
 4. **Who can reach it**: a `ConveySwitch` "Reachable from other devices on this network" with its consequence written beside it and the resulting address. Changing it while running shows a `ConveyNotice` with a "Restart bridge now" action (today it silently waits for the next start).
-5. **ADB over TCP**: its own card, separate from the bridge, because it is separate. State word, port, Start/Stop as a `ConveyHold` (it opens a debug port on every network interface regardless of the switch above; stopping ends the user's own adb session). The copy says both plainly. *Pending decision: warn only, require the exposure switch, or restrict to loopback.*
+5. **ADB over TCP**: its own card, separate from the bridge, because it is separate. State word, port, Start/Stop as a `ConveyHold` (it opens a debug port on every network interface; stopping ends the user's own adb session). The copy says both plainly. **Decided: starting ADB over TCP requires "Reachable from other devices" to be on** (consistent with D1). With it off, Start is a blocked offer that states why and escorts to the switch (`ConveyGate`). Stop is always allowed.
 6. **Start at boot**: a `ConveySwitch`, off by default, with one line on what it means.
 7. **Frida**: read-only status line (running, port, version pinned) with a note that it stops with the bridge and on PIN regeneration. No new control; it has no native UI today and adding one is out of scope.
 
@@ -112,9 +114,9 @@ A `ConveyRail`: APK, Patch set, Signing, Build, Save. Each step is a `ConveyChec
 
 One source of truth: `RiflingPalette`, used for both `ConveyPalette` and a matching `MaterialTheme(darkColorScheme)`.
 
-- **Direction (monochrome, dramatic, minimal):** near-black surfaces in four steps, off-white content, one restrained accent reserved for *recording* and *danger* (the existing red, `#E53935`, taken from the theme instead of hard-coded). Success and warning stay muted. Contrast checked with `ConveyColor.contrastRatio` in a unit test (4.5:1 for text).
-- **Shape:** `ConveyShapeSet.Rectangle` (sharp). Alternatives are Pill (Convey default), Soft, Organic. *Pending decision.*
-- **Tone:** `ConveyTone.Accent(onSurface, surface)`; Convey's default Mono tone does not follow the palette.
+- **Direction (monochrome, dramatic, minimal; Pill shape):** near-black surfaces in four steps, off-white content, one restrained accent reserved for *recording* and *danger* (the existing red, `#E53935`, taken from the theme instead of hard-coded). Success and warning stay muted. Contrast checked with `ConveyColor.contrastRatio` in a unit test (4.5:1 for text).
+- **Shape:** **`ConveyShapeSet.Pill`, Convey's default (decided).**
+- **Tone:** `ConveyTone.Accent(onSurface, surface)`. **Required**, not cosmetic: without an Accent tone offers and chips have no fill (see section 1). Content inside an offer gets explicit padding.
 - **Type:** Azrienoch Mono (`conveyTypeFontFamily(ConveyTypePreset.Mono)`) for addresses, PIN, hashes, ports, logs; a clean sans for body; a defined scale (title, section, body, caption, mono) with `heading()` semantics. Azrienoch's SERF and GRAD axes are not used (unverified off desktop).
 - **Dark only**, set in the window theme so there is no light flash. Edge-to-edge with explicit inset padding (status bar, navigation bar, IME) in one shared scaffold.
 - **Motion:** `ConveySystem(motionPolicy = Economy)` by default; the library already honours the system animator scale (reduce motion).
@@ -152,7 +154,10 @@ The redesign touches state, so these are in scope, not extras. Each is a checkbo
 
 ## 8. How we will know it works (verification)
 
-Nothing can be run on a device from here. The CI emulator can, so:
+Nothing can be run on a device from here. Two things can:
+
+- **Local desktop render (primary visual check).** Convey ships a desktop build, and Compose Desktop renders offscreen. The screens are written as pure Compose (state in, callbacks out; no `android.*` imports in `ui/screens` and `ui/components`; Android specifics live in thin adapters). A scratch harness compiles them against Compose Desktop 1.12 and Convey 0.8.13 with the Kotlin Compose compiler plugin and renders each state to a PNG with `ImageComposeScene`, so every screen can be looked at before it is pushed. Proven on a first render (this is how the missing fills were found). Caveats: desktop Material3 is not the Android BOM's, fonts differ, no insets or IME, no TalkBack. It is a layout and design check, not a device check. The harness moves into the repo (`tools/ui-preview/`) in P0.5 so it is reproducible.
+- **CI emulator.** Then, in addition:
 
 - **Component tests** (compose-ui-test, `androidTest`, run by the existing emulator job): each screen with fake state asserts the controls, their blocked reasons, headings and content descriptions, and that exactly one Heroic is visible.
 - **Design-rule test:** `ConveySystem(strict = true)` in tests, violations fail the build.
@@ -171,7 +176,7 @@ Each phase is independently reviewable and mergeable. Merging releases (the rele
 - [ ] P0.2 `RiflingPalette`, matching `MaterialTheme`, Rectangle shape set, fonts, type scale, dark window theme; contrast unit test.
 - [ ] P0.3 Shared scaffold: edge-to-edge, insets, IME, top bar, notice slot, heading semantics.
 - [ ] P0.4 Shared pieces: `StatusNotice`, `SectionHeader`, `MonoText`, `KeyValueRow`, `HoldAction` (a `ConveyHold` with its consequence text), `CopyableValue`.
-- [ ] P0.5 Test harness: strict `ConveySystem` in tests, screenshot-to-artifact helper, CI upload step.
+- [ ] P0.5 Preview harness in the repo (`tools/ui-preview/`: standalone Gradle project, desktop render of `ui/screens` fixtures to PNG, README); strict `ConveySystem` in tests; screenshot-to-artifact helper and CI upload step for the emulator job.
 
 ### P1 State and bug fixes (no visible change yet)
 - [ ] P1.1 `BridgeRepository`; port source of truth; test that a saved port survives resume and service disconnect.
@@ -201,9 +206,9 @@ Each phase is independently reviewable and mergeable. Merging releases (the rele
 ### P8 Finish
 - [ ] P8.1 Remove the old sections and the debug flag. P8.2 Accessibility pass (headings, descriptions, 48 dp, order, live-region noise). P8.3 Rotation and process-death tests. P8.4 `docs/ui.md` and README screenshots. P8.5 Review section here.
 
-## 10. Decisions needed before P0
+## 10. Decisions (answered 2026-12-15)
 
-1. Navigation: five-destination bottom bar (recommended), or fewer destinations with Settings and Patch behind a menu.
-2. Visual direction: Rectangle mono dark with one red accent (recommended), or Convey's default Pill.
-3. ADB over TCP: warn only, require the exposure switch (recommended), or restrict to loopback (riskier, untestable here).
-4. Scope: include the state fixes, string resources and test replacement (recommended), or restyle only.
+1. **Navigation:** five-destination bottom bar.
+2. **Look:** monochrome dark, Convey's default Pill shape, one restrained red accent for recording and danger.
+3. **ADB over TCP:** starting it requires the network-exposure switch; hold-to-start with the warning.
+4. **Scope:** UI plus state fixes, string resources and replacement of the two pinned UI tests.
