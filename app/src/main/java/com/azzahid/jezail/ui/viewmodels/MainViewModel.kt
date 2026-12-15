@@ -13,9 +13,7 @@ import com.azzahid.jezail.core.data.models.ServerUiState
 import com.azzahid.jezail.core.services.HttpServerService
 import com.azzahid.jezail.features.managers.AdbManager
 import com.azzahid.jezail.features.managers.AuthManager
-import com.azzahid.jezail.features.managers.FridaManager
 import com.topjohnwu.superuser.Shell
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,9 +132,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun regeneratePin() {
+        // Revocation also ends the Frida server (AuthManager.onRevoked): it is not token-gated.
         AuthManager.regeneratePin()
-        // Revocation must end instrumentation access too: the Frida server is not token-gated.
-        viewModelScope.launch(Dispatchers.IO) { runCatching { FridaManager.stop() } }
         _uiState.value = _uiState.value.copy(authPin = Preferences.authPin)
     }
 

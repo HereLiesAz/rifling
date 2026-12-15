@@ -160,4 +160,24 @@ class FridaManagerTest {
     fun `the binary path never leaves the install directory`() {
         assertEquals(File("/data/local/tmp/.jezail/frida"), FridaManager.fridaBinaryPath.parentFile)
     }
+
+    @Test fun `stopping in the background runs the stop off the calling thread and waits for nothing`() {
+        val caller = Thread.currentThread()
+        var ranOn: Thread? = null
+        FridaManager.stopInBackground { ranOn = Thread.currentThread(); true }.join()
+        assertTrue(ranOn != null && ranOn !== caller)
+    }
+
+    @Test fun `a failing background stop never reaches the caller`() {
+        var attempts = 0
+        FridaManager.stopInBackground { attempts++; throw IllegalStateException("shell gone") }.join()
+        FridaManager.stopInBackground { attempts++; false }.join()
+        assertEquals(2, attempts)
+    }
+
+    @Test fun `the default background stop runs the real stop sequence through the shell`() {
+        FridaManager.shell = installed(running = { false })
+        FridaManager.stopInBackground().join()
+        assertTrue(commands.any { it.startsWith("pkill") })
+    }
 }

@@ -82,9 +82,9 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] b. Validate port range; `binaryName` against `[A-Za-z0-9._-]+`; quote all shell args.
 - [ ] c. Track pid; drop `pkill -f` / `killall`; `stop()` verifies termination; route returns failure when not stopped (`routes/frida.kt:64`).
 - [x] d. `start()` refuses if already running.
-- [ ] e. `FridaManager.stop()` from `HttpServerService.stopHttpServer`/`onDestroy` and on `AuthManager.regeneratePin()`.
+- [x] e. (CI pending for the new tests) `FridaManager.stop()` runs through `FridaManager.stopInBackground()` from `HttpServerService.stopHttpServer`/`onDestroy`, and now from `AuthManager.regeneratePin()` itself via `AuthManager.onRevoked` (previously only the main screen's view model did, so any other caller revoked without ending Frida).
 - [x] f. Extract command construction to a pure function.
-- [ ] g. Tests: loopback bind asserted, injection rejected, stop failure reported, cleanup on shutdown/revocation.
+- [x] g. (CI pending for the new tests) Tests: loopback bind asserted, injection rejected, stop failure reported (earlier); cleanup on revocation (`AuthManagerTest`: the hook runs once, after the token is cleared, and never on pairing) and the background stop (`FridaManagerTest`: off-thread, failure never reaches the caller, default runs the real stop through the shell). Not covered: the service's `onDestroy` calling it (an Android lifecycle callback).
 - Risk: Wi-Fi Frida (`-H device:27042`) and the Refrida UI break; document `adb forward`.
 
 ### P0.5 Frida integrity (D3)
@@ -157,8 +157,8 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 ### P1.7 Tests + gate
 - **Status (partial; green in CI at 2ef8f39 for the newest tests):** export assembly is pure (`DiagnosticExport.toJson`, a); fixtures are built inline per test (b, no shared builder yet); round trips, ordering, missing evidence, filtering and a schema-pinning test (`DiagnosticExportSchemaTest`: documented top-level keys, row field names, coverage order, parse-back) exist (c). Not done: recorder start/stop/interrupt state-machine tests (needs an Android-free seam around `DiagnosticRecorder`), androidTest for restore with a fake store, the exit-gate fixture run on a device.
 - [x] a. Extract export assembly (`DiagnosticRecorder.kt:480-493`) to pure `DiagnosticExport.toJson(session)`.
-- [ ] b. Reusable fixture-session builder; androidTest for recorder start/stop/restore with a fake store.
-- [ ] c. Tests: cross-source ordering, interrupted recovery, missing evidence, filtering, export parse-back.
+- [ ] b. (partly, CI pending) Recorder start/stop/restore admission is now testable on the JVM: `RecorderRules`/`RecorderFlags` hold the start gate, the export-serving gate, the modify-while-stopped gate and the capture refusals, used by `DiagnosticRecorder`; `RecorderRulesTest` (including all 2^11 flag combinations for the start gate). Still open: a shared fixture-session builder, and an androidTest for the recording loop and restore with a fake store (the loop, services and checkpoint writer remain Android-bound).
+- [ ] c. Tests: cross-source ordering, interrupted recovery, missing evidence, filtering, export parse-back. Earlier tests cover ordering, missing evidence, filtering and parse-back; interrupted recovery is covered at the checkpoint level (`recovered()`), not through the recorder.
 - **Gate:** fixture produces a reproducible searchable session; export distinguishes collected/imported/unavailable.
 
 ---

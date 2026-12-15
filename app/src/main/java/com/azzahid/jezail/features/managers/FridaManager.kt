@@ -151,6 +151,14 @@ object FridaManager {
         return stopped
     }
 
+    /**
+     * Stop the server on its own thread (stopping polls the process, so never on the main thread). Used on server
+     * shutdown and on token revocation, since the Frida server has no authentication of its own. Failures are
+     * swallowed here and audited by [stop]; the returned thread lets a caller or test wait for it.
+     */
+    fun stopInBackground(stopper: () -> Boolean = ::stop): Thread =
+        Thread { runCatching { stopper() } }.also { it.start() }
+
     fun getStatus(): Map<String, Any> {
         return mapOf(
             "isRunning" to isRunning(),

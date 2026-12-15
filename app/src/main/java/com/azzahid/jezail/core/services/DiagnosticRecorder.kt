@@ -143,10 +143,15 @@ internal class DiagnosticRecorder private constructor(private val application: A
      * Read the immutable, explicitly exported and checkpointed report on Main. Shared by local
      * MCP and the assistant preview; neither may silently expose an in-progress session.
      */
-    internal fun exportedSnapshot(): DiagnosticSession? = _session.value?.takeIf {
-        it.stopped && _exported.value && !_restoring.value && !_restoreFailed.value &&
-            !_saving.value && !_checkpointFailed.value
-    }
+    internal fun exportedSnapshot(): DiagnosticSession? = _session.value?.takeIf { RecorderRules.mayServeExport(it, flags()) }
+
+    /** The current admission flags; see [RecorderRules]. */
+    private fun flags() = RecorderFlags(
+        starting = _starting.value, serviceActive = _serviceActive.value, restoring = _restoring.value,
+        restoreFailed = _restoreFailed.value, saving = _saving.value, checkpointFailed = _checkpointFailed.value,
+        exporting = _exporting.value, importing = _importing.value, recordingActive = recording?.isActive == true,
+        hasSession = _session.value != null, exported = _exported.value,
+    )
 
     /** Restore without resuming target observation or destroying a failed recovery file. */
     fun restoreCheckpoint() {
@@ -307,10 +312,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Request a visible foreground recording; never start at boot or from accessibility. */
     fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false) {
-        if (_starting.value || _serviceActive.value || _restoring.value || _restoreFailed.value ||
-            _saving.value || _checkpointFailed.value) return
-        if (_exporting.value || _importing.value || recording?.isActive == true) return
-        if (_session.value != null && !_exported.value) return
+        if (!RecorderRules.mayRequestStart(flags())) return
         val target = installedTarget(packageName)
         if (_apps.value.none { it.app.packageName == packageName } || target == null) {
             _message.value = "Target is no longer an installed app."
@@ -320,14 +322,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
             _message.value = "Enable recording notifications before recording."
             return
         }
-        if (captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE)) {
-            _message.value = "UI event recording requires accessibility and an authorized debug build."
-            return
-        }
-        if (captureLogcat && Shell.getCachedShell()?.isRoot != true) {
-            _message.value = "Logcat capture requires root."
-            return
-        }
+        RecorderRules.captureRefusal(
+            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true
+        )?.let { _message.value = it; return }
         pendingStart = StartRequest(packageName, target, captureUi, captureLogcat)
         _serviceActive.value = true
         _starting.value = true
@@ -494,8 +491,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
      * This is document intake, not attachment to or execution inside another process.
      */
     fun importTrace(uri: Uri) {
-        val snapshot = _session.value?.takeIf { it.stopped && it.traceReport == null } ?: return
-        if (_exported.value || _exporting.value || _importing.value) return
+        val snapshot = _session.value?.takeIf { it.traceReport == null && RecorderRules.mayModifyStopped(it, flags()) } ?: return
         _importing.value = true
         _importFailed.value = false
         scope.launch {
@@ -529,8 +525,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Record the operator's claim of which build the imported profile came from (blank clears it). */
     fun claimProfileBuild(text: String) {
-        val snapshot = _session.value?.takeIf { it.stopped } ?: return
-        if (_exported.value || _exporting.value || _importing.value) return
+        val snapshot = _session.value?.takeIf { RecorderRules.mayModifyStopped(it, flags()) } ?: return
         snapshot.withProfileBuildClaim(text).takeIf { it !== snapshot }?.let { publish(it) }
     }
 
@@ -596,8 +591,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Remove only candidate evidence from the current unexported session. */
     fun clearComparison() {
-        val snapshot = _session.value?.takeIf { it.stopped && it.comparisonCandidate != null } ?: return
-        if (_exported.value || _exporting.value || _importing.value) return
+        val snapshot = _session.value?.takeIf { it.comparisonCandidate != null && RecorderRules.mayModifyStopped(it, flags()) } ?: return
         publish(snapshot.copy(comparisonCandidate = null))
     }
 
@@ -627,8 +621,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Serialize static attachment with trace import and export, preserving the original on failure. */
     private fun attachStatic(read: (DiagnosticSession) -> DiagnosticSession) {
-        val snapshot = _session.value?.takeIf { it.stopped } ?: return
-        if (_exported.value || _exporting.value || _importing.value) return
+        val snapshot = _session.value?.takeIf { RecorderRules.mayModifyStopped(it, flags()) } ?: return
         _importing.value = true
         _importFailed.value = false
         scope.launch {
@@ -647,8 +640,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Write a completed immutable snapshot to the document selected by the operator. */
     fun export(uri: Uri) {
-        val snapshot = _session.value?.takeIf { it.stopped } ?: return
-        if (_exporting.value || _importing.value || _exported.value) return
+        val snapshot = _session.value?.takeIf { RecorderRules.mayModifyStopped(it, flags()) } ?: return
         _exporting.value = true
         _exportFailed.value = false
         scope.launch {
