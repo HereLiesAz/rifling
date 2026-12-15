@@ -27,7 +27,7 @@ class McpDiagnosticProtocolTest {
             """{"jsonrpc":"2.0","id":2,"method":"tools/list"}"""
         ) { error("Discovery must not access evidence") }!!
         val tools = list["result"]!!.jsonObject["tools"]!!.jsonArray
-        assertEquals(listOf("rifling_report_summary", "rifling_report_page", "rifling_report_search"),
+        assertEquals(listOf("rifling_report_summary", "rifling_archive_list", "rifling_report_page", "rifling_report_search"),
             tools.map { it.jsonObject["name"]!!.jsonPrimitive.content })
         assertTrue(tools.all { it.jsonObject["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.boolean })
     }
@@ -173,6 +173,66 @@ class McpDiagnosticProtocolTest {
             .first { it.jsonObject["name"]!!.jsonPrimitive.content == "rifling_report_search" }.jsonObject["inputSchema"]!!.jsonObject
         assertTrue(listOf("source", "from_ms", "to_ms").all { it in search["properties"]!!.jsonObject })
         assertEquals(listOf("report_id", "section", "query"), search["required"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    private val archivedId = "123e4567-e89b-42d3-a456-426614174000"
+    private val archived = DiagnosticSession("old.app", 99, samples = listOf(DiagnosticSample(0, ProcessObservation.RUNNING)),
+        stopped = true, sessionId = archivedId)
+    private fun entry(id: String, pkg: String = "old.app") = com.azzahid.jezail.core.data.ArchiveEntry(id, pkg, 99, 1000, 2048, "a".repeat(64))
+
+    private suspend fun call(name: String, arguments: String, load: suspend (String) -> DiagnosticSession? = { null },
+                             list: suspend () -> List<com.azzahid.jezail.core.data.ArchiveEntry> = { emptyList() }) =
+        McpDiagnosticProtocol.handle(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}""",
+            { report }, load, list)!!
+
+    @Test fun archiveListIsEmptyByDefaultAndListsIdsWithoutContent() = runBlocking {
+        val none = call("rifling_archive_list", "{}")["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertTrue(none["archived"]!!.jsonArray.isEmpty())
+        val listed = call("rifling_archive_list", "{}", list = { listOf(entry(archivedId)) })["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        val row = listed["archived"]!!.jsonArray.single().jsonObject
+        assertEquals(archivedId, row["report_id"]!!.jsonPrimitive.content)
+        assertEquals("old.app", row["packageName"]!!.jsonPrimitive.content)
+        assertFalse(listed.toString().contains("RUNNING"))
+    }
+
+    @Test fun archiveListRejectsArgumentsAndIsBounded() = runBlocking {
+        val bad = McpDiagnosticProtocol.handle(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_archive_list","arguments":{"x":1}}}""", { report })!!
+        assertEquals(-32602, bad["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        val many = List(80) { entry("123e4567-e89b-42d3-a456-%012d".format(it)) }
+        val listed = call("rifling_archive_list", "{}", list = { many })["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals(50, listed["archived"]!!.jsonArray.size)
+    }
+
+    @Test fun anArchivedSessionCanBePagedAndSearchedByItsId() = runBlocking {
+        val paged = call("rifling_report_page", """{"report_id":"$archivedId","section":"process_samples"}""",
+            load = { id -> archived.takeIf { id == archivedId } })["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals(archivedId, paged["report_id"]!!.jsonPrimitive.content)
+        assertEquals("RUNNING", paged["items"]!!.jsonArray.single().jsonObject["observation"]!!.jsonPrimitive.content)
+        val found = call("rifling_report_search", """{"report_id":"$archivedId","section":"process_samples","query":"running"}""",
+            load = { archived })["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals(1, found["matches"]!!.jsonArray.size)
+    }
+
+    @Test fun archivedReadsFailClosed() = runBlocking {
+        fun isError(r: JsonObject) = r["result"]!!.jsonObject["isError"]!!.jsonPrimitive.boolean
+        val args = """{"report_id":"$archivedId","section":"process_samples"}"""
+        assertTrue(isError(call("rifling_report_page", args)))                                                  // unknown id
+        assertTrue(isError(call("rifling_report_page", args, load = { archived.copy(stopped = false) })))        // not a completed session
+        assertTrue(isError(call("rifling_report_page", args, load = { archived.copy(sessionId = "123e4567-e89b-42d3-a456-426614174999") }))) // loader returned another session
+        assertTrue(isError(call("rifling_report_page", args, load = { null })))
+        for (notAnId in listOf("fixture.app:1234:null-x", "../../etc/passwd", "123E4567-E89B-42D3-A456-426614174000", archivedId + "0")) {
+            val response = call("rifling_report_page", """{"report_id":"$notAnId","section":"process_samples"}""",
+                load = { error("a malformed id must not reach the archive: $notAnId") })
+            assertTrue(notAnId, isError(response))
+        }
+    }
+
+    @Test fun theCurrentReportStillWinsAndIsServedWithoutTouchingTheArchive() = runBlocking {
+        val paged = call("rifling_report_page", """{"report_id":"fixture.app:1234:null","section":"process_samples"}""",
+            load = { error("the archive must not be read for the current report") })["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+        assertEquals(2, paged["total"]!!.jsonPrimitive.int)
     }
 
     @Test fun searchRejectsInvalidQueriesBeforeLoadingReport() = runBlocking {

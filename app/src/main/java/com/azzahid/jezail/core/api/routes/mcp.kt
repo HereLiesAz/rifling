@@ -66,12 +66,16 @@ internal fun Route.mcpRoutes() {
                     return@post
                 }
                 val response = withContext(Dispatchers.Default) {
-                    McpDiagnosticProtocol.handle(body) {
-                        withContext(Dispatchers.Main.immediate) {
-                            val recorder = DiagnosticRecorder.get(JezailApp.appContext as Application)
-                            recorder.exportedSnapshot()
-                        }
+                    // The recorder is created on Main as before; archive reads then run on IO.
+                    suspend fun recorder() = withContext(Dispatchers.Main.immediate) {
+                        DiagnosticRecorder.get(JezailApp.appContext as Application)
                     }
+                    McpDiagnosticProtocol.handle(
+                        body,
+                        loadReport = { withContext(Dispatchers.Main.immediate) { recorder().exportedSnapshot() } },
+                        loadArchived = { id -> recorder().let { r -> withContext(Dispatchers.IO) { r.loadArchivedSession(id) } } },
+                        listArchived = { recorder().let { r -> withContext(Dispatchers.IO) { r.archivedEntries() } } },
+                    )
                 }
                 // A PIN/token rotation or disabling authentication invalidates in-flight responses.
                 if (!call.authorizeMcp()) return@post

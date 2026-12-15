@@ -267,6 +267,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         return true
     }
 
+    /** Archived sessions for read-only MCP access, newest first. Blocking disk read: call off the main thread. */
+    fun archivedEntries(): List<ArchiveEntry> = runCatching { archive.list() }.getOrDefault(emptyList())
+
+    /** One archived session after its integrity check, or null if it is unknown, invalid or fails the check. Blocking. */
+    fun loadArchivedSession(sessionId: String): DiagnosticSession? = runCatching { archive.load(sessionId) }.getOrNull()
+
     /** Delete one archived session and its file; the audit log records that it happened. */
     fun deleteArchived(sessionId: String) {
         scope.launch {

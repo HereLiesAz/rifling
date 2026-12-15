@@ -1,5 +1,6 @@
 package com.azzahid.jezail.core.api
 
+import com.azzahid.jezail.core.data.ArchiveEntry
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
@@ -16,6 +17,9 @@ internal object McpDiagnosticProtocol {
     private const val SUMMARY = "rifling_report_summary"
     private const val PAGE = "rifling_report_page"
     private const val SEARCH = "rifling_report_search"
+    private const val ARCHIVE_LIST = "rifling_archive_list"
+    private const val MAX_ARCHIVE_LIST = 50
+    private val archiveId = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private const val MAX_PAGE = 32
     private const val MAX_SEARCH_SCAN = 256
     private const val MAX_QUERY_LENGTH = 160
@@ -29,7 +33,12 @@ internal object McpDiagnosticProtocol {
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
-    suspend fun handle(body: String, loadReport: suspend () -> DiagnosticSession?): JsonObject? {
+    suspend fun handle(
+        body: String,
+        loadReport: suspend () -> DiagnosticSession?,
+        loadArchived: suspend (String) -> DiagnosticSession? = { null },
+        listArchived: suspend () -> List<ArchiveEntry> = { emptyList() },
+    ): JsonObject? {
         val request = try { Json.parseToJsonElement(body) } catch (_: Exception) {
             return error(JsonNull, -32700, "Parse error")
         }
@@ -66,6 +75,7 @@ internal object McpDiagnosticProtocol {
                     require(args.isEmpty())
                     result(id, json(mapOf("tools" to listOf(
                         tool(SUMMARY, "Identify the locally exported report and available evidence.", emptyMap(), emptyList()),
+                        tool(ARCHIVE_LIST, "List archived (redacted, completed) sessions by id. An id can be used as report_id in the page and search tools.", emptyMap(), emptyList()),
                         tool(PAGE, "Read a bounded page of evidence from that exact report.", mapOf(
                             "report_id" to mapOf("type" to "string"),
                             "section" to mapOf("type" to "string", "enum" to sections),
@@ -98,6 +108,18 @@ internal object McpDiagnosticProtocol {
                             val report = loadReport()?.takeIf { it.stopped }
                             result(id, toolResult(summary(report)))
                         }
+                        ARCHIVE_LIST -> {
+                            require(arguments.isEmpty())
+                            result(id, toolResult(json(mapOf(
+                                "archived" to listArchived().take(MAX_ARCHIVE_LIST).map {
+                                    mapOf("report_id" to it.sessionId, "packageName" to it.packageName,
+                                        "startedAtEpochMillis" to it.startedAtEpochMillis,
+                                        "savedAtEpochMillis" to it.savedAtEpochMillis,
+                                        "sizeBytes" to it.sizeBytes, "sha256" to it.sha256)
+                                },
+                                "note" to "Archived sessions are redacted copies of completed exports; use report_id with the page and search tools."
+                            )) as JsonObject))
+                        }
                         PAGE, SEARCH -> {
                             val isSearch = name == SEARCH
                             val allowed = setOf("report_id", "section", "offset", "limit") +
@@ -120,6 +142,8 @@ internal object McpDiagnosticProtocol {
                                 toMs = longArg(arguments, "to_ms")
                             ).also { require(it.fromMs == null || it.toMs == null || it.fromMs <= it.toMs) } else RowFilter()
                             val report = loadReport()?.takeIf { it.stopped && reportId(it) == expectedId }
+                                ?: expectedId.takeIf { archiveId.matches(it) }
+                                    ?.let { loadArchived(it) }?.takeIf { it.stopped && it.sessionId == expectedId }
                             if (report == null) result(id, toolError("Exported report unavailable or changed. Read the summary again."))
                             else result(id, toolResult(if (query == null) page(report, section, offset, limit)
                                 else search(report, section, query, filter, offset, limit)))
