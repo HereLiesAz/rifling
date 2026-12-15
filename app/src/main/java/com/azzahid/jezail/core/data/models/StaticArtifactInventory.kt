@@ -552,6 +552,118 @@ internal object StaticArtifactReader {
         return counts.map { (k, n) -> DexCallEdge(dexName, k.first, k.second, n) } to truncated
     }
 
+    /** Where one method's instructions live in a DEX file: the `code_item` offset and the instruction count in 16-bit units. */
+    internal data class DexCodeLocation(val codeOffset: Long, val unitCount: Long) {
+        val firstUnitOffset: Long get() = codeOffset + 16
+    }
+
+    /** Units in a switch or array payload pseudo-instruction starting with [first] at unit [at]; 0 when it is none of them. */
+    private fun payloadUnits(b: Binary, unitsAt: Long, at: Long, first: Int): Long = when (first) {
+        0x0100 -> 4 + b.u16(unitsAt + (at + 1) * 2).toLong() * 2
+        0x0200 -> 2 + b.u16(unitsAt + (at + 1) * 2).toLong() * 4
+        0x0300 -> 4 + (b.u16(unitsAt + (at + 1) * 2).toLong() * b.u32(unitsAt + (at + 2) * 2) + 1) / 2
+        else -> 0L
+    }
+
+    /**
+     * Every method named exactly [qualifiedName] (`package.Class.method`) that has code, across all overloads. A caller
+     * that needs one method must refuse more than one result: overloads share a name.
+     */
+    internal fun dexMethodCode(data: ByteArray, qualifiedName: String): List<DexCodeLocation> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val sc = b.u32(56); val strings = b.u32(60)
+        val tc = b.u32(64); val types = b.u32(68)
+        val mc = b.u32(88); val methods = b.u32(92)
+        val cc = b.u32(96); val classes = b.u32(100)
+        b.table(strings, sc, 4); b.table(types, tc, 4); b.table(methods, mc, 8); b.table(classes, cc, 32)
+        fun string(index: Long): String? {
+            require(index in 0 until sc)
+            var p = b.u32(strings + index * 4)
+            var done = false
+            repeat(5) {
+                if (!done) {
+                    val n = b.u8(p++)
+                    if (n and 128 == 0) done = true
+                }
+            }
+            require(done)
+            return b.ascii(p, data.size.toLong())
+        }
+        fun methodName(index: Long): String? {
+            require(index in 0 until mc)
+            val p = methods + index * 8
+            val owner = b.u16(p).toLong()
+            require(owner in 0 until tc)
+            val descriptor = string(b.u32(types + owner * 4))
+            val method = string(b.u32(p + 4))
+            if (descriptor == null || method == null || !descriptor.startsWith("L") || !descriptor.endsWith(";")) return null
+            return descriptor.substring(1, descriptor.length - 1).replace('/', '.') + "." + method
+        }
+        fun uleb(start: Long): Pair<Long, Long> {
+            var value = 0L
+            var p = start
+            for (shift in 0 until 5) {
+                val n = b.u8(p++)
+                value = value or ((n and 127).toLong() shl (7 * shift))
+                if (n and 128 == 0) return value to p
+            }
+            throw IllegalArgumentException("ULEB128 too long")
+        }
+        val found = ArrayList<DexCodeLocation>()
+        for (c in 0 until cc) {
+            val classDataOffset = b.u32(classes + c * 32 + 24)
+            if (classDataOffset == 0L) continue
+            var cursor = classDataOffset
+            val sizes = LongArray(4) { val (v, next) = uleb(cursor); cursor = next; v }
+            require(sizes.all { it in 0..65535 })
+            repeat((sizes[0] + sizes[1]).toInt()) { cursor = uleb(uleb(cursor).second).second }
+            for (group in 2..3) {
+                var methodIndex = 0L
+                repeat(sizes[group].toInt()) {
+                    val (diff, afterIndex) = uleb(cursor)
+                    val (_, afterFlags) = uleb(afterIndex)
+                    val (codeOffset, afterCode) = uleb(afterFlags)
+                    cursor = afterCode
+                    methodIndex += diff
+                    if (codeOffset != 0L && methodName(methodIndex) == qualifiedName) {
+                        val units = b.u32(codeOffset + 12)
+                        require(units in 0..MAX_CODE_UNITS)
+                        b.check(codeOffset + 16, units * 2)
+                        found += DexCodeLocation(codeOffset, units)
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /**
+     * The unit offsets at which an instruction begins within [location], plus the end offset, or null when the stream
+     * cannot be walked exactly (an opcode this reader does not know, or an instruction running past the end). A
+     * replacement is only safe when it starts and ends on one of these.
+     */
+    internal fun dexInstructionStarts(data: ByteArray, location: DexCodeLocation): Set<Long>? {
+        val b = Binary(data)
+        val starts = LinkedHashSet<Long>()
+        var unit = 0L
+        while (unit < location.unitCount) {
+            starts += unit
+            val first = b.u16(location.firstUnitOffset + unit * 2)
+            val width: Long = if (first and 0xff == 0x00 && first != 0) {
+                payloadUnits(b, location.firstUnitOffset, unit, first).takeIf { it > 0 } ?: return null
+            } else {
+                (dexInstructionWidth(first and 0xff) ?: return null).toLong()
+            }
+            if (unit + width > location.unitCount) return null
+            unit += width
+        }
+        starts += location.unitCount
+        return starts
+    }
+
     internal fun dexClasses(data: ByteArray, dexName: String, limit: Int): Pair<List<DexClassInfo>, Boolean> {
         val b = Binary(data)
         require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())

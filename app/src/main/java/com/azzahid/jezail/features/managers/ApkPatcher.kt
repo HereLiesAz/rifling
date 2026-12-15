@@ -126,7 +126,7 @@ internal object ApkPatcher {
         require(entries.size <= MAX_ENTRIES) { "Too many entries" }
         require(entries.map { it.name }.distinct().size == entries.size) { "Duplicate entry names" }
         val byName = entries.associateBy { it.name }
-        val opByPath = patch.ops.associateBy { it.path }
+        val opsByPath = patch.ops.groupBy { it.path }
         for (op in patch.ops) {
             val entry = byName[op.path]
             if (op is PatchOp.AddEntry) {
@@ -144,7 +144,7 @@ internal object ApkPatcher {
                 zos.setLevel(6)
                 for (entry in entries) {
                     if (isSignatureEntry(entry.name)) continue
-                    when (val op = opByPath[entry.name]) {
+                    when (val op = opsByPath[entry.name]?.first()) {
                         null -> copy(zip, entry, zos, counting)
                         is PatchOp.RemoveEntry -> {
                             val before = sha256(readBounded(zip, entry))
@@ -175,6 +175,41 @@ internal object ApkPatcher {
                             applied += AppliedPatch(
                                 "bytes", op.path, sha256(original), sha256(patched),
                                 "offset ${op.offset}, ${expected.size} bytes" + if (dex) ", DEX checksum and signature updated" else ""
+                            )
+                        }
+                        is PatchOp.DexMethodPatch -> {
+                            val original = readBounded(zip, entry)
+                            var current = original
+                            val details = ArrayList<String>()
+                            for (m in opsByPath.getValue(entry.name).filterIsInstance<PatchOp.DexMethodPatch>()) {
+                                val locations = StaticArtifactReader.dexMethodCode(current, m.method)
+                                require(locations.size == 1) {
+                                    if (locations.isEmpty()) "No method with code named ${m.method} in ${op.path}"
+                                    else "${m.method} is ambiguous in ${op.path}: ${locations.size} overloads have code"
+                                }
+                                val location = locations.single()
+                                val expected = unhex(m.expectedHex)
+                                val replacement = unhex(m.replacementHex)
+                                val units = expected.size / 2L
+                                require(m.unitOffset + units <= location.unitCount) { "Patch is outside ${m.method}" }
+                                val starts = requireNotNull(StaticArtifactReader.dexInstructionStarts(current, location)) {
+                                    "Cannot walk the instructions of ${m.method}; refusing to patch it"
+                                }
+                                require(m.unitOffset in starts && (m.unitOffset + units) in starts) {
+                                    "The patch for ${m.method} does not start and end on instruction boundaries"
+                                }
+                                val at = (location.firstUnitOffset + m.unitOffset * 2).toInt()
+                                require(current.copyOfRange(at, at + expected.size).contentEquals(expected)) {
+                                    "Code of ${m.method} at unit ${m.unitOffset} is not the expected one"
+                                }
+                                current = current.copyOf().also { replacement.copyInto(it, at) }
+                                details += "${m.method} @${m.unitOffset} (${units} units)"
+                            }
+                            val patched = DexFixup.fix(current)
+                            write(zos, counting, entry.name, patched, entry.method)
+                            applied += AppliedPatch(
+                                "dex-method", op.path, sha256(original), sha256(patched),
+                                details.joinToString("; ") + ", DEX checksum and signature updated"
                             )
                         }
                         is PatchOp.SetManifestBoolean -> {
