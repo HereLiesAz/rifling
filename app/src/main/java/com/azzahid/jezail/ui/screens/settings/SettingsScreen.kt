@@ -1,0 +1,147 @@
+package com.azzahid.jezail.ui.screens.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.azzahid.jezail.ui.components.Hint
+import com.azzahid.jezail.ui.components.KeyValueRow
+import com.azzahid.jezail.ui.components.MonoText
+import com.azzahid.jezail.ui.components.OfferLabels
+import com.azzahid.jezail.ui.components.RiflingCard
+import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.SectionHeader
+import com.azzahid.jezail.ui.components.TitleText
+import com.azzahid.jezail.ui.model.PermissionGrant
+import com.azzahid.jezail.ui.model.PermissionUi
+import com.azzahid.jezail.ui.model.RetentionUi
+import com.azzahid.jezail.ui.model.SettingsUiState
+import compose.conveyance.foundation.ConveyField
+
+data class SettingsActions(
+    val onRequestPermission: (id: String) -> Unit,
+    val onOpenAppSettings: () -> Unit,
+    val onRefreshPermissions: () -> Unit,
+    val onSaveKeepCount: (Int) -> Unit,
+    val onSaveMaxAgeDays: (Int) -> Unit,
+    val onCopy: (label: String, text: String) -> Unit,
+)
+
+/** Settings: what the app needs, how long it keeps recordings, where its endpoints are, and what it is. No Heroic action here. */
+@Composable
+fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item { PermissionsSection(state, actions) }
+        item { RetentionSection(state.retention, actions) }
+        item { EndpointsSection(state, actions) }
+        item { AboutSection(state) }
+    }
+}
+
+@Composable
+private fun PermissionsSection(state: SettingsUiState, actions: SettingsActions) {
+    RiflingCard {
+        SectionHeader("Permissions")
+        if (!state.runtimePermissions) {
+            Hint("This version of Android grants everything this app needs at install time. Nothing to allow here.")
+        } else {
+            state.permissions.forEach { PermissionRow(it, actions) }
+            RiflingOffer("Check the permissions again", OfferLabels("Check again"), actions.onRefreshPermissions)
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(permission: PermissionUi, actions: SettingsActions) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TitleText(permission.name)
+        Hint(permission.why)
+        when (permission.grant) {
+            PermissionGrant.Granted -> Hint("Allowed")
+            PermissionGrant.Requested -> Hint("Waiting for Android")
+            PermissionGrant.NotGranted ->
+                RiflingOffer("Allow ${permission.name}", OfferLabels("Allow"), { actions.onRequestPermission(permission.id) })
+            PermissionGrant.PermanentlyDenied -> {
+                Hint("Android will not ask again. Allow it in the app's settings.")
+                RiflingOffer("Open the app settings", OfferLabels("Open app settings"), actions.onOpenAppSettings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetentionSection(retention: RetentionUi, actions: SettingsActions) {
+    RiflingCard {
+        SectionHeader("Saved recordings")
+        Hint("${retention.archivedCount} kept. Older ones are deleted automatically past either limit.")
+        LimitEditor("Recordings to keep", "0 to 200.", retention.keepCount, 0..200, actions.onSaveKeepCount)
+        LimitEditor("Delete after (days)", "0 means never; up to 3650.", retention.maxAgeDays, 0..3650, actions.onSaveMaxAgeDays)
+    }
+}
+
+/** A whole-number setting with its own Save, blocked with the reason printed until the value is valid and changed. */
+@Composable
+private fun LimitEditor(label: String, hint: String, current: Int, range: IntRange, onSave: (Int) -> Unit) {
+    var draft by rememberSaveable(current) { mutableStateOf(current.toString()) }
+    val parsed = draft.toIntOrNull()
+    val valid = parsed != null && parsed in range
+    ConveyField(
+        value = draft,
+        onValueChange = { draft = it.filter(Char::isDigit).take(4) },
+        label = label,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
+    Hint(if (valid) hint else "Enter a whole number from ${range.first} to ${range.last}.")
+    if (parsed != current) {
+        RiflingOffer("Save: $label", OfferLabels("Save"), { parsed?.let(onSave) }, blocked = !valid)
+    }
+}
+
+@Composable
+private fun EndpointsSection(state: SettingsUiState, actions: SettingsActions) {
+    RiflingCard {
+        SectionHeader("Endpoints")
+        val base = state.bridgeAddress
+        if (base == null) {
+            Hint("Start the bridge to see its addresses.")
+        } else {
+            Endpoint("Web interface", base, actions)
+            Endpoint("API documentation", "$base/api/swagger", actions)
+            Endpoint("MCP (read-only)", "$base/api/mcp", actions)
+            Hint("The API and MCP need the token from the pairing page.")
+        }
+    }
+}
+
+@Composable
+private fun Endpoint(name: String, address: String, actions: SettingsActions) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TitleText(name)
+        MonoText(address)
+        RiflingOffer("Copy the $name address", OfferLabels("Copy"), { actions.onCopy(name, address) })
+    }
+}
+
+@Composable
+private fun AboutSection(state: SettingsUiState) {
+    RiflingCard {
+        SectionHeader("About")
+        KeyValueRow("Version", state.version, mono = true)
+        Hint("Built on Jezail. Uses Convey, apksig, smali, Ktor and libsu. Every change to a device or an app is audit-logged on the device.")
+    }
+}

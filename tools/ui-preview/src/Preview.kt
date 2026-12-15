@@ -45,6 +45,10 @@ fun main() {
     renderPng("design-sheet") { DesignSheet() }
     renderPng("shell") { ShellSheet() }
     bridgePreviews()
+    settingsPreviews()
+    patchPreviews()
+    assistantPreviews()
+    recordPreviews()
     if (violations.isNotEmpty()) println("VIOLATIONS:\n" + violations.joinToString("\n"))
 }
 

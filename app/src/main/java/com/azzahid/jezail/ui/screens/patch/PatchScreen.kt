@@ -1,0 +1,159 @@
+package com.azzahid.jezail.ui.screens.patch
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.azzahid.jezail.ui.components.Hint
+import com.azzahid.jezail.ui.components.HoldAction
+import com.azzahid.jezail.ui.components.KeyValueRow
+import com.azzahid.jezail.ui.components.MonoText
+import com.azzahid.jezail.ui.components.OfferLabels
+import com.azzahid.jezail.ui.components.RiflingCard
+import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.SectionHeader
+import com.azzahid.jezail.ui.components.TitleText
+import com.azzahid.jezail.ui.design.RiflingPalette
+import com.azzahid.jezail.ui.design.RiflingType
+import com.azzahid.jezail.ui.model.PatchResultUi
+import com.azzahid.jezail.ui.model.PatchUiState
+import compose.conveyance.ConveyWeight
+import compose.conveyance.foundation.ConveyField
+import compose.conveyance.foundation.ConveyOfferPhase
+
+/**
+ * What the user types to unlock the signing key for one build. It lives in the screen's local state only, is handed to
+ * [PatchActions.onBuild] and is never part of [PatchUiState], so it cannot be saved, logged or restored.
+ */
+data class SigningSecrets(val keystorePassphrase: String, val alias: String)
+
+data class PatchActions(
+    val onChooseApk: () -> Unit,
+    val onChoosePatchSet: () -> Unit,
+    val onChooseKeystore: () -> Unit,
+    val onBuild: (SigningSecrets) -> Unit,
+    val onSaveApk: () -> Unit,
+    val onSaveProvenance: () -> Unit,
+    val onDiscard: () -> Unit,
+)
+
+/**
+ * Patch: build a modified, re-signed copy of an APK you own. Four steps, each with its own status; Build is the single Heroic action and
+ * is blocked, with the reason printed, until the APK and a valid patch set are chosen. Nothing is installed and the input is never
+ * modified.
+ */
+@Composable
+fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier = Modifier) {
+    var typed by remember { mutableStateOf("") }
+    var alias by remember { mutableStateOf("") }
+    val ready = state.apk != null && state.patchSet != null
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Hint("For apps you own or are authorised to test. The original APK is never modified and nothing is installed.")
+        }
+        item {
+            StepCard(1, "APK", state.apk?.name ?: "No APK chosen") {
+                RiflingOffer("Choose the APK to patch", OfferLabels(if (state.apk == null) "Choose APK" else "Choose another APK"), actions.onChooseApk)
+            }
+        }
+        item {
+            StepCard(2, "Patch set", state.patchSet?.let { "${it.id}: ${it.operations} operations" } ?: "No patch set chosen") {
+                state.patchSet?.let { Hint(it.description) }
+                state.patchSetError?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
+                RiflingOffer("Choose the patch set document", OfferLabels(if (state.patchSet == null) "Choose patch set" else "Choose another"), actions.onChoosePatchSet)
+                Hint("A JSON document that names the exact bytes or entries it changes.")
+            }
+        }
+        item {
+            StepCard(3, "Signing", state.keystore?.name ?: "No keystore: the build will be unsigned") {
+                RiflingOffer("Choose a PKCS#12 keystore", OfferLabels(if (state.keystore == null) "Choose keystore" else "Choose another"), actions.onChooseKeystore)
+                if (state.keystore != null) {
+                    ConveyField(value = typed, onValueChange = { typed = it }, label = "Keystore passphrase", masked = true)
+                    ConveyField(value = alias, onValueChange = { alias = it }, label = "Key alias (only if the keystore holds several)")
+                    Hint("Used for this build only, then cleared. The keystore copy is deleted afterwards.")
+                } else {
+                    Hint("An unsigned APK cannot be installed until it is signed.")
+                }
+            }
+        }
+        item {
+            RiflingCard {
+                SectionHeader("4  Build")
+                RiflingOffer(
+                    purpose = "Build the patched APK",
+                    labels = OfferLabels("Build patched APK", progress = "Building"),
+                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias)); typed = "" },
+                    weight = ConveyWeight.Heroic,
+                    phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                    blocked = !ready,
+                    fullWidth = true,
+                )
+                if (!ready) Hint("Choose an APK and a valid patch set first.")
+                state.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
+            }
+        }
+        state.result?.let { result ->
+            item { ResultCard(result, state.canSave, actions) }
+        }
+        if (state.apk != null || state.patchSet != null || state.keystore != null || state.result != null) {
+            item { DiscardCard(unsavedResult = state.result != null && state.canSave, onDiscard = actions.onDiscard) }
+        }
+    }
+}
+
+@Composable
+private fun StepCard(number: Int, title: String, status: String, content: @Composable () -> Unit) {
+    RiflingCard {
+        SectionHeader("$number  $title")
+        TitleText(status)
+        content()
+    }
+}
+
+@Composable
+private fun ResultCard(result: PatchResultUi, canSave: Boolean, actions: PatchActions) {
+    RiflingCard {
+        SectionHeader("Result")
+        TitleText(if (result.signed) "Built and signed" else "Built, unsigned", style = RiflingType.Title)
+        KeyValueRow("Changes", result.changes.toString())
+        result.verification?.let { KeyValueRow("Signature", it) }
+        KeyValueRow("Size", "${result.outputBytes} bytes", mono = true)
+        Hint("SHA-256 of the output")
+        MonoText(result.outputSha256)
+        if (result.comparison.isNotEmpty()) {
+            Hint("Compared with the input")
+            result.comparison.forEach { Text(it, style = RiflingType.Body) }
+        }
+        if (canSave) {
+            RiflingOffer("Save the patched APK", OfferLabels("Save patched APK"), actions.onSaveApk, weight = ConveyWeight.Primary, fullWidth = true)
+            RiflingOffer("Save the provenance record", OfferLabels("Save provenance"), actions.onSaveProvenance)
+            Hint("The provenance records the input and output hashes, every change and the signer. The patched APK exists only until you leave or discard.")
+        }
+    }
+}
+
+@Composable
+private fun DiscardCard(unsavedResult: Boolean, onDiscard: () -> Unit) {
+    RiflingCard {
+        SectionHeader("Workspace")
+        if (unsavedResult) {
+            Hint("The built APK has not been saved. Discarding deletes it and the working copies.")
+            HoldAction(label = "Hold to discard", confirmLabel = "Discard the workspace", onConfirm = onDiscard)
+        } else {
+            Hint("Deletes the working copies of the files you chose.")
+            RiflingOffer("Discard the workspace", OfferLabels("Discard workspace"), onDiscard)
+        }
+    }
+}
