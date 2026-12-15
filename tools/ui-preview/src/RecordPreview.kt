@@ -28,6 +28,8 @@ fun recordPreviews() {
     val callsOn = idle.copy(options = idle.options.copy(calls = CallOptionsUi(on = true, injector = InjectorUi.Missing, targets = "com.example.shop.Api!login")))
     renderPng("record-calls-missing", height = 2600) { RecordCase(callsOn) }
     renderPng("record-calls-ready", height = 2600) { RecordCase(callsOn.copy(options = callsOn.options.copy(calls = callsOn.options.calls.copy(injector = InjectorUi.Ready, problem = null)))) }
+    val installing = callsOn.copy(options = callsOn.options.copy(calls = callsOn.options.calls.copy(injector = InjectorUi.Installing, installStage = "Downloading", installProgress = 0.42f)))
+    renderPng("record-calls-installing", height = 2600) { RecordCase(installing) }
     renderPng("record-idle-none", height = 1300) { RecordCase(idle.copy(selectedPackage = null)) }
     val rec = RecordingUi("Wifi Haqueur", "com.hereliesaz.wifihaqueur", 137, 600, listOf("PID 4121 · com.hereliesaz.wifihaqueur · 812 MiB virtual", "PID 4188 · :service · 96 MiB virtual"), listOf("opened scan screen", "started scan"), 32,
         uiEvents = listOf("3 UI events", "41.2 s · click", "30.0 s · scroll", "4.1 s · window transition"),

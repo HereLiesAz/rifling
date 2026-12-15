@@ -102,6 +102,19 @@ class SplitApkMergerTest {
     }
 
     @Test
+    fun theMergeReportsItsStepsForwardOnly() {
+        val steps = ArrayList<Pair<String, Float>>()
+        SplitApkMerger.merge(
+            listOf(apk("base.apk"), apk("s.apk", split = "config.s")), File(dir, "out.apk"), File(dir, "scratch"),
+            onStep = { label, fraction -> steps += label to fraction },
+        )
+        assertTrue(steps.isNotEmpty())
+        assertTrue("fractions only go forward: $steps", steps.zipWithNext().all { (a, b) -> b.second >= a.second })
+        assertTrue(steps.all { it.second in 0f..1f })
+        assertEquals(listOf("Reading", "Merging", "Writing", "Aligning"), steps.map { it.first }.distinct())
+    }
+
+    @Test
     fun theOrderOfTheInputsDoesNotMatter() {
         val base = apk("base.apk")
         val a = apk("a.apk", split = "config.a", files = mapOf("assets/a" to ByteArray(3)))

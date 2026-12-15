@@ -29,17 +29,28 @@ object FridaInjectManager {
         result.isSuccess && FridaPin.parseSha256Sum(result.out.joinToString(" "))?.let { FridaPin.matches(it, expected) } == true
     }.getOrDefault(false)
 
-    suspend fun install(context: Context) {
+    /**
+     * [onProgress] says which step is running and how far the whole install has got (0 to 1; the download is most of it), so the screen
+     * can show it on the control that started it.
+     */
+    suspend fun install(context: Context, onProgress: (stage: String, fraction: Float) -> Unit = { _, _ -> }) {
         try {
             val pinnedAbi = abi()
             val tmp = File(context.cacheDir, "frida-inject").apply { deleteRecursively(); mkdirs() }
             try {
                 val xz = File(tmp, "frida-inject.xz")
-                downloadFile(FridaPin.injectDownloadUrl(pinnedAbi), xz, FridaPin.MAX_DOWNLOAD_BYTES)
+                onProgress("Downloading", 0f)
+                downloadFile(FridaPin.injectDownloadUrl(pinnedAbi), xz, FridaPin.MAX_DOWNLOAD_BYTES) { received, total ->
+                    onProgress("Downloading", if (total > 0) 0.75f * (received.toFloat() / total).coerceIn(0f, 1f) else 0f)
+                }
+                onProgress("Checking", 0.76f)
                 if (!FridaPin.verifyInjectArchive(pinnedAbi, xz)) throw SecurityException("The download failed its integrity check; nothing was installed")
                 val binary = File(tmp, "frida-inject")
+                onProgress("Unpacking", 0.80f)
                 extractXZFile(xz, binary)
+                onProgress("Checking", 0.88f)
                 if (!FridaPin.verifyInjectBinary(pinnedAbi, binary)) throw SecurityException("The extracted binary failed its integrity check; nothing was installed")
+                onProgress("Installing", 0.92f)
                 withRootFS { fs ->
                     val target = fs.getFile(binaryPath.absolutePath)
                     target.parentFile?.mkdirs()
@@ -49,6 +60,7 @@ object FridaInjectManager {
             } finally {
                 tmp.deleteRecursively()
             }
+            onProgress("Installing", 1f)
             Audit.record("frida.inject.install", "success")
         } catch (t: Throwable) {
             Audit.record("frida.inject.install", "failure", mapOf("error" to (t::class.simpleName ?: "error")))

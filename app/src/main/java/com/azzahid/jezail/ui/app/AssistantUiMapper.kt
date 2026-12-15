@@ -78,6 +78,7 @@ internal data class AssistantFacts(
     val actionsRejected: Int,
     val actionResult: String?,
     val error: String?,
+    val installProgress: Float? = null,
 )
 
 internal object AssistantUiMapper {
@@ -89,6 +90,7 @@ internal object AssistantUiMapper {
         return AssistantUiState(
             model = f.model?.let { model(it, f.weightsReady) },
             installing = f.installing,
+            installProgress = f.installProgress,
             canAttachEvidence = f.canAttachEvidence,
             evidence = f.evidencePreview?.let { EvidenceUi(AssistantEvidenceText.previewSummary(it), attached = true) },
             // Installing keeps the view model busy too, but only the download should look busy then, not Send.

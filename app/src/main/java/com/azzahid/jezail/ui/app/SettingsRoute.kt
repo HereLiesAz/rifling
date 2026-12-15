@@ -21,6 +21,8 @@ import com.azzahid.jezail.ui.screens.settings.SettingsActions
 import com.azzahid.jezail.ui.screens.settings.SettingsScreen
 import com.azzahid.jezail.ui.viewmodels.BridgeViewModel
 import com.azzahid.jezail.ui.viewmodels.SettingsViewModel
+import com.azzahid.jezail.ui.viewmodels.UpdateViewModel
+import com.azzahid.jezail.ui.model.UpdateSettingsUi
 
 /**
  * Settings, wired to the device: permissions (runtime ones exist only on Android 13 and later), the archive retention limits, the
@@ -32,6 +34,9 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
     val context = LocalContext.current
     val vm: SettingsViewModel = viewModel()
     val bridge: BridgeViewModel = viewModel()
+    val updates: UpdateViewModel = viewModel()
+    val updatesEnabled by updates.enabled.collectAsState()
+    val updatesChecking by updates.checking.collectAsState()
     val settings by vm.state.collectAsState()
     val bridgeModel by bridge.model.collectAsState()
     val notice = rememberTransientNotice()
@@ -53,7 +58,10 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
         if (!opened) notice.problem("Could not open the app's settings. Open Android Settings, then Apps, then this app.")
     }
 
-    val state = settings.copy(bridgeAddress = bridgeModel.address.takeIf { bridgeModel.server == ServerPhase.Running })
+    val state = settings.copy(
+        bridgeAddress = bridgeModel.address.takeIf { bridgeModel.server == ServerPhase.Running },
+        updates = UpdateSettingsUi(updatesEnabled, updatesChecking),
+    )
     val actions = SettingsActions(
         onRequestPermission = request,
         onOpenAppSettings = openAppSettings,
@@ -65,6 +73,8 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
             if (vm.saveMaxAgeDays(days)) notice.done(RetentionText.daysSaved(days)) else notice.problem(RetentionText.daysRefused)
         },
         onCopy = { label, text -> copyAndNotify(context, notice, label, text) },
+        onToggleUpdateChecks = updates::setEnabled,
+        onCheckUpdates = { updates.checkNow { text -> if (text.startsWith("Could not")) notice.problem(text) else notice.done(text) } },
     )
 
     PublishMessage(

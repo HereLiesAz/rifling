@@ -22,12 +22,14 @@ import com.azzahid.jezail.ui.components.OfferLabels
 import com.azzahid.jezail.ui.components.RiflingCard
 import com.azzahid.jezail.ui.components.RiflingOffer
 import com.azzahid.jezail.ui.components.SectionHeader
+import com.azzahid.jezail.ui.components.SwitchRow
 import com.azzahid.jezail.ui.components.TitleText
 import com.azzahid.jezail.ui.model.PermissionGrant
 import com.azzahid.jezail.ui.model.PermissionUi
 import com.azzahid.jezail.ui.model.RetentionUi
 import com.azzahid.jezail.ui.model.SettingsUiState
 import compose.conveyance.foundation.ConveyField
+import compose.conveyance.foundation.ConveyOfferPhase
 
 data class SettingsActions(
     val onRequestPermission: (id: String) -> Unit,
@@ -36,6 +38,8 @@ data class SettingsActions(
     val onSaveKeepCount: (Int) -> Unit,
     val onSaveMaxAgeDays: (Int) -> Unit,
     val onCopy: (label: String, text: String) -> Unit,
+    val onToggleUpdateChecks: (Boolean) -> Unit = {},
+    val onCheckUpdates: () -> Unit = {},
 )
 
 /** Settings: what the app needs, how long it keeps recordings, where its endpoints are, and what it is. No Heroic action here. */
@@ -49,6 +53,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
         item { PermissionsSection(state, actions) }
         item { RetentionSection(state.retention, actions) }
         item { EndpointsSection(state, actions) }
+        item { UpdatesSection(state, actions) }
         item { AboutSection(state) }
     }
 }
@@ -134,6 +139,26 @@ private fun Endpoint(name: String, address: String, actions: SettingsActions) {
         TitleText(name)
         MonoText(address)
         RiflingOffer("Copy the $name address", OfferLabels("Copy"), { actions.onCopy(name, address) })
+    }
+}
+
+@Composable
+private fun UpdatesSection(state: SettingsUiState, actions: SettingsActions) {
+    RiflingCard {
+        SectionHeader("Updates")
+        SwitchRow(
+            title = "Check for updates",
+            hint = "Asks GitHub for the newest release when the app opens, at most every 12 hours, and offers it in a popup. " +
+                "Sends nothing about you or your device. Nothing is downloaded until you choose Download.",
+            checked = state.updates.enabled,
+            onCheckedChange = actions.onToggleUpdateChecks,
+        )
+        RiflingOffer(
+            "Check for updates now",
+            OfferLabels("Check now", progress = "Checking"),
+            actions.onCheckUpdates,
+            phase = if (state.updates.checking) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+        )
     }
 }
 

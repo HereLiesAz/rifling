@@ -30,6 +30,7 @@ import com.azzahid.jezail.ui.components.MonoText
 import com.azzahid.jezail.ui.components.OfferLabels
 import com.azzahid.jezail.ui.components.RiflingCard
 import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.percentLabel
 import com.azzahid.jezail.ui.components.SectionHeader
 import com.azzahid.jezail.ui.components.SwitchRow
 import com.azzahid.jezail.ui.components.TitleText
@@ -244,14 +245,19 @@ private fun CallCaptureOptions(o: RecordOptionsUi, actions: RecordActions) {
     Hint(calls.problem ?: "Comma separated: com.example.Api or com.example.Api!login. Every method of a class is traced unless you name one.")
     when (calls.injector) {
         InjectorUi.Ready -> Hint("The Frida injector is installed and verified.")
-        InjectorUi.Installing -> Hint("Installing the Frida injector.")
-        InjectorUi.Missing, InjectorUi.Unknown -> {
-            Hint("Call capture needs the Frida injector, a one-time download of about 85 MB, checked against a pinned digest before it is installed.")
+        InjectorUi.Installing, InjectorUi.Missing, InjectorUi.Unknown -> {
+            val installing = calls.injector == InjectorUi.Installing
+            Hint(
+                if (installing) "Installing the Frida injector: download, then a check against its pinned digest. Keep the app open."
+                else "Call capture needs the Frida injector, a one-time download of about 85 MB, checked against a pinned digest before it is installed."
+            )
             RiflingOffer(
                 "Install the Frida injector",
-                OfferLabels("Install injector", progress = "Installing"),
+                OfferLabels("Install injector", progress = percentLabel(calls.installStage ?: "Installing", calls.installProgress)),
                 actions.onInstallInjector,
+                phase = if (installing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
                 blocked = calls.injector == InjectorUi.Unknown,
+                progress = if (installing) calls.installProgress else null,
             )
         }
     }

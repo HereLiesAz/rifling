@@ -143,6 +143,7 @@ private fun AzphaltModel.toFacts(): ModelFacts {
 private fun AssistantState.toFacts(canAttachEvidence: Boolean) = AssistantFacts(
     model = model?.toFacts(),
     installing = installing,
+    installProgress = installProgress,
     weightsReady = localReady,
     canAttachEvidence = canAttachEvidence,
     evidencePreview = preview,

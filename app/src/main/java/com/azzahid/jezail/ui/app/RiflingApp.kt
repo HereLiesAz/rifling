@@ -1,6 +1,14 @@
 package com.azzahid.jezail.ui.app
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.azzahid.jezail.core.update.UpdateCheck
+import com.azzahid.jezail.ui.components.UpdateDialog
+import com.azzahid.jezail.ui.viewmodels.UpdateViewModel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +32,23 @@ fun RiflingApp(initial: Destination = Destination.Bridge) {
     var destination by rememberSaveable { mutableStateOf(initial) }
     var message by remember { mutableStateOf<UiMessage?>(null) }
     val chips = rememberShellChips()
+    val updates: UpdateViewModel = viewModel()
+    val offer by updates.offer.collectAsState()
+    val context = LocalContext.current
+    offer?.let { o ->
+        UpdateDialog(
+            offer = o,
+            onDownload = {
+                val page = updates.offeredPage
+                if (page != null && page.startsWith(UpdateCheck.TRUSTED_PREFIX)) {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                updates.later()
+            },
+            onLater = updates::later,
+            onSkip = updates::skip,
+        )
+    }
     RiflingShell(
         destination = destination,
         onDestination = {

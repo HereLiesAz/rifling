@@ -78,9 +78,10 @@ fun getLocalIpAddress(): String = try {
 
 /**
  * Downloads [url] to [to]. When [maxBytes] is set, a larger declared or actual size aborts the download
- * and deletes the partial file.
+ * and deletes the partial file. [onProgress] is told the bytes received so far and the total the server declared (-1 when it did not),
+ * at most about every 250 ms and once at the end, on the downloading thread.
  */
-fun downloadFile(url: String, to: File, maxBytes: Long = Long.MAX_VALUE) {
+fun downloadFile(url: String, to: File, maxBytes: Long = Long.MAX_VALUE, onProgress: ((received: Long, total: Long) -> Unit)? = null) {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 30000
@@ -93,10 +94,19 @@ fun downloadFile(url: String, to: File, maxBytes: Long = Long.MAX_VALUE) {
             FileOutputStream(to, false).use { output ->
                 val buffer = ByteArray(64 * 1024)
                 var total = 0L
+                var reported = 0L
+                val declared = connection.contentLengthLong
                 while (true) {
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
+                    if (onProgress != null) {
+                        val now = System.nanoTime()
+                        if (now - reported >= 250_000_000L) {
+                            reported = now
+                            onProgress(total, declared)
+                        }
+                    }
                     if (total > maxBytes) {
                         output.close()
                         to.delete()
@@ -104,6 +114,7 @@ fun downloadFile(url: String, to: File, maxBytes: Long = Long.MAX_VALUE) {
                     }
                     output.write(buffer, 0, read)
                 }
+                onProgress?.invoke(total, declared)
             }
         }
     } finally {

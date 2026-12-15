@@ -15,6 +15,8 @@ import compose.conveyance.foundation.ConveyGate
 import compose.conveyance.foundation.ConveyOffer
 import compose.conveyance.foundation.ConveyOfferPhase
 import compose.conveyance.foundation.ConveyState
+import compose.conveyance.foundation.ConveyYield
+import compose.conveyance.foundation.conveyYield
 
 /** The words an offer shows in each phase. Only [invite] is required; a phase left null shows [invite]. */
 data class OfferLabels(
@@ -56,10 +58,18 @@ fun RiflingOffer(
     fullWidth: Boolean = false,
     onInterrupt: (() -> Unit)? = null,
     contentDescription: String? = null,
+    /**
+     * How far the work has got, 0 to 1, while [phase] is Progress. Null means unknown and the offer works rhythmically in place; a value
+     * fills the offer proportionally, so a download or a multi-step job is tracked by the same element that started it. Put the words
+     * for it in [OfferLabels.progress] (see [percentLabel]).
+     */
+    progress: Float? = null,
 ) {
     // Convey keeps an offer at its legacy 12 dp corners under the default Pill family unless the shape is given; give the family's own.
     val shape = LocalConveyStyle.current.shape.control
+    val determinate = phase == ConveyOfferPhase.Progress && progress != null
     val state = when {
+        determinate -> ConveyState.Rest
         phase == ConveyOfferPhase.Progress -> ConveyState.Yielding
         blocked -> ConveyState.Blocked
         else -> ConveyState.Rest
@@ -79,7 +89,9 @@ fun RiflingOffer(
         onInterrupt = onInterrupt,
         targetShape = shape,
         targetHeight = OfferHeight,
-        modifier = (if (fullWidth) modifier.fillMaxWidth() else modifier).then(room),
+        modifier = (if (fullWidth) modifier.fillMaxWidth() else modifier).then(room).let {
+            if (determinate) it.conveyYield(ConveyYield.Determinate(progress ?: 0f), shape = shape) else it
+        },
         contentDescription = contentDescription,
         state = state,
     ) { p ->

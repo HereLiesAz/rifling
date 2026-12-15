@@ -75,6 +75,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     val callTargets: StateFlow<String> = saved.getStateFlow(KEY_CALL_TARGETS, "")
     val callNetwork: StateFlow<Boolean> = saved.getStateFlow(KEY_CALL_NETWORK, true)
     private val injector = MutableStateFlow(InjectorUi.Unknown)
+    /** The injector install's step and fraction while it runs. */
+    private val injectorTask = MutableStateFlow<Pair<String, Float>?>(null)
     private val dismissedKey: StateFlow<String?> = saved.getStateFlow<String?>(KEY_DISMISSED, null)
     private val exportedName = MutableStateFlow<String?>(null)
     /** Bumped to make the screen read root again (it is not a flow: the shell is cached by libsu). */
@@ -108,8 +110,11 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     private data class Choices(
         val selected: String?, val logcat: Boolean, val ui: Boolean, val dismissed: String?, val exportedName: String?,
         val calls: Boolean = false, val callTargets: String = "", val callNetwork: Boolean = true, val injector: InjectorUi = InjectorUi.Unknown,
+        val injectorTask: Pair<String, Float>? = null,
     )
-    private data class CallChoices(val on: Boolean, val targets: String, val network: Boolean, val injector: InjectorUi)
+    private data class CallChoices(
+        val on: Boolean, val targets: String, val network: Boolean, val injector: InjectorUi, val task: Pair<String, Float>?,
+    )
 
     private val inputs: Flow<RecordInputs> = combine(
         combine(recorder.restoring, recorder.restoreFailed, recorder.starting, recorder.serviceActive, recorder.saving) { a, b, c, d, e -> Busy(a, b, c, d, e) },
@@ -118,8 +123,10 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         combine(recorder.apps, recorder.loading, recorder.session, recorder.archived, recorder.message) { a, b, c, d, e -> Content(a, b, c, d, e) },
         combine(
             combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
-            combine(captureCalls, callTargets, callNetwork, injector) { a, b, c, d -> CallChoices(a, b, c, d) },
-        ) { base, calls -> base.copy(calls = calls.on, callTargets = calls.targets, callNetwork = calls.network, injector = calls.injector) },
+            combine(captureCalls, callTargets, callNetwork, injector, injectorTask) { a, b, c, d, e -> CallChoices(a, b, c, d, e) },
+        ) { base, calls ->
+            base.copy(calls = calls.on, callTargets = calls.targets, callNetwork = calls.network, injector = calls.injector, injectorTask = calls.task)
+        },
     ) { busy, ex, im, content, choices ->
         RecordInputs(
             apps = content.apps,
@@ -147,6 +154,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             callTargets = choices.callTargets,
             callNetwork = choices.callNetwork,
             injector = choices.injector,
+            injectorStage = choices.injectorTask?.first,
+            injectorProgress = choices.injectorTask?.second,
             archived = content.archived,
             message = content.message,
             dismissedKey = choices.dismissed,
@@ -194,6 +203,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         callTargets = callTargets.value,
         callNetwork = callNetwork.value,
         injector = injector.value,
+        injectorStage = injectorTask.value?.first,
+        injectorProgress = injectorTask.value?.second,
         dismissedKey = dismissedKey.value,
     )
 
@@ -256,11 +267,14 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     fun installInjector() {
         if (injector.value == InjectorUi.Installing) return
         injector.value = InjectorUi.Installing
+        injectorTask.value = "Downloading" to 0f
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                FridaInjectManager.install(getApplication())
+                FridaInjectManager.install(getApplication()) { stage, fraction -> injectorTask.value = stage to fraction }
                 injector.value = if (FridaInjectManager.isInstalledAndVerified()) InjectorUi.Ready else InjectorUi.Missing
+                injectorTask.value = null
             } catch (e: Exception) {
+                injectorTask.value = null
                 injector.value = InjectorUi.Missing
                 local.value = RecordNotice(UiMessage.Kind.Problem, "The Frida injector was not installed: ${e.message?.take(160) ?: e.javaClass.simpleName}")
             }

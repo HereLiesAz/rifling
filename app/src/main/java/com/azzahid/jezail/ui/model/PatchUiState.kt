@@ -18,6 +18,12 @@ data class PatchResultUi(
     val comparison: List<String>,
 )
 
+/** Which step of the patch workspace is running, so the control that started it can show the work. */
+enum class PatchTaskKind { Apk, PatchSet, Keystore, Build, Save }
+
+/** The running step, in words ("Copying 2 of 3"), and how far it has got, 0 to 1, or null when that is not known. */
+data class PatchTaskUi(val kind: PatchTaskKind, val label: String, val fraction: Float? = null)
+
 data class PatchUiState(
     val apk: PickedFile?,
     val patchSet: PatchSetUi?,
@@ -28,4 +34,5 @@ data class PatchUiState(
     val error: String?,
     val result: PatchResultUi?,
     val canSave: Boolean,
+    val task: PatchTaskUi? = null,
 )

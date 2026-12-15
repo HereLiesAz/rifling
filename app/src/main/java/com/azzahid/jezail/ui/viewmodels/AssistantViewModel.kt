@@ -56,6 +56,8 @@ internal data class AssistantState(
     val actionResult: String? = null,
     /** The weights are downloading ([busy] is set too); only the download should look busy then. */
     val installing: Boolean = false,
+    /** How far the weights download has got, 0 to 1; null before it starts or when the size is unknown. */
+    val installProgress: Float? = null,
     /** What the reply is the answer to, so the screen can introduce it in words. */
     val request: AssistantRequestKind = AssistantRequestKind.Prompt,
     /** How many actions the last request suggested and how many were dropped; [proposals] shrinks as they are decided or expire. */
@@ -133,10 +135,12 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         val current = _state.value
         val asset = current.model?.local ?: return
         if (current.busy) return
-        _state.value = current.copy(busy = true, installing = true, error = null, localReady = false)
+        _state.value = current.copy(busy = true, installing = true, installProgress = 0f, error = null, localReady = false)
         operation = viewModelScope.launch {
             try {
-                LocalModelStore.install(getApplication(), asset)
+                LocalModelStore.install(getApplication(), asset) { done, total ->
+                    if (total > 0) _state.value = _state.value.copy(installProgress = (done.toFloat() / total).coerceIn(0f, 1f))
+                }
                 _state.value = _state.value.copy(localReady = true, notice = notice(UiMessage.Kind.Done, "Model weights downloaded and verified."))
             } catch (e: CancellationException) {
                 throw e
@@ -145,7 +149,7 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 val text = AssistantFailureText.install(e, (asset.size + mib - 1) / mib, asset.minRamMB)
                 _state.value = _state.value.copy(error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
-                _state.value = _state.value.copy(busy = false, installing = false)
+                _state.value = _state.value.copy(busy = false, installing = false, installProgress = null)
             }
         }
     }
