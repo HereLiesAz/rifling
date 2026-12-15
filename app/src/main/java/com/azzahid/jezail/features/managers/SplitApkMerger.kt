@@ -56,7 +56,11 @@ internal object SplitApkMerger {
      * Combine [inputs] into [output]. [scratch] is an empty or absent directory for the extracted splits; it is deleted afterwards.
      * Throws [IllegalArgumentException] with a user-readable message for anything that is not a coherent set of APKs.
      */
-    fun merge(inputs: List<File>, output: File, scratch: File): Merged {
+    fun merge(
+        inputs: List<File>, output: File, scratch: File,
+        /** Told which step is running and how far the whole merge has got (0 to 1), so a screen can show it. */
+        onStep: (label: String, fraction: Float) -> Unit = { _, _ -> },
+    ): Merged {
         require(inputs.isNotEmpty()) { "Choose an APK, a base APK with its splits, or a bundle (.apks, .xapk, .apkm)." }
         require(inputs.all { it.isFile }) { "A chosen file is missing." }
         scratch.deleteRecursively()
@@ -64,8 +68,9 @@ internal object SplitApkMerger {
         val notes = ArrayList<String>()
         var bundle: ApkBundle? = null
         try {
+            onStep("Reading", 0.05f)
             val apks = expand(inputs, scratch, notes)
-            val loaded = apks.map { load(it) }
+            val loaded = apks.mapIndexed { i, apk -> load(apk).also { onStep("Reading", 0.05f + 0.35f * (i + 1) / apks.size) } }
             val modules = ArrayList<ApkModule>()
             try {
                 for (entry in loaded) modules += entry.module
@@ -74,6 +79,7 @@ internal object SplitApkMerger {
                 if (modules.size == 1) {
                     // One plain APK: nothing to merge. It is still normalised, so what comes out of here is always installable.
                     modules.single().close()
+                    onStep("Aligning", 0.6f)
                     ApkArchive.normalize(apks.single().file, output)
                     return Merged(output, checked.packageName, checked.versionCode, apks.map { it.label }, emptyList(), false, notes)
                 }
@@ -82,10 +88,13 @@ internal object SplitApkMerger {
                     "The base APK has no launcher activity, which the merger needs to recognise it. Merge this app with bundletool or APKEditor instead."
                 }
                 bundle = ApkBundle().also { b -> modules.forEachIndexed { i, m -> m.setModuleName(facts[i].moduleName); b.addModule(m) } }
+                onStep("Merging", 0.45f)
                 val merged = bundle.mergeModules()
                 val raw = File(scratch, "merged.apk")
+                onStep("Writing", 0.7f)
                 merged.writeApk(raw)
                 merged.close()
+                onStep("Aligning", 0.85f)
                 ApkArchive.normalize(raw, output)
                 return Merged(
                     output, checked.packageName, checked.versionCode, apks.map { it.label },

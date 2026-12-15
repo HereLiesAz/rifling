@@ -104,7 +104,9 @@ internal object LocalModelStore {
 
     /** Download only after user approval; never upload prompts or evidence. */
     suspend fun install(
-        context: Context, asset: LocalModelAsset, downloader: ModelDownloader = HttpsModelDownloader
+        context: Context, asset: LocalModelAsset, downloader: ModelDownloader = HttpsModelDownloader,
+        /** Bytes received so far and the asset's size, about every megabyte and at the end, so the screen can track the download. */
+        onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
         requireRam(context, asset)
         verified(context, asset)?.let { return@withContext it }
@@ -127,6 +129,7 @@ internal object LocalModelStore {
                     require(status == 200)
                     val digest = MessageDigest.getInstance("SHA-256")
                     var count = 0L
+                    var reported = 0L
                     response.body.use { input ->
                         temp.outputStream().buffered().use { output ->
                             val buffer = ByteArray(128 * 1024)
@@ -138,7 +141,12 @@ internal object LocalModelStore {
                                 output.write(buffer, 0, n)
                                 digest.update(buffer, 0, n)
                                 count += n
+                                if (count - reported >= (1L shl 20)) {
+                                    reported = count
+                                    onProgress(count, asset.size)
+                                }
                             }
+                            onProgress(count, asset.size)
                         }
                     }
                     require(count == asset.size && "sha256-" + digest.digest().joinToString("") { "%02x".format(it) } == asset.checksum)

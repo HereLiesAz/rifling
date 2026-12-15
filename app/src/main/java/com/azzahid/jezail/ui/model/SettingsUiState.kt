@@ -16,4 +16,5 @@ data class SettingsUiState(
     /** Base address of the running bridge, or null when it is stopped. */
     val bridgeAddress: String?,
     val version: String,
+    val updates: UpdateSettingsUi = UpdateSettingsUi(),
 )

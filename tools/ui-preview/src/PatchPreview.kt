@@ -17,5 +17,6 @@ fun patchPreviews() {
         PatchResultUi(3, true, "Verified (v2, v3)", "7ae15b266b58c51b1b4765a573e4dd609d5a14908bb9eb6662e8fbc6797317b1", 18_204_331, listOf("Manifest: debuggable false to true", "Permissions: +android.permission.INTERNET")),
         true,
     )
+    renderPng("patch-merging", height = 1500) { PatchCase(empty.copy(task = PatchTaskUi(PatchTaskKind.Apk, "Copying 2 of 3", 0.31f))) }
     renderPng("patch-built", height = 2300) { PatchCase(built) }
 }

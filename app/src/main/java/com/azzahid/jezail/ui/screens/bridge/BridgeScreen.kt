@@ -252,7 +252,12 @@ private fun DebugModeSection(state: BridgeUiState, actions: BridgeActions) {
                 "restart, weakens the whole device, and shows a reminder notification for as long as it is on. Needs Magisk, KernelSU or APatch."
         )
         when {
-            debug.busy -> Hint("Working.")
+            debug.busy -> RiflingOffer(
+                "Applying the change to debuggable mode",
+                OfferLabels("Working", progress = "Working"),
+                {},
+                phase = ConveyOfferPhase.Progress,
+            )
             debug.phase == DebugPhase.Off && !rootOk -> Hint("Root is needed.")
             debug.phase == DebugPhase.Off ->
                 HoldAction(label = "Hold to turn on", confirmLabel = "Turn on debuggable mode", onConfirm = actions.onEnableDebug)

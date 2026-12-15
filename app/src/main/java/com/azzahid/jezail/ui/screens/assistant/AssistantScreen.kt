@@ -24,6 +24,7 @@ import com.azzahid.jezail.ui.components.KeyValueRow
 import com.azzahid.jezail.ui.components.OfferLabels
 import com.azzahid.jezail.ui.components.RiflingCard
 import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.percentLabel
 import com.azzahid.jezail.ui.components.RiflingTextArea
 import com.azzahid.jezail.ui.components.SectionHeader
 import com.azzahid.jezail.ui.components.TitleText
@@ -141,10 +142,11 @@ private fun ModelCard(
                     if (!model.weightsReady) {
                         RiflingOffer(
                             purpose = "Download and verify the model weights",
-                            labels = OfferLabels("Download weights", progress = "Downloading"),
+                            labels = OfferLabels("Download weights", progress = percentLabel("Downloading", state.installProgress)),
                             onInvoke = actions.onInstallWeights,
                             weight = ConveyWeight.Primary,
                             phase = if (state.installing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                            progress = state.installProgress.takeIf { state.installing },
                             fullWidth = true,
                         )
                         Hint("Checks free storage and RAM first, then verifies the SHA-256 before using the file.")

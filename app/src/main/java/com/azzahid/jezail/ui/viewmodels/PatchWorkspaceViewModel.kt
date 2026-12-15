@@ -18,6 +18,8 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
+import com.azzahid.jezail.ui.model.PatchTaskKind
+import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.UiMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -78,18 +80,37 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             }
         }.getOrNull() ?: uri.lastPathSegment ?: "selected document"
 
-    private fun copyBounded(input: InputStream, target: File, max: Long) {
+    private fun copyBounded(input: InputStream, target: File, max: Long, onBytes: (Long) -> Unit = {}) {
         target.outputStream().use { out ->
             val buffer = ByteArray(64 * 1024)
             var total = 0L
+            var reported = 0L
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
                 total += n
                 if (total > max) throw DocumentTooLargeException(max)
                 out.write(buffer, 0, n)
+                if (total - reported >= PROGRESS_STEP_BYTES) {
+                    reported = total
+                    onBytes(total)
+                }
             }
+            onBytes(total)
         }
+    }
+
+    /** The size a document declares, or null. Used only to show progress, never to decide anything. */
+    private fun sizeOf(uri: Uri): Long? =
+        runCatching {
+            resolver().query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0)) it.getLong(0).takeIf { size -> size > 0 } else null
+            }
+        }.getOrNull()
+
+    /** The running step's words and fraction, shown on the control that started it. A step that has not been given a task is ignored. */
+    private fun progress(label: String, fraction: Float?) {
+        _state.update { s -> s.task?.let { s.copy(task = it.copy(label = label, fraction = fraction?.coerceIn(0f, 1f))) } ?: s }
     }
 
     /** Read a whole document into memory, refusing one over [max] bytes before it is all read. */
@@ -124,10 +145,13 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         subject: String = "The step failed",
         visible: Boolean = true,
         building: Boolean = false,
+        task: PatchTaskKind? = null,
         block: suspend () -> Unit,
     ): Boolean {
         if (!running.compareAndSet(false, true)) return false
-        if (visible) _state.update { it.copy(busy = true, building = building, error = null) }
+        if (visible) {
+            _state.update { it.copy(busy = true, building = building, error = null, task = task?.let { k -> PatchTaskUi(k, "Working") }) }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 block()
@@ -136,7 +160,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             } catch (e: Exception) {
                 problem(if (building) PatchMessages.build(e) else PatchMessages.failure(subject, e))
             } finally {
-                if (visible) _state.update { it.copy(busy = false, building = false) }
+                if (visible) _state.update { it.copy(busy = false, building = false, task = null) }
                 running.set(false)
             }
         }
@@ -150,24 +174,38 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
      * ([SplitApkMerger]); a single plain APK is only copied. The merged APK is what the patch set binds to, so its manifest hash,
      * not the originals', is what an authored patch set records.
      */
-    fun chooseApks(uris: List<Uri>): Boolean = run("Could not use that APK") {
+    fun chooseApks(uris: List<Uri>): Boolean = run("Could not use that APK", task = PatchTaskKind.Apk) {
         require(uris.isNotEmpty()) { "Choose an APK, a base APK with its splits, or a bundle (.apks, .xapk, .apkm)." }
         require(uris.size <= SplitApkMerger.MAX_FILES) { "Choose at most ${SplitApkMerger.MAX_FILES} files." }
         scratch.mkdirs()
         val inputs = File(scratch, "inputs").apply { deleteRecursively(); mkdirs() }
         val names = ArrayList<String>()
         var total = 0L
+        val sizes = uris.map { sizeOf(it) }
+        val declared = if (sizes.all { it != null }) sizes.sumOf { it!! } else null
+        // Copying is the first half of the bar and merging the second, so the fraction only ever goes forward.
         uris.forEachIndexed { i, uri ->
             val name = displayName(uri)
             names += name
+            val label = if (uris.size > 1) "Copying ${i + 1} of ${uris.size}" else "Copying"
+            progress(label, null)
             val copy = File(inputs, "$i-${name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)}")
-            checkNotNull(resolver().openInputStream(uri)).use { copyBounded(it, copy, SplitApkMerger.MAX_FILE_BYTES) }
+            val before = total
+            checkNotNull(resolver().openInputStream(uri)).use {
+                copyBounded(it, copy, SplitApkMerger.MAX_FILE_BYTES) { bytes ->
+                    val done = before + bytes
+                    progress(label, 0.5f * (if (declared != null) done.toFloat() / declared else (i + 1f) / uris.size))
+                }
+            }
             total += copy.length()
             if (total > SplitApkMerger.MAX_TOTAL_BYTES) throw DocumentTooLargeException(SplitApkMerger.MAX_TOTAL_BYTES)
         }
         val target = File(scratch, "input.apk")
         val merged = try {
-            SplitApkMerger.merge(inputs.listFiles()!!.sortedBy { it.name.substringBefore('-').toInt() }, target, File(scratch, "merge"))
+            SplitApkMerger.merge(
+                inputs.listFiles()!!.sortedBy { it.name.substringBefore('-').toInt() }, target, File(scratch, "merge"),
+                onStep = { label, fraction -> progress(label, 0.5f + 0.5f * fraction) },
+            )
         } catch (_: OutOfMemoryError) {
             throw IllegalStateException("The device ran out of memory merging these APKs. Merge them on a computer with tools/apk-tool and choose the result.")
         } finally {
@@ -183,7 +221,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         _state.update { it.copy(apkName = label) }
     }
 
-    fun chooseBundle(uri: Uri): Boolean = run("Could not read the patch set") {
+    fun chooseBundle(uri: Uri): Boolean = run("Could not read the patch set", task = PatchTaskKind.PatchSet) {
         val bytes = checkNotNull(resolver().openInputStream(uri)).use { readBounded(it, PatchBundleReader.MAX_BYTES.toLong()) }
         discardBuild()
         try {
@@ -201,7 +239,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    fun chooseKeystore(uri: Uri): Boolean = run("Could not use that keystore") {
+    fun chooseKeystore(uri: Uri): Boolean = run("Could not use that keystore", task = PatchTaskKind.Keystore) {
         scratch.mkdirs()
         val target = File(scratch, "signing.p12")
         checkNotNull(resolver().openInputStream(uri)).use { copyBounded(it, target, KeystoreSigner.MAX_KEYSTORE_BYTES) }
@@ -229,7 +267,8 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             problem(PatchMessages.CHOOSE_FIRST)
             return
         }
-        val started = run(building = true) {
+        val started = run(building = true, task = PatchTaskKind.Build) {
+            progress("Building", null)
             try {
                 discardBuild()
                 // The APK is written straight into the directory that survives process death; the provenance follows once it exists.
@@ -272,13 +311,30 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         if (!started) passphrase.fill('\u0000')
     }
 
-    fun saveApk(uri: Uri): Boolean = run("Could not save the patched APK") {
+    fun saveApk(uri: Uri): Boolean = run("Could not save the patched APK", task = PatchTaskKind.Save) {
         val out = checkNotNull(build) { "Nothing to save" }.output
-        checkNotNull(resolver().openOutputStream(uri, "wt")).use { stream -> out.inputStream().use { it.copyTo(stream) } }
+        val size = out.length().coerceAtLeast(1L)
+        checkNotNull(resolver().openOutputStream(uri, "wt")).use { stream ->
+            out.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var written = 0L
+                var reported = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    stream.write(buffer, 0, n)
+                    written += n
+                    if (written - reported >= PROGRESS_STEP_BYTES) {
+                        reported = written
+                        progress("Saving", written.toFloat() / size)
+                    }
+                }
+            }
+        }
         _state.update { it.copy(notice = notice(UiMessage.Kind.Done, "Saved the patched APK as ${displayName(uri)}.")) }
     }
 
-    fun saveProvenance(uri: Uri): Boolean = run("Could not save the provenance record") {
+    fun saveProvenance(uri: Uri): Boolean = run("Could not save the provenance record", task = PatchTaskKind.Save) {
         val json = checkNotNull(build) { "Nothing to save" }.provenanceJson
         checkNotNull(resolver().openOutputStream(uri, "wt")).use { it.write(json.toByteArray(Charsets.UTF_8)) }
         _state.update { it.copy(notice = notice(UiMessage.Kind.Done, "Saved the provenance record as ${displayName(uri)}.")) }
@@ -304,5 +360,10 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         scratch.deleteRecursively()
         PatchResultStore.clear(resultDir)
         super.onCleared()
+    }
+
+    private companion object {
+        /** Progress is reported about every megabyte, so a large copy updates the screen smoothly without flooding it. */
+        const val PROGRESS_STEP_BYTES = 1L shl 20
     }
 }

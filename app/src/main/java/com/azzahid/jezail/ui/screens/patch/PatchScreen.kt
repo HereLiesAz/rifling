@@ -18,6 +18,9 @@ import com.azzahid.jezail.ui.components.KeyValueRow
 import com.azzahid.jezail.ui.components.MonoText
 import com.azzahid.jezail.ui.components.OfferLabels
 import com.azzahid.jezail.ui.components.RiflingCard
+import com.azzahid.jezail.ui.model.PatchTaskKind
+import com.azzahid.jezail.ui.model.PatchTaskUi
+import com.azzahid.jezail.ui.components.percentLabel
 import com.azzahid.jezail.ui.components.RiflingOffer
 import com.azzahid.jezail.ui.components.SectionHeader
 import com.azzahid.jezail.ui.components.TitleText
@@ -65,20 +68,41 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         }
         item {
             StepCard(1, "APK", state.apk?.name ?: "No APK chosen") {
-                RiflingOffer("Choose the APK to patch", OfferLabels(if (state.apk == null) "Choose APK" else "Choose another APK"), actions.onChooseApk)
+                val task = state.task.of(PatchTaskKind.Apk)
+                RiflingOffer(
+                    "Choose the APK to patch",
+                    OfferLabels(if (state.apk == null) "Choose APK" else "Choose another APK", progress = task.words()),
+                    actions.onChooseApk,
+                    phase = task.phase(),
+                    progress = task?.fraction,
+                )
             }
         }
         item {
             StepCard(2, "Patch set", state.patchSet?.let { "${it.id}: ${it.operations} operations" } ?: "No patch set chosen") {
                 state.patchSet?.let { Hint(it.description) }
                 state.patchSetError?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
-                RiflingOffer("Choose the patch set document", OfferLabels(if (state.patchSet == null) "Choose patch set" else "Choose another"), actions.onChoosePatchSet)
+                val task = state.task.of(PatchTaskKind.PatchSet)
+                RiflingOffer(
+                    "Choose the patch set document",
+                    OfferLabels(if (state.patchSet == null) "Choose patch set" else "Choose another", progress = task.words()),
+                    actions.onChoosePatchSet,
+                    phase = task.phase(),
+                    progress = task?.fraction,
+                )
                 Hint("A JSON document that names the exact bytes or entries it changes.")
             }
         }
         item {
             StepCard(3, "Signing", state.keystore?.name ?: "No keystore: the build will be unsigned") {
-                RiflingOffer("Choose a PKCS#12 keystore", OfferLabels(if (state.keystore == null) "Choose keystore" else "Choose another"), actions.onChooseKeystore)
+                val task = state.task.of(PatchTaskKind.Keystore)
+                RiflingOffer(
+                    "Choose a PKCS#12 keystore",
+                    OfferLabels(if (state.keystore == null) "Choose keystore" else "Choose another", progress = task.words()),
+                    actions.onChooseKeystore,
+                    phase = task.phase(),
+                    progress = task?.fraction,
+                )
                 if (state.keystore != null) {
                     ConveyField(value = typed, onValueChange = { typed = it }, label = "Keystore passphrase", masked = true)
                     ConveyField(value = alias, onValueChange = { alias = it }, label = "Key alias (only if the keystore holds several)")
@@ -93,10 +117,11 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 SectionHeader("4  Build")
                 RiflingOffer(
                     purpose = "Build the patched APK",
-                    labels = OfferLabels("Build patched APK", progress = "Building"),
+                    labels = OfferLabels("Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
                     onInvoke = { actions.onBuild(SigningSecrets(typed, alias)); typed = "" },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                    progress = state.task.of(PatchTaskKind.Build)?.fraction,
                     blocked = !ready,
                     fullWidth = true,
                 )
@@ -105,13 +130,20 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
             }
         }
         state.result?.let { result ->
-            item { ResultCard(result, state.canSave, actions) }
+            item { ResultCard(result, state.canSave, state.task.of(PatchTaskKind.Save), actions) }
         }
         if (state.apk != null || state.patchSet != null || state.keystore != null || state.result != null) {
             item { DiscardCard(unsavedResult = state.result != null && state.canSave, onDiscard = actions.onDiscard) }
         }
     }
 }
+
+/** The running step if it is [kind], else null: only the control that started a step shows it. */
+private fun PatchTaskUi?.of(kind: PatchTaskKind): PatchTaskUi? = this?.takeIf { it.kind == kind }
+
+private fun PatchTaskUi?.phase(): ConveyOfferPhase = if (this != null) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite
+
+private fun PatchTaskUi?.words(fallback: String = "Working"): String = if (this == null) fallback else percentLabel(label, fraction)
 
 @Composable
 private fun StepCard(number: Int, title: String, status: String, content: @Composable () -> Unit) {
@@ -123,7 +155,7 @@ private fun StepCard(number: Int, title: String, status: String, content: @Compo
 }
 
 @Composable
-private fun ResultCard(result: PatchResultUi, canSave: Boolean, actions: PatchActions) {
+private fun ResultCard(result: PatchResultUi, canSave: Boolean, saving: PatchTaskUi?, actions: PatchActions) {
     RiflingCard {
         SectionHeader("Result")
         TitleText(if (result.signed) "Built and signed" else "Built, unsigned", style = RiflingType.Title)
@@ -137,8 +169,11 @@ private fun ResultCard(result: PatchResultUi, canSave: Boolean, actions: PatchAc
             result.comparison.forEach { Text(it, style = RiflingType.Body) }
         }
         if (canSave) {
-            RiflingOffer("Save the patched APK", OfferLabels("Save patched APK"), actions.onSaveApk, weight = ConveyWeight.Primary, fullWidth = true)
-            RiflingOffer("Save the provenance record", OfferLabels("Save provenance"), actions.onSaveProvenance)
+            RiflingOffer(
+                "Save the patched APK", OfferLabels("Save patched APK", progress = saving.words("Saving")), actions.onSaveApk,
+                weight = ConveyWeight.Primary, fullWidth = true, phase = saving.phase(), progress = saving?.fraction,
+            )
+            RiflingOffer("Save the provenance record", OfferLabels("Save provenance", progress = "Saving"), actions.onSaveProvenance, phase = saving.phase())
             Hint("The provenance records the input and output hashes, every change and the signer. The patched APK exists only until you leave or discard.")
         }
     }

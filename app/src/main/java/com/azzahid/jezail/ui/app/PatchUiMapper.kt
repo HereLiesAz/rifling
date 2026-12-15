@@ -7,6 +7,7 @@ import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import com.azzahid.jezail.core.data.models.PatchProvenance
 import com.azzahid.jezail.ui.model.PatchResultUi
+import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.PatchSetUi
 import com.azzahid.jezail.ui.model.PatchUiState
 import com.azzahid.jezail.ui.model.PickedFile
@@ -40,6 +41,8 @@ data class PatchWorkspaceState(
     val provenance: PatchProvenance? = null,
     val comparison: BuildComparison? = null,
     val notice: PatchNotice? = null,
+    /** The step that is running and how far it has got; null when none is. */
+    val task: PatchTaskUi? = null,
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -75,6 +78,7 @@ internal object PatchUiMapper {
         error = state.error,
         result = state.provenance?.let { result(it, state.comparison) },
         canSave = state.provenance != null,
+        task = state.task,
     )
 
     fun result(provenance: PatchProvenance, comparison: BuildComparison?): PatchResultUi = PatchResultUi(

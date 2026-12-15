@@ -43,6 +43,9 @@ data class CallOptionsUi(
     val targets: String = "",
     val network: Boolean = true,
     val problem: String? = null,
+    /** While the injector installs: the step ("Downloading") and how far the whole install has got, 0 to 1. */
+    val installStage: String? = null,
+    val installProgress: Float? = null,
 )
 
 /** The three opt-in captures. [uiAvailable] is false unless the chosen app is debuggable and accessibility is connected. */

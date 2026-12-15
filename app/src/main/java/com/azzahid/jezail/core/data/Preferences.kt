@@ -19,6 +19,9 @@ object Preferences {
     const val DEFAULT_ARCHIVE_RETENTION = 20
     private const val KEY_DEBUG_MODE = "debug_mode_requested"
     private const val KEY_DEBUG_MODE_PENDING_OFF = "debug_mode_pending_disable"
+    private const val KEY_UPDATE_CHECKS = "update_checks_enabled"
+    private const val KEY_UPDATE_LAST = "update_last_check"
+    private const val KEY_UPDATE_SKIPPED = "update_skipped_version"
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -87,4 +90,19 @@ object Preferences {
     var debugModePendingDisable: Boolean
         get() = prefs.getBoolean(KEY_DEBUG_MODE_PENDING_OFF, false)
         set(value) = prefs.edit().putBoolean(KEY_DEBUG_MODE_PENDING_OFF, value).apply()
+
+    /** Look for a newer release when the app opens (at most every 12 hours) and offer it. On by default; it is one request to GitHub. */
+    var updateChecksEnabled: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_CHECKS, true)
+        set(value) = prefs.edit().putBoolean(KEY_UPDATE_CHECKS, value).apply()
+
+    /** When a check last completed, epoch milliseconds; 0 when never. */
+    var updateLastCheck: Long
+        get() = prefs.getLong(KEY_UPDATE_LAST, 0L)
+        set(value) = prefs.edit().putLong(KEY_UPDATE_LAST, value).apply()
+
+    /** The version the user chose to skip; a newer one is offered again. Empty when none. */
+    var updateSkippedVersion: String
+        get() = prefs.getString(KEY_UPDATE_SKIPPED, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_UPDATE_SKIPPED, value).apply()
 }

@@ -60,6 +60,8 @@ data class RecordInputs(
     val callTargets: String = "",
     val callNetwork: Boolean = true,
     val injector: InjectorUi = InjectorUi.Unknown,
+    val injectorStage: String? = null,
+    val injectorProgress: Float? = null,
     val archived: List<ArchiveEntry> = emptyList(),
     /** `recorder.message`: blank when there is none. */
     val message: String = "",
@@ -127,6 +129,8 @@ object RecordUiMapper {
                     targets = i.callTargets,
                     network = i.callNetwork,
                     problem = RecordCommands.callConfig(i.callTargets, i.callNetwork).problem().takeIf { i.captureCalls && i.rootGranted },
+                    installStage = i.injectorStage,
+                    installProgress = i.injectorProgress,
                 ),
             ),
             recording = if (phase == RecordPhase.Recording && session != null) recording(session, i.apps) else null,
