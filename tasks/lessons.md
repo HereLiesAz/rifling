@@ -19,3 +19,4 @@ Patterns that cost time once. Review at session start.
 - Nothing compiles locally, so a type slip in a test costs a CI round trip (`listOf(null, emptyList())` could not infer its element type). Give mixed null/empty literal lists an explicit type, and re-read each new test file for inference holes before pushing.
 - The CI concurrency group keeps one pending run: pushing again while a run is in flight cancels the pending (intermediate) run. Batch local commits and push once per finished run.
 - Ktor `testApplication { application { ... } }` runs its block lazily: anything captured from it is unset until `startApplication()` (or the first request) has run.
+- Adding defaulted function-typed parameters after an existing trailing-lambda parameter rebinds every `f(x) { ... }` call to the new last parameter. Put new defaulted parameters before the lambda that callers pass trailing.

@@ -184,7 +184,7 @@ class McpDiagnosticProtocolTest {
                              list: suspend () -> List<com.azzahid.jezail.core.data.ArchiveEntry> = { emptyList() }) =
         McpDiagnosticProtocol.handle(
             """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}""",
-            { report }, load, list)!!
+            loadArchived = load, listArchived = list, loadReport = { report })!!
 
     @Test fun archiveListIsEmptyByDefaultAndListsIdsWithoutContent() = runBlocking {
         val none = call("rifling_archive_list", "{}")["result"]!!.jsonObject["structuredContent"]!!.jsonObject
@@ -198,7 +198,7 @@ class McpDiagnosticProtocolTest {
 
     @Test fun archiveListRejectsArgumentsAndIsBounded() = runBlocking {
         val bad = McpDiagnosticProtocol.handle(
-            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_archive_list","arguments":{"x":1}}}""", { report })!!
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_archive_list","arguments":{"x":1}}}""") { report }!!
         assertEquals(-32602, bad["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         val many = List(80) { entry("123e4567-e89b-42d3-a456-%012d".format(it)) }
         val listed = call("rifling_archive_list", "{}", list = { many })["result"]!!.jsonObject["structuredContent"]!!.jsonObject

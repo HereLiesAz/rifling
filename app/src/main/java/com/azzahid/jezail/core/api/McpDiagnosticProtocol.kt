@@ -35,9 +35,9 @@ internal object McpDiagnosticProtocol {
     /** A missing response denotes a notification, never a fabricated tool result. */
     suspend fun handle(
         body: String,
-        loadReport: suspend () -> DiagnosticSession?,
         loadArchived: suspend (String) -> DiagnosticSession? = { null },
         listArchived: suspend () -> List<ArchiveEntry> = { emptyList() },
+        loadReport: suspend () -> DiagnosticSession?,
     ): JsonObject? {
         val request = try { Json.parseToJsonElement(body) } catch (_: Exception) {
             return error(JsonNull, -32700, "Parse error")
