@@ -1,0 +1,102 @@
+package com.azzahid.jezail.ui.app.record
+
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
+import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.DiagnosticTarget
+import com.azzahid.jezail.core.services.ImportKind
+import com.azzahid.jezail.ui.model.UiMessage
+
+/** What pressing Record does: start, or say why not. */
+sealed interface StartPlan {
+    data class Start(val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean) : StartPlan
+    data class Refuse(val notice: RecordNotice) : StartPlan
+}
+
+/** What flipping one of the two opt-ins does: apply the new value, or say what is missing. Turning one off always applies. */
+sealed interface TogglePlan {
+    data class Apply(val value: Boolean) : TogglePlan
+    data class Refuse(val notice: RecordNotice) : TogglePlan
+}
+
+/** What pressing an import row does: open the document picker, read directly, or say why not. */
+sealed interface ImportPlan {
+    data class Pick(val kind: ImportKind, val mimeTypes: List<String>) : ImportPlan
+    data class Read(val kind: ImportKind) : ImportPlan
+    data class Refuse(val notice: RecordNotice) : ImportPlan
+}
+
+/** What pressing Export does: open the "save as" picker under [fileName], or say why not. */
+sealed interface ExportPlan {
+    data class Pick(val fileName: String) : ExportPlan
+    data class Refuse(val notice: RecordNotice) : ExportPlan
+}
+
+/**
+ * The decisions behind the Record screen's buttons, with no Android in them. Each says what to do or why not, in the same order the
+ * old screen checked: the app first, then what the build allows, then the opt-ins. The recorder's admission rules (`RecorderRules`)
+ * still decide last and report their own reasons; nothing here replaces them.
+ */
+object RecordCommands {
+
+    private fun attention(text: String, action: NoticeAction? = null) = RecordNotice(UiMessage.Kind.Attention, text, action)
+
+    fun planStart(apps: List<DiagnosticTarget>, selectedPackage: String?, captureUi: Boolean, captureLogcat: Boolean): StartPlan {
+        if (selectedPackage == null) return StartPlan.Refuse(attention("Choose an app to record first."))
+        val target = apps.firstOrNull { it.app.packageName == selectedPackage }
+            ?: return StartPlan.Refuse(attention("That app is not in the list any more. Refresh the list and choose it again.", NoticeAction.RefreshApps))
+        if (target.buildKind == null) {
+            return StartPlan.Refuse(
+                RecordNotice(
+                    UiMessage.Kind.Problem,
+                    "The build of ${target.app.name} could not be read, so what can be recorded is not known. Refresh the list or pick another app.",
+                    NoticeAction.RefreshApps,
+                )
+            )
+        }
+        return StartPlan.Start(selectedPackage, captureUi && target.buildKind == DiagnosticBuildKind.DEBUGGABLE, captureLogcat)
+    }
+
+    fun planLogcat(on: Boolean, rootGranted: Boolean): TogglePlan = when {
+        !on -> TogglePlan.Apply(false)
+        !rootGranted -> TogglePlan.Refuse(attention("Logcat needs root, and root is not available. Grant root to Rifling, then switch this on."))
+        else -> TogglePlan.Apply(true)
+    }
+
+    fun planUiEvents(on: Boolean, selected: DiagnosticTarget?, accessibilityConnected: Boolean): TogglePlan = when {
+        !on -> TogglePlan.Apply(false)
+        selected?.buildKind != DiagnosticBuildKind.DEBUGGABLE -> TogglePlan.Refuse(
+            attention(
+                if (selected == null) "Choose a debuggable app first. UI events are only recorded for debuggable builds."
+                else "UI events are only recorded for debuggable builds, and ${selected.app.name} is not one."
+            )
+        )
+        !accessibilityConnected -> TogglePlan.Refuse(
+            attention("UI events need the accessibility service. Turn it on in Settings, then switch this on.", NoticeAction.OpenAccessibilitySettings)
+        )
+        else -> TogglePlan.Apply(true)
+    }
+
+    fun planImport(kind: ImportKind, ctx: ImportContext?, exported: Boolean): ImportPlan {
+        if (ctx == null || !ctx.session.stopped) {
+            return ImportPlan.Refuse(attention("Stop the recording before adding evidence to it."))
+        }
+        if (exported) {
+            return ImportPlan.Refuse(attention("This recording was exported, so it cannot take more evidence. Clear it and record again to add some."))
+        }
+        val blocked = RecordImports.blockedReason(kind, ctx)
+        val mimeTypes = RecordImports.spec(kind).mimeTypes
+        return when {
+            blocked != null -> ImportPlan.Refuse(attention(blocked))
+            mimeTypes == null -> ImportPlan.Read(kind)
+            else -> ImportPlan.Pick(kind, mimeTypes)
+        }
+    }
+
+    fun planExport(session: DiagnosticSession?, exported: Boolean, exporting: Boolean, importing: Boolean): ExportPlan = when {
+        session == null || !session.stopped -> ExportPlan.Refuse(attention("Stop the recording before exporting it."))
+        exported -> ExportPlan.Refuse(attention("This recording was already exported."))
+        exporting -> ExportPlan.Refuse(attention("An export is already running."))
+        importing -> ExportPlan.Refuse(attention("Wait for the current import to finish, then export."))
+        else -> ExportPlan.Pick(RecordFormat.exportName(session.startedAtEpochMillis))
+    }
+}

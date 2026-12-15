@@ -1,0 +1,235 @@
+package com.azzahid.jezail.ui.screens.bridge
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.azzahid.jezail.ui.components.Hint
+import com.azzahid.jezail.ui.components.HoldAction
+import com.azzahid.jezail.ui.components.KeyValueRow
+import com.azzahid.jezail.ui.components.MonoText
+import com.azzahid.jezail.ui.components.OfferLabels
+import com.azzahid.jezail.ui.components.RiflingCard
+import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.SectionHeader
+import com.azzahid.jezail.ui.components.SwitchRow
+import com.azzahid.jezail.ui.components.TitleText
+import com.azzahid.jezail.ui.design.RiflingPalette
+import com.azzahid.jezail.ui.design.RiflingType
+import com.azzahid.jezail.ui.model.AdbUi
+import com.azzahid.jezail.ui.model.BridgeUiState
+import com.azzahid.jezail.ui.model.RootState
+import com.azzahid.jezail.ui.model.ServerPhase
+import compose.conveyance.ConveyWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import compose.conveyance.foundation.ConveyDisclosure
+import compose.conveyance.foundation.ConveyField
+import compose.conveyance.foundation.ConveyOfferPhase
+
+/** Every action the Bridge screen can ask for. The adapter implements them; the screen never touches Android. */
+data class BridgeActions(
+    val onStart: () -> Unit,
+    val onStop: () -> Unit,
+    val onRestart: () -> Unit,
+    val onCopy: (label: String, text: String) -> Unit,
+    val onToggleExposure: (Boolean) -> Unit,
+    val onToggleStartOnBoot: (Boolean) -> Unit,
+    val onRegeneratePin: () -> Unit,
+    val onStartAdb: () -> Unit,
+    val onStopAdb: () -> Unit,
+    val onSavePort: (Int) -> Unit,
+)
+
+/**
+ * Bridge: the device as a server. Answers whether it is up, where, who can reach it and how to connect a computer. One Heroic action
+ * (start or stop). Messages (root missing, start failures) are shown by the shell's notice slot, not here.
+ */
+@Composable
+fun BridgeScreen(state: BridgeUiState, actions: BridgeActions, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item { StatusSection(state, actions) }
+        item { ConnectSection(state, actions) }
+        item { NetworkSection(state, actions) }
+        item { AdbSection(state, actions) }
+        item { StartupSection(state, actions) }
+    }
+}
+
+private fun ServerPhase.label(): String = when (this) {
+    ServerPhase.Stopped -> "Stopped"
+    ServerPhase.Starting -> "Starting"
+    ServerPhase.Running -> "Running"
+    ServerPhase.Stopping -> "Stopping"
+    is ServerPhase.Failed -> "Could not start"
+}
+
+@Composable
+private fun StatusSection(state: BridgeUiState, actions: BridgeActions) {
+    val running = state.server == ServerPhase.Running
+    val busy = state.server == ServerPhase.Starting || state.server == ServerPhase.Stopping
+    val rootMissing = state.root != RootState.Granted && !running
+    RiflingCard {
+        SectionHeader("Bridge")
+        Text(state.server.label(), style = RiflingType.Title, color = if (state.server is ServerPhase.Failed) RiflingPalette.Danger else RiflingPalette.OnSurface)
+        if (running && state.address != null) {
+            MonoText(state.address, style = RiflingType.MonoMedium)
+            RiflingOffer("Copy the bridge address", OfferLabels("Copy address"), { actions.onCopy("Bridge address", state.address) })
+        } else {
+            Hint(
+                when {
+                    state.server is ServerPhase.Failed -> state.server.reason
+                    state.root == RootState.Checking -> "Checking for root."
+                    rootMissing -> "Root is needed to start the bridge."
+                    else -> "The bridge serves the web interface, the REST API and the MCP endpoint from this device."
+                }
+            )
+        }
+        RiflingOffer(
+            purpose = if (running) "Stop the bridge" else "Start the bridge",
+            labels = if (running) OfferLabels("Stop bridge", progress = "Stopping") else OfferLabels("Start bridge", progress = "Starting"),
+            onInvoke = if (running) actions.onStop else actions.onStart,
+            weight = ConveyWeight.Heroic,
+            phase = if (busy) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+            blocked = rootMissing,
+            fullWidth = true,
+        )
+    }
+}
+
+@Composable
+private fun ConnectSection(state: BridgeUiState, actions: BridgeActions) {
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    val running = state.server == ServerPhase.Running
+    ConveyDisclosure(title = "Connect a computer", expanded = expanded, onToggle = { expanded = !expanded }) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Hint("1. Start the bridge.   2. On the computer, open the pairing page.   3. Enter the PIN.")
+            if (running && state.address != null) {
+                MonoText("${state.address}/pair")
+                RiflingOffer("Copy the pairing address", OfferLabels("Copy pairing address"), { actions.onCopy("Pairing address", "${state.address}/pair") })
+            } else {
+                Hint("The pairing address appears here once the bridge is running.")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Hint("Pairing PIN")
+                    MonoText(if (revealed) state.pin else "••••••", style = RiflingType.MonoLarge)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RiflingOffer("Show or hide the PIN", OfferLabels(if (revealed) "Hide PIN" else "Show PIN"), { revealed = !revealed })
+                RiflingOffer("Copy the PIN", OfferLabels("Copy PIN"), { actions.onCopy("Pairing PIN", state.pin) })
+            }
+            Hint("MCP clients need the bearer token that the pairing page returns.")
+            RegeneratePin(actions.onRegeneratePin)
+        }
+    }
+}
+
+@Composable
+private fun RegeneratePin(onConfirm: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TitleText("Regenerate PIN")
+        Hint("Revokes every paired computer and stops the Frida server. Hold to confirm.")
+        HoldAction(label = "Hold to regenerate", confirmLabel = "Regenerate PIN", onConfirm = onConfirm)
+    }
+}
+
+@Composable
+private fun NetworkSection(state: BridgeUiState, actions: BridgeActions) {
+    val running = state.server == ServerPhase.Running
+    RiflingCard {
+        SectionHeader("Network")
+        SwitchRow(
+            title = "Reachable from other devices",
+            hint = if (state.exposed) "Any device on this network can reach the bridge; the PIN and token still protect it."
+            else "Only this device can reach the bridge.",
+            checked = state.exposed,
+            onCheckedChange = actions.onToggleExposure,
+        )
+        if (running) {
+            KeyValueRow("Port", state.port.toString(), mono = true)
+            Hint("A change to this setting applies when the bridge restarts.")
+            RiflingOffer("Restart the bridge", OfferLabels("Restart bridge"), actions.onRestart)
+        } else {
+            PortEditor(state.port, actions.onSavePort)
+        }
+    }
+}
+
+/** The bridge port, editable only while the bridge is stopped. Save is blocked, with the reason printed, until the value is valid and changed. */
+@Composable
+private fun PortEditor(port: Int, onSave: (Int) -> Unit) {
+    var draft by rememberSaveable(port) { mutableStateOf(port.toString()) }
+    val parsed = draft.toIntOrNull()
+    val valid = parsed != null && parsed in 1024..65535
+    val changed = parsed != port
+    ConveyField(
+        value = draft,
+        onValueChange = { draft = it.filter(Char::isDigit).take(5) },
+        label = "Port (1024 to 65535)",
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
+    if (!valid) Hint("Enter a whole number from 1024 to 65535.")
+    if (changed) {
+        RiflingOffer("Save the port", OfferLabels("Save port"), { parsed?.let(onSave) }, blocked = !valid)
+    }
+}
+
+@Composable
+private fun AdbSection(state: BridgeUiState, actions: BridgeActions) {
+    val adb: AdbUi = state.adb
+    val canStart = state.exposed && state.root == RootState.Granted
+    RiflingCard {
+        SectionHeader("ADB over TCP")
+        Text(if (adb.running) "Running on port ${adb.port}" else "Stopped", style = RiflingType.Title)
+        Hint("A separate service from the bridge. While it runs, any device on the network can try to connect on this port; adb key authorisation is the only protection. Stopping it ends your own adb session too.")
+        adb.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
+        if (adb.running) {
+            HoldAction(label = "Hold to stop ADB", confirmLabel = "Stop ADB", onConfirm = actions.onStopAdb, destructive = false)
+        } else {
+            RiflingOffer(
+                purpose = "Start ADB over TCP",
+                labels = OfferLabels("Start ADB", progress = "Starting"),
+                onInvoke = actions.onStartAdb,
+                phase = if (adb.busy) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                blocked = !canStart,
+            )
+            if (!canStart) {
+                Hint(if (state.root != RootState.Granted) "Root is needed." else "Turn on \"Reachable from other devices\" first: ADB over TCP is reachable from the network.")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartupSection(state: BridgeUiState, actions: BridgeActions) {
+    RiflingCard {
+        SectionHeader("Startup and tools")
+        SwitchRow(
+            title = "Start at boot",
+            hint = "Start the bridge when the phone starts. Off by default.",
+            checked = state.startOnBoot,
+            onCheckedChange = actions.onToggleStartOnBoot,
+        )
+        KeyValueRow("Frida server", if (state.frida.running) "Running${state.frida.port?.let { " on port $it" } ?: ""}" else "Stopped")
+        KeyValueRow("Pinned version", state.frida.version, mono = true)
+        Hint("Frida stops with the bridge and when the PIN is regenerated.")
+    }
+}

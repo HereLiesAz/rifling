@@ -2,7 +2,7 @@
 
 See also [capability status](capability-status.md) for the audit matrix against the current code.
 
-This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a physical device or emulator.** Unit tests run in CI on the JVM; instrumented tests are compiled but not executed (see the capability audit's completion protocol).
+This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a device or emulator beyond three observations: the published release APK installs, launches and stays up on an x86_64 emulator (post-release smoke test, 2.0.10); the few instrumented tests pass on an API 34 x86_64 emulator; and the owner's screenshots of the app running on a rooted device (2026-12-15) show the main screen rendering with services stopped until root is granted.** Unit tests run in CI on the JVM; instrumented tests run in CI on one x86_64 emulator (API 34) and are few (see the capability audit's completion protocol).
 
 ## Build configuration
 
@@ -17,7 +17,7 @@ This page states what the build configuration and the code support, and what has
 
 | Android version | arm64-v8a | x86_64 | Verified |
 |---|---|---|---|
-| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | Defined, not yet green: the Android CI `emulator-test` job runs the instrumented tests on an x86_64 emulator (API 34 on pushes and pull requests; API 24, 29, 31, 34 and 36 on a manual run with `emulator_matrix`). The instrumented tests are few and none has ever executed, so a pass would prove little. arm64 is not covered by CI at all. |
+| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | Green once on `main` (7f908b9): the Android CI `emulator-test` job runs the instrumented tests on an x86_64 emulator (API 34 on pushes and pull requests; API 24, 29, 31, 34 and 36 on a manual run with `emulator_matrix`). The instrumented tests are few, so the pass proves little. arm64 is not covered by CI at all. |
 
 ## What each target build type can provide
 

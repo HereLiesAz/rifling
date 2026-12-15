@@ -114,7 +114,7 @@ android {
 }
 
 dependencies {
-    implementation("com.github.HereLiesAz.convey:convey:0.8.11")
+    implementation("com.github.HereLiesAz.convey:convey:0.8.13")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx.v290)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
@@ -125,6 +125,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.core)
 
     implementation(libs.libsu.core)

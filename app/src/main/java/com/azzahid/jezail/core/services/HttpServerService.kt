@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.Binder
 import android.os.Build.VERSION.SDK_INT
 import android.os.Build.VERSION_CODES.O
 import android.os.IBinder
@@ -21,10 +20,10 @@ import com.azzahid.jezail.core.api.buildServer
 import com.azzahid.jezail.core.api.serverBindHost
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
-import com.azzahid.jezail.core.data.models.ServerStatus
 import com.azzahid.jezail.core.utils.getLocalIpAddress
 import com.azzahid.jezail.features.managers.AuthManager
 import com.azzahid.jezail.features.managers.FridaManager
+import kotlinx.coroutines.flow.StateFlow
 
 class HttpServerService : Service() {
 
@@ -37,9 +36,13 @@ class HttpServerService : Service() {
         private const val EXTRA_PORT = "port"
         private const val DEFAULT_PORT = 8080
 
-        val defaultServerStatus = ServerStatus(
-            isRunning = false, port = DEFAULT_PORT, ipAddress = "Unknown", url = null
-        )
+        private val board = ServerReportBoard()
+
+        /**
+         * What the service says about itself, for the UI. In-process, so it needs no binding: the UI used to bind and read a status
+         * that answered with the default port when stopped, which overwrote the saved port.
+         */
+        val reports: StateFlow<ServerReport> get() = board.report
 
         private fun startService(context: Context, action: String, port: Int) {
             val intent = Intent(context, HttpServerService::class.java).apply {
@@ -52,28 +55,23 @@ class HttpServerService : Service() {
                 Log.d(TAG, "Requested to $action")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to $action service", e)
+                if (action == ACTION_START_SERVER) {
+                    board.publish(ServerState.Failed("Android would not start the bridge service: ${e.message ?: e::class.simpleName}."))
+                }
             }
         }
 
-        fun start(context: Context, port: Int = DEFAULT_PORT) =
-            startService(context, ACTION_START_SERVER, port)
+        fun start(context: Context, port: Int) = startService(context, ACTION_START_SERVER, port)
 
         fun stop(context: Context) = startService(context, ACTION_STOP_SERVER, DEFAULT_PORT)
-
-
     }
 
     private var port = DEFAULT_PORT
     private var httpServer = buildServer(port)
     private var isServerRunning = false
     private var bindHost = LOOPBACK_HOST
-    private val binder = HttpServerBinder()
 
-    inner class HttpServerBinder : Binder() {
-        fun getService() = this@HttpServerService
-    }
-
-    override fun onBind(intent: Intent): IBinder = binder
+    override fun onBind(intent: Intent): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -83,7 +81,8 @@ class HttpServerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START_SERVER -> startHttpServer(intent.getIntExtra(EXTRA_PORT, port))
+            // The notification's Restart carries no port: the saved one is the truth, not whatever this instance last used.
+            ACTION_START_SERVER -> startHttpServer(intent.getIntExtra(EXTRA_PORT, Preferences.serverPort))
             ACTION_STOP_SERVER -> stopHttpServer()
         }
         return START_STICKY
@@ -91,6 +90,7 @@ class HttpServerService : Service() {
 
     private fun startHttpServer(port: Int) {
         this.port = port
+        board.publish(ServerState.Starting)
         httpServer.stop()
         val host = serverBindHost(Preferences.exposeLan)
         AuthManager.ensureProvisioned()
@@ -100,11 +100,13 @@ class HttpServerService : Service() {
             Audit.record("server.start", "success", mapOf("host" to host, "port" to port.toString()))
             isServerRunning = true
             startForeground(NOTIFICATION_ID, createNotification(port))
+            board.publish(ServerState.Running(host, port))
             Log.i(TAG, "Server started on $host:$port")
         } catch (e: Exception) {
             isServerRunning = false
             Audit.record("server.start", "failure", mapOf("host" to host, "port" to port.toString()))
             Log.e(TAG, "Failed to start server on port $port", e)
+            board.publish(ServerState.Failed(StartFailure.reason(e, port)))
             startForeground(NOTIFICATION_ID, createNotification(port))
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -126,6 +128,7 @@ class HttpServerService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping server", e)
         } finally {
+            board.publish(ServerState.Stopped)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -188,9 +191,8 @@ class HttpServerService : Service() {
         Log.d(TAG, "Service destroyed")
         stopFridaOffMainThread()
         httpServer.stop(gracePeriodMillis = 1000, timeoutMillis = 5000)
+        // A failure stays on the board until the next start: it is the reason the user is looking at a stopped bridge.
+        if (board.report.value.state !is ServerState.Failed) board.publish(ServerState.Stopped)
         super.onDestroy()
     }
-
-    fun getServerStatus() = ServerAddress.status(isServerRunning, bindHost, port, ::getLocalIpAddress)
-
 }

@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.os.SystemClock
 import android.os.Build
+import android.util.AtomicFile
 import android.content.pm.ApplicationInfo
 import com.azzahid.jezail.core.data.models.DiagnosticUiEvent
 import com.azzahid.jezail.core.data.models.DiagnosticUiKind
@@ -84,10 +85,19 @@ internal class DiagnosticRecorder private constructor(private val application: A
     val exported = _exported.asStateFlow()
     private val _exportFailed = MutableStateFlow(false)
     val exportFailed = _exportFailed.asStateFlow()
+    private val _exportError = MutableStateFlow<String?>(null)
+    /** The exception's own message for the last failed export, when it had one; cleared by the next export or recording. */
+    val exportError = _exportError.asStateFlow()
     private val _importing = MutableStateFlow(false)
     val importing = _importing.asStateFlow()
     private val _importFailed = MutableStateFlow(false)
     val importFailed = _importFailed.asStateFlow()
+    private val _importKind = MutableStateFlow<ImportKind?>(null)
+    /** Which kind of evidence is being read right now; null when no import is running. */
+    val importKind = _importKind.asStateFlow()
+    private val _importFailure = MutableStateFlow<ImportFailure?>(null)
+    /** Which import failed last and why, until the next import starts or a new recording begins; null otherwise. */
+    val importFailure = _importFailure.asStateFlow()
     private var recording: Job? = null
     private var generation = 0L
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
@@ -104,7 +114,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private val _accessibilityConnected = MutableStateFlow(false)
     val accessibilityConnected = _accessibilityConnected.asStateFlow()
 
-    private val store = DiagnosticCheckpointStore(File(application.noBackupFilesDir, "diagnostic-session.json"))
+    private val checkpointFile = File(application.noBackupFilesDir, "diagnostic-session.json")
+    private val store = DiagnosticCheckpointStore(checkpointFile)
     private val archive = DiagnosticArchiveStore(File(application.noBackupFilesDir, "diagnostic-archive"))
     private val _restoring = MutableStateFlow(true)
     val restoring = _restoring.asStateFlow()
@@ -116,15 +127,21 @@ internal class DiagnosticRecorder private constructor(private val application: A
     val checkpointFailed = _checkpointFailed.asStateFlow()
     private var restoreJob: Job? = null
     private var checkpointRevision = 0L
-    private data class CheckpointRequest(val revision: Long, val checkpoint: DiagnosticCheckpoint)
+    /** [checkpoint] is the snapshot to write, or null to delete the checkpoint (after a discard). */
+    private data class CheckpointRequest(val revision: Long, val checkpoint: DiagnosticCheckpoint?)
     private val checkpoints = Channel<CheckpointRequest>(Channel.CONFLATED)
+    /** True from a discard until the recovery file is gone, so a failed deletion can be retried with no session in memory. */
+    private var clearPending = false
 
     init {
         // A single writer preserves order. Rapid updates may coalesce to the latest snapshot.
         scope.launch {
             for (request in checkpoints) {
                 val succeeded = try {
-                    withContext(Dispatchers.IO) { store.write(request.checkpoint) }
+                    withContext(Dispatchers.IO) {
+                        val checkpoint = request.checkpoint
+                        if (checkpoint != null) store.write(checkpoint) else deleteCheckpoint()
+                    }
                     true
                 } catch (e: CancellationException) {
                     throw e
@@ -134,10 +151,17 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 if (request.revision == checkpointRevision) {
                     _saving.value = false
                     _checkpointFailed.value = !succeeded
+                    if (request.checkpoint == null && succeeded) clearPending = false
                 }
             }
         }
         restoreCheckpoint()
+    }
+
+    /** Remove the recovery file and its backup, and fail if either remains. Call on an IO dispatcher. */
+    private fun deleteCheckpoint() {
+        AtomicFile(checkpointFile).delete()
+        check(!checkpointFile.exists() && !File(checkpointFile.path + ".bak").exists()) { "Could not delete the recovery checkpoint" }
     }
 
     /**
@@ -219,12 +243,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     private fun queueCheckpoint() {
-        val session = _session.value ?: return
+        val session = _session.value
+        if (session == null && !clearPending) return
         val revision = ++checkpointRevision
         _saving.value = true
         val queued = checkpoints.trySend(
             CheckpointRequest(
-                revision, DiagnosticCheckpoint(session = redacted(session).session, exported = _exported.value)
+                revision,
+                session?.let { DiagnosticCheckpoint(session = redacted(it).session, exported = _exported.value) }
             )
         ).isSuccess
         if (!queued) {
@@ -322,7 +348,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _message.value = "Could not load installed apps."
+                _message.value = RecorderMessages.APPS_FAILED
             } finally {
                 _loading.value = false
             }
@@ -331,14 +357,15 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Request a visible foreground recording; never start at boot or from accessibility. */
     fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false) {
-        if (!RecorderRules.mayRequestStart(flags())) return
+        // A refusal is reported in [message], never swallowed: the screen shows why nothing happened.
+        RecorderRules.startRefusal(flags())?.let { _message.value = it; return }
         val target = installedTarget(packageName)
         if (_apps.value.none { it.app.packageName == packageName } || target == null) {
-            _message.value = "Target is no longer an installed app."
+            _message.value = RecorderMessages.NOT_INSTALLED
             return
         }
         if (!DiagnosticRecordingService.notificationAvailable(application)) {
-            _message.value = "Enable recording notifications before recording."
+            _message.value = RecorderMessages.NOTIFICATIONS
             return
         }
         RecorderRules.captureRefusal(
@@ -351,7 +378,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         try {
             DiagnosticRecordingService.requestStart(application)
         } catch (_: Exception) {
-            cancelStart("Could not start foreground recording.")
+            cancelStart(RecorderMessages.FOREGROUND_FAILED)
             _serviceActive.value = false
         }
     }
@@ -366,7 +393,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val uid = target.uid
         if (installedTarget(packageName) != target || !DiagnosticRecordingService.notificationAvailable(application) ||
             (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE))) {
-            _message.value = "Recording prerequisites changed before startup."
+            _message.value = RecorderMessages.PREREQUISITES_CHANGED
             return false
         }
         _serviceActive.value = true
@@ -393,7 +420,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
             ))
         ))
         _exportFailed.value = false
+        _exportError.value = null
         _importFailed.value = false
+        _importFailure.value = null
         _message.value = ""
         val environment = object : SamplingEnvironment {
             override fun active() = generation == currentGeneration && _session.value?.stopped == false
@@ -463,7 +492,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     fun setAccessibilityConnected(connected: Boolean) {
         _accessibilityConnected.value = connected
         if (!connected && _session.value?.let { !it.stopped && it.uiEvents != null } == true) {
-            _message.value = "Recording stopped: accessibility disconnected."
+            _message.value = RecorderMessages.ACCESSIBILITY_LOST
             stop()
         }
     }
@@ -498,8 +527,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
      */
     fun importTrace(uri: Uri) {
         val snapshot = _session.value?.takeIf { it.traceReport == null && RecorderRules.mayModifyStopped(it, flags()) } ?: return
-        _importing.value = true
-        _importFailed.value = false
+        beginImport(ImportKind.TRACE)
         scope.launch {
             try {
                 val report = withContext(Dispatchers.IO) {
@@ -513,16 +541,34 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _importFailed.value = true
+            } catch (e: Exception) {
+                failImport(ImportKind.TRACE, e)
             } finally {
-                _importing.value = false
+                endImport()
             }
         }
     }
 
+    /** Mark an import as running and forget the previous failure. */
+    private fun beginImport(kind: ImportKind) {
+        _importing.value = true
+        _importFailed.value = false
+        _importFailure.value = null
+        _importKind.value = kind
+    }
+
+    private fun failImport(kind: ImportKind, error: Exception) {
+        _importFailed.value = true
+        _importFailure.value = ImportFailure(kind, error.message)
+    }
+
+    private fun endImport() {
+        _importing.value = false
+        _importKind.value = null
+    }
+
     /** Attach an explicitly selected external profile, independent of the timed trace. */
-    fun importFoldedProfile(uri: Uri) = attachStatic { snapshot ->
+    fun importFoldedProfile(uri: Uri) = attachStatic(ImportKind.CPU_PROFILE) { snapshot ->
         val profile = checkNotNull(application.contentResolver.openInputStream(uri)).use {
             DiagnosticFoldedProfileReader.read(it)
         }
@@ -536,7 +582,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Attach a supplied baseline; replacing it invalidates dependent comparison evidence. */
-    fun importArtifact(uri: Uri) = attachStatic { snapshot ->
+    fun importArtifact(uri: Uri) = attachStatic(ImportKind.BUILD_APK) { snapshot ->
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
             val inventory = StaticArtifactReader.read(scratch)
             val security = MyPackageManager.inspectArchiveSecurity(pm, scratch, snapshot.packageName)
@@ -551,7 +597,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
      * validated; each file is copied read-only into private scratch storage through root, read, and deleted.
      * Nothing is installed, modified or executed.
      */
-    fun importInstalledApkSet() = attachStatic { snapshot ->
+    fun importInstalledApkSet() = attachStatic(ImportKind.INSTALLED_APK_SET) { snapshot ->
         val packageName = snapshot.packageName
         val paths = InstalledApkPaths.validate(MyPackageManager.getApkPaths(packageName))
         val scratchDir = File(application.cacheDir, "apkset")
@@ -580,13 +626,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Attach a scenario document; the session is checked against it when exported. Replacing it is allowed. */
-    fun importScenario(uri: Uri) = attachStatic { snapshot ->
+    fun importScenario(uri: Uri) = attachStatic(ImportKind.SCENARIO) { snapshot ->
         val bytes = checkNotNull(application.contentResolver.openInputStream(uri)).use { ScenarioReader.readBounded(it) }
         snapshot.copy(scenario = ScenarioReader.read(bytes))
     }
 
     /** Attach the separately built candidate without modifying the baseline or either APK. */
-    fun importComparison(uri: Uri) = attachStatic { snapshot ->
+    fun importComparison(uri: Uri) = attachStatic(ImportKind.COMPARISON_APK) { snapshot ->
         requireNotNull(snapshot.staticArtifact?.buildFingerprint)
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
             val fingerprint = StaticArtifactReader.fingerprint(scratch)
@@ -617,7 +663,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Attach a mapping supplied by the developer. Its build association remains a claim. */
-    fun importMapping(uri: Uri) = attachStatic { snapshot ->
+    fun importMapping(uri: Uri) = attachStatic(ImportKind.MAPPING) { snapshot ->
         requireNotNull(snapshot.staticArtifact)
         val mapping = checkNotNull(application.contentResolver.openInputStream(uri)).use {
             StaticNameMappingReader.read(it)
@@ -626,20 +672,19 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Serialize static attachment with trace import and export, preserving the original on failure. */
-    private fun attachStatic(read: (DiagnosticSession) -> DiagnosticSession) {
+    private fun attachStatic(kind: ImportKind, read: (DiagnosticSession) -> DiagnosticSession) {
         val snapshot = _session.value?.takeIf { RecorderRules.mayModifyStopped(it, flags()) } ?: return
-        _importing.value = true
-        _importFailed.value = false
+        beginImport(kind)
         scope.launch {
             try {
                 val next = withContext(Dispatchers.IO) { read(snapshot) }
                 if (_session.value === snapshot) publish(next)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _importFailed.value = true
+            } catch (e: Exception) {
+                failImport(kind, e)
             } finally {
-                _importing.value = false
+                endImport()
             }
         }
     }
@@ -649,6 +694,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val snapshot = _session.value?.takeIf { RecorderRules.mayModifyStopped(it, flags()) } ?: return
         _exporting.value = true
         _exportFailed.value = false
+        _exportError.value = null
         scope.launch {
             try {
                 val exportedSession = withContext(Dispatchers.IO) {
@@ -671,11 +717,40 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 archiveQuietly(exportedSession)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 _exportFailed.value = true
+                _exportError.value = e.message
             } finally {
                 _exporting.value = false
             }
         }
+    }
+
+    /**
+     * Throw away the stopped, unexported recording and its recovery checkpoint, so a new recording can start. This ends the one-way
+     * trap of a session that can only be left by exporting it. Refused, with the reason in [message], whenever
+     * [RecorderRules.mayDiscard] says no. The audit log records the package and sample count, never content; the recovery file is
+     * deleted by the checkpoint writer, and a failed deletion shows as a checkpoint failure that [retryCheckpoint] repeats.
+     */
+    fun discard() {
+        val snapshot = _session.value
+        RecorderRules.discardRefusal(snapshot, flags())?.let { _message.value = it; return }
+        if (snapshot == null) return
+        Audit.record("diagnostic.discard", "success",
+            mapOf("package" to snapshot.packageName, "samples" to snapshot.samples.size.toString()))
+        clearPending = true
+        _session.value = null
+        _exported.value = false
+        _exportFailed.value = false
+        _exportError.value = null
+        _importFailed.value = false
+        _importFailure.value = null
+        _message.value = ""
+        queueCheckpoint()
+    }
+
+    /** Forget the last message once the screen has shown it. */
+    fun clearMessage() {
+        _message.value = ""
     }
 }
