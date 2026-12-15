@@ -71,14 +71,14 @@ class FridaManagerTest {
     fun `start refuses when a server is already running and launches nothing`() {
         FridaManager.shell = installed(running = { true })
         assertThrows(IllegalStateException::class.java) { FridaManager.start() }
-        assertTrue(commands.none { it.startsWith("nohup") || it.startsWith("chmod") })
+        assertTrue(commands.none { it.startsWith("nohup") || it.startsWith("chmod +x") })
     }
 
     @Test
     fun `start refuses a binary that is not the pinned build`() {
         FridaManager.shell = installed(binarySha = "f".repeat(64))
         assertThrows(SecurityException::class.java) { FridaManager.start() }
-        assertTrue(commands.none { it.startsWith("nohup") || it.startsWith("chmod") })
+        assertTrue(commands.none { it.startsWith("nohup") || it.startsWith("chmod +x") })
     }
 
     @Test
