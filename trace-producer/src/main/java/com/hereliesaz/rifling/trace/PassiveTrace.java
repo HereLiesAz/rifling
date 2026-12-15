@@ -59,6 +59,14 @@ public final class PassiveTrace {
             this.id = id;
             this.symbol = symbol;
         }
+
+        /** Named factories so a call site states its category; each is exactly {@code new Site(category, id, symbol)}. */
+        public static Site intent(int id, String symbol) { return new Site(Category.INTENT, id, symbol); }
+        public static Site broadcast(int id, String symbol) { return new Site(Category.BROADCAST, id, symbol); }
+        public static Site service(int id, String symbol) { return new Site(Category.SERVICE, id, symbol); }
+        public static Site file(int id, String symbol) { return new Site(Category.FILE, id, symbol); }
+        public static Site database(int id, String symbol) { return new Site(Category.DATABASE, id, symbol); }
+        public static Site network(int id, String symbol) { return new Site(Category.NETWORK, id, symbol); }
     }
 
     private static final class Event {
