@@ -264,7 +264,7 @@ object RecordEvidence {
         )
     }
 
-    private fun signatureLines(label: String, v: ApkSignatureVerification?): List<String> {
+    private fun signatureLines(label: String, v: ApkSignatureVerification?, alreadyListed: List<String>? = null): List<String> {
         if (v == null) return listOf("$label signature check not recorded. Add the APK again.")
         val status = when (v.status) {
             ApkSignatureStatus.VERIFIED -> "verified"
@@ -277,7 +277,7 @@ object RecordEvidence {
                     (if (v.verifiedSchemes.isNotEmpty()) " · schemes ${v.verifiedSchemes.joinToString { it.name }}" else "") +
                     (v.errorCount?.let { " · $it verifier errors" } ?: "")
             )
-            v.verifiedSignerSha256?.forEach { add("Verified signer SHA-256 $it") }
+            v.verifiedSignerSha256?.filter { alreadyListed == null || it !in alreadyListed }?.forEach { add("Verified signer SHA-256 $it") }
             add("A check is not a trust or install decision.")
         }
     }
@@ -299,7 +299,7 @@ object RecordEvidence {
         security.requestedPermissions?.take(4)?.forEach { lines += "  $it" }
         val signers = security.currentSignerSha256
         if (signers == null) lines += "Signer fingerprints unavailable." else signers.forEach { lines += "Signer SHA-256 $it" }
-        lines += signatureLines("Build APK", security.signatureVerification)
+        lines += signatureLines("Build APK", security.signatureVerification, security.currentSignerSha256)
         return section(
             "manifest", "Manifest and signature",
             "Declared settings of the build APK, as Android's parser read them",
@@ -359,7 +359,7 @@ object RecordEvidence {
             }
             "$word · ${it.path}"
         }
-        return section("comparison-entries", "First differences", "${RecordFormat.count(changed.size, "entry", "entries")} differ or could not be compared", lines)
+        return section("comparison-entries", "First differences", (if (changed.size == 1) "1 entry differs" else "${changed.size} entries differ") + " or could not be compared", lines)
     }
 
     private fun symbolKind(kind: String) = when (kind) {
@@ -563,7 +563,7 @@ object RecordEvidence {
                 (if (labelled.size > 1) " (+${labelled.size - 1} more kind)" else "") +
                 (if (shown.truncated) ", cut off" else "") + ": $frames"
         }
-        return section("trace-stacks", "Trace stack traces", "${RecordFormat.count(stacked.size, "event")} carry stack traces. Each shows its innermost frames.", lines)
+        return section("trace-stacks", "Trace stack traces", "${RecordFormat.count(stacked.size, "event")} ${if (stacked.size == 1) "carries" else "carry"} stack traces. Each shows its innermost frames.", lines)
     }
 
     private fun traceRecent(s: DiagnosticSession): EvidenceSectionUi? {
@@ -595,7 +595,7 @@ object RecordEvidence {
         val lines = result.results.map { r: AssertionResult -> "${if (r.passed) "Passed" else "Failed"} · ${describe(r.assertion)} · actual ${r.actual}" }
         return section(
             "scenario", "Scenario result",
-            "${spec.id}: " + if (failed == 0) "all ${result.results.size} expectations passed" else "$failed of ${result.results.size} expectations failed",
+            "${spec.id}: ${result.results.size - failed} of ${RecordFormat.count(result.results.size, "expectation")} passed",
             lines,
         )
     }

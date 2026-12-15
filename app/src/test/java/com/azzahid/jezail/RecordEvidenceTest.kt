@@ -178,10 +178,10 @@ class RecordEvidenceTest {
         val section = requireNotNull(full.section("timeline"))
         assertTrue(section.lines.contains("1.5 s · Bookmark: tapped login"))
         assertTrue(section.lines.contains("2.0 s · New process IDs: 101"))
+        assertTrue(section.lines.contains("3.0 s · Process IDs no longer seen: 100"))
         // The failing trace event is placed on the session clock: 100 ms into the report plus its 100 ms start offset.
         assertTrue(section.lines.contains("200 ms · Trace failure: java kotlin, site 1"))
-        val times = section.lines.map { it.substringBefore(" · ") }
-        assertEquals("200 ms", times.first())
+        assertEquals(listOf("200 ms", "1.5 s", "2.0 s", "3.0 s"), section.lines.map { it.substringBefore(" · ") })
         assertTrue(section.summary.contains("timed entries"))
     }
 
@@ -229,6 +229,8 @@ class RecordEvidenceTest {
         assertEquals("Requested permissions: 2", lines[3])
         assertTrue(lines.contains("  android.permission.CAMERA"))
         assertTrue(lines.contains("Signer SHA-256 $hashC"))
+        // The verified signer is the same one: it is not listed twice.
+        assertTrue(lines.none { it.startsWith("Verified signer") })
         assertTrue(lines.contains("Build APK signature check (Android API 34): verified · schemes V2, V3 · 0 verifier errors"))
         assertTrue(lines.contains("A check is not a trust or install decision."))
     }
@@ -269,6 +271,7 @@ class RecordEvidenceTest {
     @Test fun `first differences name each changed file`() {
         val section = requireNotNull(full.section("comparison-entries"))
         assertEquals("2 entries differ or could not be compared", section.summary)
+        assertEquals("1 entry differs or could not be compared", requireNotNull(full.copy(comparisonCandidate = RecordFixtures.fingerprint(sha = hashB, entries = listOf(BuildEntryFingerprint("AndroidManifest.xml", hashA), BuildEntryFingerprint("classes.dex", hashB)))).section("comparison-entries")).summary)
         assertEquals(listOf("Changed · classes.dex", "Added · classes2.dex"), section.lines)
     }
 
@@ -326,8 +329,9 @@ class RecordEvidenceTest {
     @Test fun `hot spots show inclusive and self weights with the mapping's names`() {
         val hot = requireNotNull(full.copy(staticMapping = RecordFixtures.mapping("leafA" to "com.x.Leaf")).section("profile-hotspots"))
         assertEquals("main · inclusive 100 · self 0", hot.lines[0])
-        assertEquals("work · inclusive 70 · self 0", hot.lines[1])
-        assertTrue(hot.lines.contains("leafA · inclusive 70 · self 70 · mapping: com.x.Leaf"))
+        // Equal inclusive weight: the one with more self weight first.
+        assertEquals("leafA · inclusive 70 · self 70 · mapping: com.x.Leaf", hot.lines[1])
+        assertEquals("work · inclusive 70 · self 0", hot.lines[2])
         assertTrue(hot.lines.contains("idle · inclusive 30 · self 30"))
     }
 
@@ -378,7 +382,7 @@ class RecordEvidenceTest {
 
     @Test fun `stack traces show the innermost frames and resolve native locations against the build`() {
         val section = requireNotNull(full.section("trace-stacks"))
-        assertEquals("1 event carry stack traces. Each shows its innermost frames.", section.summary)
+        assertEquals("1 event carries stack traces. Each shows its innermost frames.", section.summary)
         assertEquals(
             "#4 · call stack · site 3 · sample stack of 2 frames, cut off: " +
                 "${RecordFixtures.libArm} + 0x1004 = native_fn + 0x4 ← a.b.c:12",
@@ -399,7 +403,7 @@ class RecordEvidenceTest {
 
     @Test fun `a scenario is evaluated and each expectation shows its actual value`() {
         val section = requireNotNull(full.section("scenario"))
-        assertEquals("login-smoke: 1 of 3 expectations failed", section.summary)
+        assertEquals("login-smoke: 2 of 3 expectations passed", section.summary)
         assertEquals(
             listOf(
                 "Passed · samples at least 2 · actual 3",
@@ -409,7 +413,7 @@ class RecordEvidenceTest {
             section.lines,
         )
         val passing = full.copy(scenario = RecordFixtures.scenario(ScenarioAssertion("samples", min = 1)))
-        assertEquals("login-smoke: all 1 expectations passed", passing.section("scenario")!!.summary)
+        assertEquals("login-smoke: 1 of 1 expectation passed", passing.section("scenario")!!.summary)
         assertNull(RecordFixtures.stopped().section("scenario"))
     }
 

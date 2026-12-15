@@ -11,6 +11,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfile
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedStack
 import com.azzahid.jezail.core.data.models.DiagnosticProcess
+import com.azzahid.jezail.core.data.models.DiagnosticProcessChanges
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
 import com.azzahid.jezail.core.data.models.DiagnosticProfileSource
 import com.azzahid.jezail.core.data.models.DiagnosticSample
@@ -111,7 +112,7 @@ object RecordFixtures {
 
     /** Started at epoch 10000 / elapsed 1000, the same boot as [session]; a trace with a failing site and two parent links. */
     fun traceReport(artifactSha: String? = null) = DiagnosticTraceReport(
-        2, PACKAGE, 10_100L,
+        4, PACKAGE, 10_100L,
         listOf(
             DiagnosticTraceEvent(TraceCategory.JAVA_KOTLIN, 1, 0, durationNanos = 20_000, symbolName = "a.b.c"),
             DiagnosticTraceEvent(TraceCategory.NETWORK, 1, 50_000_000, parentEventIndex = 0),
@@ -128,7 +129,11 @@ object RecordFixtures {
     fun withTrace(artifactSha: String? = null) = DiagnosticSession(
         PACKAGE, 10_000L, stopped = true, startedAtElapsedRealtimeMillis = 1_000L, sessionId = "22222222-2222-2222-2222-222222222222",
         targetBuildKind = DiagnosticBuildKind.DEBUGGABLE,
-        samples = listOf(sample(1000, 100), sample(2000, 100, 101), sample(3000, 101)),
+        samples = listOf(
+            sample(1000, 100),
+            sample(2000, 100, 101).copy(processChanges = DiagnosticProcessChanges(listOf(101), emptyList())),
+            sample(3000, 101).copy(processChanges = DiagnosticProcessChanges(emptyList(), listOf(100))),
+        ),
         uiEvents = listOf(DiagnosticUiEvent(150, DiagnosticUiKind.CLICK), DiagnosticUiEvent(900, DiagnosticUiKind.SCROLL)),
         traceReport = traceReport(artifactSha),
         bookmarks = listOf(DiagnosticBookmark(1500, "tapped login")),
