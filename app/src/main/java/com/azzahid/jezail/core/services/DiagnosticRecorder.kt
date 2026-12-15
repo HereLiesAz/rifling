@@ -188,7 +188,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val outcome = try {
             withContext(Dispatchers.IO) {
                 archive.save(redacted(snapshot).session)
-                archive.enforceRetention(Preferences.archiveRetentionCount)
+                archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays))
             }
             "success"
         } catch (e: CancellationException) {
@@ -267,6 +267,24 @@ internal class DiagnosticRecorder private constructor(private val application: A
             }
             Audit.record("archive.retention", if (deleted == null) "failure" else "success",
                 mapOf("keep" to count.toString(), "deleted" to (deleted ?: 0).toString()))
+            refreshArchive()
+        }
+        return true
+    }
+
+    /**
+     * Set the age limit in days (0 = none) and apply it now: archived sessions older than that are deleted and the audit
+     * log records how many. Returns false, changing nothing, when [text] is not a whole number from 0 to 3650.
+     */
+    fun setArchiveMaxAgeDays(text: String): Boolean {
+        val days = ArchiveRetentionInput.parseDays(text) ?: return false
+        Preferences.archiveMaxAgeDays = days
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching { archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(days)).size }.getOrNull()
+            }
+            Audit.record("archive.retention", if (deleted == null) "failure" else "success",
+                mapOf("max_age_days" to days.toString(), "deleted" to (deleted ?: 0).toString()))
             refreshArchive()
         }
         return true
@@ -376,48 +394,35 @@ internal class DiagnosticRecorder private constructor(private val application: A
         _exportFailed.value = false
         _importFailed.value = false
         _message.value = ""
+        val environment = object : SamplingEnvironment {
+            override fun active() = generation == currentGeneration && _session.value?.stopped == false
+            override fun notificationAvailable() = DiagnosticRecordingService.notificationAvailable(application)
+            override fun uiObservationLost() = request.captureUi && !_accessibilityConnected.value
+            override fun targetChanged() = installedTarget(packageName) != target
+            override suspend fun queryProcesses() = withContext(Dispatchers.IO) {
+                if (installedTarget(packageName) != target) null
+                else runCatching { MyPackageManager.getDiagnosticProcessSnapshot(packageName, uid) }.getOrNull()
+            }
+            override fun now() = SystemClock.elapsedRealtime()
+            override fun record(sample: DiagnosticSample) {
+                _session.value?.append(sample)?.let { publish(it) }
+            }
+            override suspend fun afterSample(processes: com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot?) {
+                if (logcatCollector == null) return
+                val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
+                if (pids.isEmpty()) return
+                val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
+                val added = logcatCollector.accept(lines, pids.toSet())
+                val current = _session.value
+                val next = current?.withLogcat(added, logcatCollector.truncated)
+                if (next != null && next !== current && generation == currentGeneration) publish(next)
+            }
+            override fun say(message: String) { _message.value = message }
+            override suspend fun pause(millis: Long) = delay(millis)
+        }
         recording = scope.launch {
             try {
-                while (generation == currentGeneration && _session.value?.stopped == false) {
-                    if (!DiagnosticRecordingService.notificationAvailable(application)) {
-                        _message.value = "Recording stopped: notifications unavailable."
-                        break
-                    }
-                    if (request.captureUi && !_accessibilityConnected.value) {
-                        _message.value = "Recording stopped: UI observation unavailable."
-                        break
-                    }
-                    val queryStarted = SystemClock.elapsedRealtime()
-                    val processes = withContext(Dispatchers.IO) {
-                        if (installedTarget(packageName) != target) null
-                        else runCatching {
-                            MyPackageManager.getDiagnosticProcessSnapshot(packageName, uid)
-                        }.getOrNull()
-                    }
-                    if (generation != currentGeneration || _session.value?.stopped != false) break
-                    if (installedTarget(packageName) != target) {
-                        _message.value = "Recording stopped: installed target changed or became unavailable."
-                        break
-                    }
-                    val sample = DiagnosticSample(
-                        SystemClock.elapsedRealtime() - started,
-                        DiagnosticSession.classify(packageName, processes?.processes?.map { it.name }?.toSet()),
-                        SystemClock.elapsedRealtime() - queryStarted,
-                        processSnapshot = processes
-                    )
-                    _session.value?.append(sample)?.let { publish(it) }
-                    if (logcatCollector != null) {
-                        val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
-                        if (pids.isNotEmpty()) {
-                            val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
-                            val added = logcatCollector.accept(lines, pids.toSet())
-                            val current = _session.value
-                            val next = current?.withLogcat(added, logcatCollector.truncated)
-                            if (next != null && next !== current && generation == currentGeneration) publish(next)
-                        }
-                    }
-                    if (_session.value?.stopped == false) delay(1000)
-                }
+                SamplingLoop(packageName, started, environment).run()
             } finally {
                 if (generation == currentGeneration) {
                     _session.value?.takeUnless { it.stopped }?.let { publish(it.copy(stopped = true)) }

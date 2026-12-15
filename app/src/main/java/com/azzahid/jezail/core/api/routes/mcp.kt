@@ -3,6 +3,8 @@ package com.azzahid.jezail.core.api.routes
 import android.app.Application
 import com.azzahid.jezail.JezailApp
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
+import com.azzahid.jezail.core.data.ArchiveEntry
+import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.services.DiagnosticRecorder
 import com.azzahid.jezail.features.managers.AuthManager
 import io.ktor.http.ContentType
@@ -27,7 +29,7 @@ import java.io.ByteArrayOutputStream
 
 /** Fail closed even when the existing REST API's optional authentication is disabled. */
 internal object McpAccess {
-    private val loopback = setOf("127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1")
+    private val loopback = setOf("127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "localhost")
     private val host = Regex("(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]{1,5})?", RegexOption.IGNORE_CASE)
 
     /** Use the actual peer, never forwarding headers. Browser origins are not supported. */
@@ -40,8 +42,29 @@ internal object McpAccess {
             ?.takeIf { it.isNotBlank() && it.length <= 128 && it.none(Char::isWhitespace) }
 }
 
+/** Where the MCP routes read evidence from; replaceable so the routes can be tested without the Android recorder. */
+internal interface McpEvidenceSource {
+    /** The explicitly exported, checkpointed, completed report, or null. */
+    suspend fun exported(): DiagnosticSession?
+    suspend fun archived(id: String): DiagnosticSession?
+    suspend fun archiveEntries(): List<ArchiveEntry>
+}
+
+/** Production source: the process-wide recorder, created on Main as before, archive reads on IO. */
+internal object RecorderEvidence : McpEvidenceSource {
+    private suspend fun recorder() = withContext(Dispatchers.Main.immediate) {
+        DiagnosticRecorder.get(JezailApp.appContext as Application)
+    }
+    override suspend fun exported() = withContext(Dispatchers.Main.immediate) { recorder().exportedSnapshot() }
+    override suspend fun archived(id: String) = recorder().let { r -> withContext(Dispatchers.IO) { r.loadArchivedSession(id) } }
+    override suspend fun archiveEntries() = recorder().let { r -> withContext(Dispatchers.IO) { r.archivedEntries() } }
+}
+
 /** JSON-only Streamable HTTP transport; no SSE stream or session state is allocated. */
-internal fun Route.mcpRoutes() {
+internal fun Route.mcpRoutes(
+    evidence: McpEvidenceSource = RecorderEvidence,
+    maxResponseBytes: Int = 512 * 1024,
+) {
     val concurrency = Semaphore(2)
     route("/mcp") {
         post {
@@ -66,15 +89,11 @@ internal fun Route.mcpRoutes() {
                     return@post
                 }
                 val response = withContext(Dispatchers.Default) {
-                    // The recorder is created on Main as before; archive reads then run on IO.
-                    suspend fun recorder() = withContext(Dispatchers.Main.immediate) {
-                        DiagnosticRecorder.get(JezailApp.appContext as Application)
-                    }
                     McpDiagnosticProtocol.handle(
                         body,
-                        loadReport = { withContext(Dispatchers.Main.immediate) { recorder().exportedSnapshot() } },
-                        loadArchived = { id -> recorder().let { r -> withContext(Dispatchers.IO) { r.loadArchivedSession(id) } } },
-                        listArchived = { recorder().let { r -> withContext(Dispatchers.IO) { r.archivedEntries() } } },
+                        loadReport = { evidence.exported() },
+                        loadArchived = { id -> evidence.archived(id) },
+                        listArchived = { evidence.archiveEntries() },
                     )
                 }
                 // A PIN/token rotation or disabling authentication invalidates in-flight responses.
@@ -83,7 +102,7 @@ internal fun Route.mcpRoutes() {
                     call.respond(HttpStatusCode.Accepted)
                 } else {
                     val text = response.toString()
-                    if (text.toByteArray(Charsets.UTF_8).size > 512 * 1024) {
+                    if (text.toByteArray(Charsets.UTF_8).size > maxResponseBytes) {
                         call.respond(HttpStatusCode.PayloadTooLarge)
                     } else call.respondText(text, ContentType.Application.Json)
                 }

@@ -19,6 +19,21 @@ sealed class PatchOp {
 
     /** Overwrite bytes in place at [offset]; [expectedHex] must match exactly and the replacement has the same length. */
     data class BytePatch(override val path: String, val offset: Long, val expectedHex: String, val replacementHex: String) : PatchOp()
+
+    /**
+     * Set one boolean `android:` attribute of the compiled manifest, adding it when absent. Only the allowlisted
+     * attributes on `application` ([com.azzahid.jezail.features.managers.AxmlEditor.BOOLEAN_ATTRIBUTES]) can be set, and
+     * the manifest must be the exact one named by [expectedOriginalSha256].
+     */
+    data class SetManifestBoolean(
+        val expectedOriginalSha256: String, val element: String, val attribute: String, val value: Boolean,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
+    companion object {
+        const val MANIFEST_PATH = "AndroidManifest.xml"
+    }
 }
 
 /** An ordered, self-describing set of changes. The original artifact is never modified; applying it creates a new one. */
@@ -37,6 +52,11 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
                 }
                 is PatchOp.AddEntry -> require(op.contentId.matches(CONTENT_ID)) { "Invalid add operation" }
                 is PatchOp.RemoveEntry -> require(op.expectedOriginalSha256.matches(SHA)) { "Invalid remove operation" }
+                is PatchOp.SetManifestBoolean -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(op.element in com.azzahid.jezail.features.managers.AxmlEditor.ELEMENTS &&
+                        op.attribute in com.azzahid.jezail.features.managers.AxmlEditor.BOOLEAN_ATTRIBUTES) { "Unsupported manifest attribute" }
+                }
                 is PatchOp.BytePatch -> {
                     require(op.offset >= 0) { "Negative offset" }
                     require(op.expectedHex.matches(HEX) && op.replacementHex.matches(HEX)) { "Byte patches must be even-length hex" }

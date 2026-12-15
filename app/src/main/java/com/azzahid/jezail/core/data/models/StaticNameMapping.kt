@@ -6,7 +6,28 @@ import java.security.MessageDigest
 
 /** Supplied name candidates, not verified build identities. */
 data class StaticNameCandidate(val obfuscated: String, val original: String)
-data class StaticNameMapping(val sha256: String, val candidates: List<StaticNameCandidate>, val truncated: Boolean) {
+/**
+ * One method line of an R8/ProGuard mapping, with its optional line ranges: `obfStart:obfEnd:` before the signature
+ * and `:origStart[:origEnd]` after it. [originalClass] is the class that declares the original method.
+ */
+data class MappingMethodLine(
+    val obfuscatedClass: String,
+    val obfuscatedMethod: String,
+    val originalClass: String,
+    val originalMethod: String,
+    val obfStart: Int? = null,
+    val obfEnd: Int? = null,
+    val originalStart: Int? = null,
+    val originalEnd: Int? = null,
+)
+
+data class StaticNameMapping(
+    val sha256: String,
+    val candidates: List<StaticNameCandidate>,
+    val truncated: Boolean,
+    /** Method lines with line ranges (bounded); null for mappings read before this existed. */
+    val methodLines: List<MappingMethodLine>? = null,
+) {
     /** Exact name matches only. Multiple originals remain ambiguous. */
     fun originals(name: String): List<String> =
         candidates.filter { it.obfuscated == name }.map { it.original }.distinct()
@@ -56,6 +77,8 @@ internal object StaticNameMappingReader {
     private val name = Regex("[A-Za-z0-9_.$<>]+")
     private val classLine = Regex("([^\\s]+) -> ([^\\s]+):")
     private val methodLine = Regex("(?:[0-9]+:[0-9]+:)?[^\\s]+ ([^\\s(]+)\\([^)]*\\)(?::[0-9]+(?::[0-9]+)?)? -> ([^\\s]+)")
+    private val rangedMethodLine = Regex("(?:([0-9]{1,9}):([0-9]{1,9}):)?[^\\s]+ ([^\\s(]+)\\([^)]*\\)(?::([0-9]{1,9})(?::([0-9]{1,9}))?)? -> ([^\\s]+)")
+    const val MAX_METHOD_LINES = 8192
 
     /** Preserve bounded static identifiers; ignore comments, fields and unsupported lines. */
     fun read(input: InputStream): StaticNameMapping {
@@ -71,6 +94,7 @@ internal object StaticNameMappingReader {
         val digest = MessageDigest.getInstance("SHA-256").digest(data)
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         val matches = linkedSetOf<StaticNameCandidate>()
+        val lines = ArrayList<MappingMethodLine>()
         var truncated = false
         var originalClass: String? = null
         var obfuscatedClass: String? = null
@@ -95,9 +119,22 @@ internal object StaticNameMappingReader {
                 val method = methodLine.matchEntire(line) ?: return@forEach
                 val original = method.groupValues[1]
                 add(obfuscatedOwner + "." + method.groupValues[2], if ('.' in original) original else "$owner.$original")
+                rangedMethodLine.matchEntire(line)?.let { m ->
+                    val obfMethod = m.groupValues[6]
+                    val origMethod = m.groupValues[3]
+                    // An inlined frame names its declaring class in the method name (`pkg.Class.method`).
+                    val declaring = if ('.' in origMethod) origMethod.substringBeforeLast('.') else owner
+                    val bareMethod = origMethod.substringAfterLast('.')
+                    fun num(i: Int) = m.groupValues[i].takeIf { it.isNotEmpty() }?.toIntOrNull()
+                    if (lines.size < MAX_METHOD_LINES && name.matches(obfMethod) && name.matches(bareMethod) &&
+                        declaring.length <= 160 && name.matches(declaring) && obfuscatedOwner.length <= 160) {
+                        lines += MappingMethodLine(obfuscatedOwner, obfMethod, declaring, bareMethod,
+                            num(1), num(2), num(4), num(5))
+                    }
+                }
             }
         }
         require(matches.isNotEmpty())
-        return StaticNameMapping(digest, matches.toList(), truncated)
+        return StaticNameMapping(digest, matches.toList(), truncated, lines.toList())
     }
 }

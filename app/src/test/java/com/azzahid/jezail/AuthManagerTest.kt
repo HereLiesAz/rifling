@@ -180,4 +180,38 @@ class AuthManagerTest {
         }
         assertEquals(0, calls)
     }
+
+    @Test
+    fun `pairing again shares the existing token instead of ending the other client's session`() {
+        val pin = AuthManager.generatePin()
+        val first = AuthManager.pair(pin)!!
+        val second = AuthManager.pair(pin)!!
+        assertEquals(first, second)
+        assertTrue("the first client stays authorised", AuthManager.validateToken(first))
+        assertEquals(first, storedToken)
+    }
+
+    @Test
+    fun `a wrong pin never reveals the shared token`() {
+        val pin = AuthManager.generatePin()
+        val token = AuthManager.pair(pin)!!
+        assertNull(AuthManager.pair("000000"))
+        assertTrue(AuthManager.validateToken(token))
+    }
+
+    @Test
+    fun `after the pin is regenerated the old token is dead and the next pairing issues a new one`() {
+        val previous = AuthManager.onRevoked
+        AuthManager.onRevoked = { }
+        try {
+            val oldToken = AuthManager.pair(AuthManager.generatePin())!!
+            AuthManager.regeneratePin()
+            assertFalse(AuthManager.validateToken(oldToken))
+            val newToken = AuthManager.pair(storedPin)!!
+            assertTrue(newToken != oldToken)
+            assertTrue(AuthManager.validateToken(newToken))
+        } finally {
+            AuthManager.onRevoked = previous
+        }
+    }
 }

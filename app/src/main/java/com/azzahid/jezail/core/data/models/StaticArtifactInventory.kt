@@ -42,6 +42,19 @@ data class DexClassInfo(
     val virtualMethods: Int,
 )
 
+/**
+ * A method reference with its prototype, read from the DEX method, proto and type tables: the declaring class, the
+ * method name, the return type and the parameter types, as readable Java names (`int`, `java.lang.String`, `byte[]`).
+ * A reference, not a definition: the method may be declared in another DEX or in the platform.
+ */
+data class DexMethodRef(
+    val dexFile: String,
+    val owner: String,
+    val name: String,
+    val returnType: String,
+    val parameters: List<String>,
+)
+
 data class StaticArtifactInventory(
     val sha256: String,
     val dexFiles: List<String>,
@@ -55,7 +68,9 @@ data class StaticArtifactInventory(
     /** Class definitions found in the DEX files (bounded); null for inventories read before this existed. */
     val dexClasses: List<DexClassInfo>? = null,
     /** `DT_NEEDED` entries per native library; null for inventories read before this existed. */
-    val nativeNeeds: List<NativeLibraryNeeds>? = null
+    val nativeNeeds: List<NativeLibraryNeeds>? = null,
+    /** Method references with prototypes (bounded); null for inventories read before this existed. */
+    val dexMethods: List<DexMethodRef>? = null,
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -108,6 +123,7 @@ internal object StaticArtifactReader {
         var total = 0L
         val dexClassList = mutableListOf<DexClassInfo>()
         val needsList = mutableListOf<NativeLibraryNeeds>()
+        val dexMethodList = mutableListOf<DexMethodRef>()
         var dexSymbolCount = 0
         var elfSymbolCount = 0
         ZipFile(apk).use { zip ->
@@ -159,6 +175,10 @@ internal object StaticArtifactReader {
                         names.map { StaticSymbol(name, it, "DEX_METHOD_REFERENCE") } to cut
                     } else elfSymbols(content, name, available)
                     if (isDex) {
+                        runCatching { dexMethodRefs(content, name, MAX_DEX_METHODS - dexMethodList.size) }.getOrNull()?.let { (found, cut) ->
+                            dexMethodList.addAll(found)
+                            if (cut) truncated = true
+                        }
                         runCatching { dexClasses(content, name, MAX_DEX_CLASSES - dexClassList.size) }.getOrNull()?.let { (found, cut) ->
                             dexClassList.addAll(found)
                             if (cut) truncated = true
@@ -175,7 +195,7 @@ internal object StaticArtifactReader {
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
         return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
-            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList())
+            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList(), dexMethodList.toList())
     }
 
     /**
@@ -299,11 +319,92 @@ internal object StaticArtifactReader {
 
     internal const val MAX_DEX_CLASSES = 2048
     internal const val MAX_ELF_IMPORTS = 256
+    internal const val MAX_DEX_METHODS = 2048
 
     /**
      * DEX class definitions: class and superclass names, access flags and the field and method counts from the class
      * data header. Method bodies, signatures and annotations are not read. Names that are not plain identifiers are skipped.
      */
+    private val primitives = mapOf(
+        'V' to "void", 'Z' to "boolean", 'B' to "byte", 'S' to "short", 'C' to "char",
+        'I' to "int", 'J' to "long", 'F' to "float", 'D' to "double"
+    )
+
+    /** A DEX type descriptor as a readable Java type, or null when it is malformed or not a plain identifier. */
+    internal fun readableType(descriptor: String): String? {
+        val dims = descriptor.takeWhile { it == '[' }.length
+        if (dims > 4) return null
+        val base = descriptor.substring(dims)
+        val name = when {
+            base.length == 1 -> primitives[base[0]]?.takeUnless { it == "void" && dims > 0 }
+            base.startsWith("L") && base.endsWith(";") && base.length > 2 ->
+                base.substring(1, base.length - 1).replace('/', '.').takeIf { it.length <= 160 && identifier.matches(it) }
+            else -> null
+        } ?: return null
+        return name + "[]".repeat(dims)
+    }
+
+    /**
+     * Method references with return and parameter types from `method_ids`, `proto_ids` and parameter type lists.
+     * At most [limit] references, each with at most 16 parameters; references with unreadable names or types are skipped.
+     */
+    internal fun dexMethodRefs(data: ByteArray, dexName: String, limit: Int): Pair<List<DexMethodRef>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val sc = b.u32(56); val strings = b.u32(60)
+        val tc = b.u32(64); val types = b.u32(68)
+        val pc = b.u32(72); val protos = b.u32(76)
+        val mc = b.u32(88); val methods = b.u32(92)
+        b.table(strings, sc, 4); b.table(types, tc, 4); b.table(protos, pc, 12); b.table(methods, mc, 8)
+        fun string(index: Long): String? {
+            require(index in 0 until sc)
+            var p = b.u32(strings + index * 4)
+            var done = false
+            repeat(5) {
+                if (!done) {
+                    val n = b.u8(p++)
+                    if (n and 128 == 0) done = true
+                }
+            }
+            require(done)
+            return b.ascii(p, data.size.toLong())
+        }
+        fun type(index: Long): String? {
+            require(index in 0 until tc)
+            return string(b.u32(types + index * 4))?.let { readableType(it) }
+        }
+        val out = ArrayList<DexMethodRef>()
+        for (i in 0 until mc) {
+            val p = methods + i * 8
+            val owner = type(b.u16(p).toLong()) ?: continue
+            val protoIndex = b.u16(p + 2).toLong()
+            require(protoIndex in 0 until pc)
+            val name = string(b.u32(p + 4)) ?: continue
+            if (name.length > 120 || !Regex("[A-Za-z0-9_$<>]+").matches(name)) continue
+            val proto = protos + protoIndex * 12
+            val returnType = type(b.u32(proto + 4)) ?: continue
+            val listOffset = b.u32(proto + 8)
+            val parameters = ArrayList<String>()
+            if (listOffset != 0L) {
+                val count = b.u32(listOffset)
+                if (count > 16) continue
+                b.check(listOffset, 4 + count * 2)
+                var readable = true
+                for (k in 0 until count) {
+                    val t = type(b.u16(listOffset + 4 + k * 2).toLong())
+                    if (t == null) { readable = false; break }
+                    parameters += t
+                }
+                if (!readable) continue
+            }
+            if (out.size >= limit) return out to true
+            out += DexMethodRef(dexName, owner, name, returnType, parameters)
+        }
+        return out to false
+    }
+
     internal fun dexClasses(data: ByteArray, dexName: String, limit: Int): Pair<List<DexClassInfo>, Boolean> {
         val b = Binary(data)
         require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())

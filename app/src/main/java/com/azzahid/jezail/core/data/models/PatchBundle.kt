@@ -69,6 +69,16 @@ object PatchBundleReader {
                     requireNotNull(text(o["expected"])), requireNotNull(text(o["replacement"]))
                 )
             }
+            "manifestBoolean" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "element", "attribute", "value")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                val value = (o["value"] as? JsonPrimitive)?.takeIf { !it.isString }?.content
+                require(value == "true" || value == "false") { "Operation $index needs a true or false value" }
+                PatchOp.SetManifestBoolean(
+                    requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["element"])),
+                    requireNotNull(text(o["attribute"])), value == "true"
+                )
+            }
             "replace" -> {
                 require(o.keys == setOf("type", "path", "expectedSha256", "content")) { "Operation $index has unexpected fields" }
                 val id = "c$index"

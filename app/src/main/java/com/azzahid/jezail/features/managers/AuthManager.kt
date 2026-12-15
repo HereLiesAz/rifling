@@ -68,8 +68,11 @@ object AuthManager {
             return null
         }
         pinFailures = 0
-        Audit.record("auth.pair", "granted")
-        return generateToken()
+        // One token is shared by every paired client (decided 2026-12-15): pairing again must not silently end another
+        // client's session. Only regeneratePin() revokes it.
+        val existing = Preferences.authToken
+        Audit.record("auth.pair", "granted", mapOf("session" to if (existing.isEmpty()) "issued" else "shared"))
+        return existing.ifEmpty { generateToken() }
     }
 
     fun validateToken(token: String): Boolean {

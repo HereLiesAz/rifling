@@ -13,6 +13,7 @@ object FridaManager {
     private const val TAG = "FridaManager"
     private const val STOP_POLLS = 10
     private const val STOP_POLL_MILLIS = 200L
+    private const val PID_POLLS = 10
     val rootPath = File("/data/local/tmp/.jezail/frida")
     /** Validated: a configured name can neither escape [rootPath] nor carry shell syntax. */
     val fridaBinaryPath: File
@@ -94,6 +95,8 @@ object FridaManager {
         require(binaryExists(binary)) { "Frida server is not installed" }
         val chosenPort = FridaCommands.requireValidPort(port ?: Preferences.fridaPort)
         check(!isRunning()) { "Frida server is already running" }
+        // Best effort: a failure leaves the digest check as the control, and is not a reason to refuse to start.
+        runCatching { shell.run(FridaCommands.restrictInstallDirCommand(binary.absolutePath)) }
         verifyInstalledBinary(binary)
         val result = shell.run(
             "chmod +x ${FridaCommands.quote(binary.absolutePath)}",
@@ -103,7 +106,15 @@ object FridaManager {
             "frida.start", if (result.isSuccess) "success" else "failure",
             mapOf("port" to chosenPort.toString(), "host" to serverBindHost(Preferences.exposeLan))
         )
-        if (!result.isSuccess) {
+        if (result.isSuccess) {
+            // `nohup ... &` returns at once; wait briefly for the process to appear so its id can be tracked.
+            repeat(PID_POLLS) {
+                if (trackedPid == null) {
+                    trackedPid = livePids().firstOrNull()
+                    if (trackedPid == null) sleeper(STOP_POLL_MILLIS)
+                }
+            }
+        } else {
             val msg = buildString {
                 appendLine(result.err.joinToString())
                 appendLine(result.out.joinToString())
@@ -130,23 +141,47 @@ object FridaManager {
         }
     }
 
-    private fun isRunning(): Boolean =
-        shell.run(FridaCommands.isRunningCommand(fridaBinaryPath.absolutePath)).isSuccess
+    /** The server this app started, kept in memory; after an app restart it is found again by [livePids]. */
+    internal var trackedPid: Int? = null
 
-    /** Terminates the server and reports whether it is actually gone. Returns true if it was not running. */
-    fun stop(): Boolean {
+    /**
+     * Process ids of running servers, each confirmed to have been started from exactly the install path (so a recycled
+     * id belonging to another program is never returned). The tracked id is tried first; `pgrep` only proposes
+     * candidates, it never decides what is killed.
+     */
+    private fun livePids(): List<Int> {
         val path = fridaBinaryPath.absolutePath
-        shell.run(FridaCommands.terminateCommand(path))
+        val proposed = listOfNotNull(trackedPid) +
+            FridaCommands.parsePids(shell.run(FridaCommands.isRunningCommand(path)).out)
+        val confirmed = proposed.distinct().filter { pid ->
+            val result = shell.run(FridaCommands.cmdlineCommand(pid))
+            result.isSuccess && FridaCommands.cmdlineMatches(path, result.out.joinToString(" "))
+        }
+        if (trackedPid != null && trackedPid !in confirmed) trackedPid = null
+        return confirmed
+    }
+
+    private fun isRunning(): Boolean = livePids().isNotEmpty()
+
+    /** Terminates the server by process id and reports whether it is actually gone. Returns true if it was not running. */
+    fun stop(): Boolean {
+        val pids = livePids()
+        if (pids.isEmpty()) {
+            Audit.record("frida.stop", "success")
+            return true
+        }
+        pids.forEach { shell.run(FridaCommands.killCommand(it)) }
         var stopped = false
         repeat(STOP_POLLS) {
             if (!stopped && !isRunning()) stopped = true
             if (!stopped) sleeper(STOP_POLL_MILLIS)
         }
         if (!stopped) {
-            shell.run(FridaCommands.terminateCommand(path, force = true))
+            livePids().forEach { shell.run(FridaCommands.killCommand(it, force = true)) }
             sleeper(STOP_POLL_MILLIS)
             stopped = !isRunning()
         }
+        if (stopped) trackedPid = null
         Audit.record("frida.stop", if (stopped) "success" else "failure")
         return stopped
     }
