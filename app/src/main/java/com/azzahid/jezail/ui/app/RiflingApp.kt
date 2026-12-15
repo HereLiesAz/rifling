@@ -1,0 +1,45 @@
+package com.azzahid.jezail.ui.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.azzahid.jezail.ui.components.RiflingShell
+import com.azzahid.jezail.ui.model.Destination
+import com.azzahid.jezail.ui.model.UiMessage
+
+/**
+ * The whole app: the shell and the five destinations. The selected destination survives rotation and process death. Each destination
+ * is a route that owns its view model and reports its one message at a time through [onMessage]; the shell shows that message in
+ * the notice slot at the top. Only the selected destination is composed, so only its Heroic action exists on screen.
+ *
+ * A message belongs to the screen that raised it, so it is cleared when the user moves to another destination (each route also clears
+ * its own when it leaves composition).
+ */
+@Composable
+fun RiflingApp(initial: Destination = Destination.Bridge) {
+    var destination by rememberSaveable { mutableStateOf(initial) }
+    var message by remember { mutableStateOf<UiMessage?>(null) }
+    val chips = rememberShellChips()
+    RiflingShell(
+        destination = destination,
+        onDestination = {
+            if (it != destination) message = null
+            destination = it
+        },
+        chips = chips,
+        message = message,
+    ) {
+        val report: (UiMessage?) -> Unit = { message = it }
+        when (destination) {
+            Destination.Bridge -> BridgeRoute(onMessage = report, modifier = Modifier)
+            Destination.Record -> RecordRoute(onMessage = report, modifier = Modifier)
+            Destination.Patch -> PatchRoute(onMessage = report, modifier = Modifier)
+            Destination.Assistant -> AssistantRoute(onMessage = report, modifier = Modifier)
+            Destination.Settings -> SettingsRoute(onMessage = report, modifier = Modifier)
+        }
+    }
+}

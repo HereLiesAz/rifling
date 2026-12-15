@@ -30,6 +30,41 @@ internal object RecorderRules {
             !(f.exporting || f.importing || f.recordingActive) &&
             !(f.hasSession && !f.exported)
 
+    /**
+     * Why [mayRequestStart] says no, in the words the user reads, or null when a start is allowed. The reason named is the first that
+     * applies, from "something is running" to "the last recording is unexported", so it is the one to fix first.
+     */
+    fun startRefusal(f: RecorderFlags): String? = when {
+        mayRequestStart(f) -> null
+        f.restoring -> "The last recording is still being recovered."
+        f.restoreFailed -> "The last recording could not be recovered. Retry the recovery first."
+        f.starting || f.serviceActive || f.recordingActive -> "A recording is already running."
+        f.exporting -> "An export is still running."
+        f.importing -> "An import is still running."
+        f.saving -> "The last recording is still being saved."
+        f.checkpointFailed -> "Saving the last recording failed. Retry the save before recording again."
+        f.hasSession && !f.exported -> "The last recording has not been exported. Export it or discard it first."
+        else -> "A new recording cannot start right now."
+    }
+
+    /**
+     * Why a stopped, unexported session cannot be thrown away now, or null when it can. Discarding is refused while anything is in
+     * flight or unsaved, and for an exported session (that one is already safe and a new recording may replace it). A failed
+     * checkpoint does not block it: throwing the session away is the way out of an unsaveable one.
+     */
+    fun discardRefusal(session: DiagnosticSession?, f: RecorderFlags): String? = when {
+        session == null -> "There is no recording to discard."
+        !session.stopped -> "Stop the recording before discarding it."
+        f.exported -> "This recording was exported. Clear it from the screen."
+        f.restoring || f.restoreFailed -> "The last recording is still being recovered."
+        f.exporting -> "An export is still running."
+        f.importing -> "An import is still running."
+        f.starting || f.serviceActive || f.recordingActive || f.saving -> "The recording is still being saved. Try again in a moment."
+        else -> null
+    }
+
+    fun mayDiscard(session: DiagnosticSession?, f: RecorderFlags): Boolean = discardRefusal(session, f) == null
+
     /** The explicitly exported, checkpointed, completed session is the only one MCP and the assistant may read. */
     fun mayServeExport(session: DiagnosticSession, f: RecorderFlags): Boolean =
         session.stopped && f.exported && !f.restoring && !f.restoreFailed && !f.saving && !f.checkpointFailed

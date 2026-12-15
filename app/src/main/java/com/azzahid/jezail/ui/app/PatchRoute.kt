@@ -1,0 +1,71 @@
+package com.azzahid.jezail.ui.app
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.azzahid.jezail.ui.model.UiMessage
+import com.azzahid.jezail.ui.screens.patch.PatchActions
+import com.azzahid.jezail.ui.screens.patch.PatchScreen
+import com.azzahid.jezail.ui.viewmodels.PatchWorkspaceViewModel
+
+private val ApkTypes = arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")
+private val AnyType = arrayOf("*/*")
+
+/**
+ * The Patch destination: the workspace view model behind the stateless [PatchScreen].
+ *
+ * Every step that fails, and every step that finishes, is reported through [onMessage] as well as on the screen, so nothing happens
+ * silently. The keystore passphrase and alias arrive only inside the Build action; they are handed to the view model as a char array,
+ * which clears it, and are never kept here.
+ */
+@Composable
+fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
+    val model: PatchWorkspaceViewModel = viewModel()
+    val state by model.state.collectAsState()
+    val report by rememberUpdatedState(onMessage)
+
+    // A step is refused while another runs; say so instead of ignoring the tap.
+    fun started(accepted: Boolean) {
+        if (!accepted) report(UiMessage(UiMessage.Kind.Attention, PatchMessages.BUSY))
+    }
+
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseApk(uri)) }
+    val bundlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseBundle(uri)) }
+    val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
+    val apkSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
+        if (uri != null) started(model.saveApk(uri))
+    }
+    val provenanceSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) started(model.saveProvenance(uri))
+    }
+
+    // The view model keeps a message until it has been shown, so one raised while this screen was away appears when it returns.
+    LaunchedEffect(state.notice) {
+        state.notice?.let { notice ->
+            report(UiMessage(notice.kind, notice.text))
+            model.noticeShown(notice.seq)
+        }
+    }
+
+    val ui = remember(state) { PatchUiMapper.map(state) }
+    PatchScreen(
+        state = ui,
+        actions = PatchActions(
+            onChooseApk = { apkPicker.launch(ApkTypes) },
+            onChoosePatchSet = { bundlePicker.launch(AnyType) },
+            onChooseKeystore = { keystorePicker.launch(AnyType) },
+            onBuild = { secrets -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias) },
+            onSaveApk = { apkSaver.launch("patched.apk") },
+            onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
+            onDiscard = { if (!model.clear()) report(UiMessage(UiMessage.Kind.Attention, PatchMessages.DISCARD_BUSY)) },
+        ),
+        modifier = modifier,
+    )
+}

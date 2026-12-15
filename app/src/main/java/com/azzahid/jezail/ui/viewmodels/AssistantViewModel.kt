@@ -20,11 +20,23 @@ import com.azzahid.jezail.core.assistant.AzphaltModelReader
 import com.azzahid.jezail.core.assistant.LocalModelStore
 import com.azzahid.jezail.core.assistant.LocalInference
 import com.azzahid.jezail.core.services.DiagnosticRecorder
+import com.azzahid.jezail.core.services.RecorderFlags
+import com.azzahid.jezail.core.services.RecorderRules
+import com.azzahid.jezail.ui.app.AssistantFailureText
+import com.azzahid.jezail.ui.app.AssistantNotice
+import com.azzahid.jezail.ui.app.AssistantRequestKind
+import com.azzahid.jezail.ui.app.AssistantUiMapper
+import com.azzahid.jezail.ui.model.UiMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -41,7 +53,16 @@ internal data class AssistantState(
     val findings: FindingsResult? = null,
     /** Actions the model suggested for owned debug targets. Suggestions only: nothing runs until the operator approves. */
     val proposals: List<ActionApprovals.Pending> = emptyList(),
-    val actionResult: String? = null
+    val actionResult: String? = null,
+    /** The weights are downloading ([busy] is set too); only the download should look busy then. */
+    val installing: Boolean = false,
+    /** What the reply is the answer to, so the screen can introduce it in words. */
+    val request: AssistantRequestKind = AssistantRequestKind.Prompt,
+    /** How many actions the last request suggested and how many were dropped; [proposals] shrinks as they are decided or expire. */
+    val actionsSuggested: Int = 0,
+    val actionsRejected: Int = 0,
+    /** The next message for the notice slot, until the route reports it shown. Holds no credential or address. */
+    val notice: AssistantNotice? = null,
 )
 
 /** Native assistant with explicit store selection and one user-initiated text request at a time. */
@@ -51,7 +72,35 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
     private var operation: Job? = null
     /** The exported report the current preview was built from; findings are checked against it. */
     private var evidenceSession: DiagnosticSession? = null
-    private val approvals = ActionApprovals()
+    // The approval window is the one the screen counts down.
+    private val approvals = ActionApprovals(ttlMillis = AssistantUiMapper.PROPOSAL_WINDOW_SECONDS * 1000L)
+    private var noticeSeq = 0L
+
+    /** An exported recording exists that the assistant may read, by the recorder's own admission rule. */
+    val evidenceAvailable: StateFlow<Boolean> by lazy {
+        val recorder = DiagnosticRecorder.get(getApplication())
+        val flags = combine(recorder.exported, recorder.restoring, recorder.restoreFailed, recorder.saving, recorder.checkpointFailed) {
+            exported, restoring, restoreFailed, saving, checkpointFailed ->
+            RecorderFlags(
+                exported = exported, restoring = restoring, restoreFailed = restoreFailed,
+                saving = saving, checkpointFailed = checkpointFailed,
+            )
+        }
+        combine(recorder.session, flags) { session, f -> session != null && RecorderRules.mayServeExport(session, f) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    }
+
+    private fun notice(kind: UiMessage.Kind, text: String) = AssistantNotice(++noticeSeq, kind, text)
+
+    /** The route reports that it has shown the notice with this [seq]; a newer notice is kept. */
+    fun noticeShown(seq: Long) {
+        _state.update { if (it.notice?.seq == seq) it.copy(notice = null) else it }
+    }
+
+    /** Azphalt Store could not be opened: say so, on the screen and in the notice slot. */
+    fun storeUnavailable() {
+        _state.update { it.copy(error = AssistantFailureText.STORE_MISSING, notice = notice(UiMessage.Kind.Attention, AssistantFailureText.STORE_MISSING)) }
+    }
 
     /** Accept the granted content URI only, and never run any setup script from the package. */
     fun acquire(uri: Uri?, id: String?, version: String?, entitlement: String?) {
@@ -70,9 +119,9 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 _state.value = AssistantState(model = model, localReady = ready)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _state.value = AssistantState(error =
-                    "Package rejected or unsupported. Select a signed LFM3-1.7B Uncensored model asset or direct-chat package; paid and sandbox-only packages are not supported.")
+            } catch (e: Exception) {
+                val text = AssistantFailureText.acquire(e)
+                _state.value = AssistantState(error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
                 _state.value = _state.value.copy(busy = false)
             }
@@ -84,17 +133,19 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         val current = _state.value
         val asset = current.model?.local ?: return
         if (current.busy) return
-        _state.value = current.copy(busy = true, error = null, localReady = false)
+        _state.value = current.copy(busy = true, installing = true, error = null, localReady = false)
         operation = viewModelScope.launch {
             try {
                 LocalModelStore.install(getApplication(), asset)
-                _state.value = _state.value.copy(localReady = true)
+                _state.value = _state.value.copy(localReady = true, notice = notice(UiMessage.Kind.Done, "Model weights downloaded and verified."))
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _state.value = _state.value.copy(error = "Local model installation failed: check storage, network and signed checksum.")
+            } catch (e: Exception) {
+                val mib = 1024L * 1024
+                val text = AssistantFailureText.install(e, (asset.size + mib - 1) / mib, asset.minRamMB)
+                _state.value = _state.value.copy(error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
-                _state.value = _state.value.copy(busy = false)
+                _state.value = _state.value.copy(busy = false, installing = false)
             }
         }
     }
@@ -118,8 +169,9 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 _state.value = _state.value.copy(busy = false, preview = preview, findings = null)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _state.value = _state.value.copy(busy = false, error = "No eligible exported diagnostic summary.")
+            } catch (e: Exception) {
+                val text = AssistantFailureText.preview(e)
+                _state.value = _state.value.copy(busy = false, error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
                 _state.value = _state.value.copy(busy = false)
             }
@@ -151,10 +203,14 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         _state.value = _state.value.copy(proposals = _state.value.proposals.filterNot { it.id == id })
         if (action == null) {
             Audit.record("assistant.action", "refused")
-            _state.value = _state.value.copy(actionResult = "That suggestion expired or no longer matches; nothing was run.")
+            _state.value = _state.value.copy(
+                actionResult = "That suggestion expired or no longer matches; nothing was run.",
+                notice = notice(UiMessage.Kind.Attention, AssistantFailureText.REFUSED),
+            )
             return
         }
         val recorder = DiagnosticRecorder.get(getApplication())
+        var ran = true
         val message = when (action) {
             is ApprovedAction.StartRecording -> {
                 recorder.start(action.packageName, action.captureUi, action.captureLogcat)
@@ -164,16 +220,36 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 if (recorder.session.value?.takeIf { it.stopped }?.packageName == action.packageName) {
                     recorder.importInstalledApkSet()
                     "Started the installed-APK analysis for ${action.packageName}."
-                } else "Not run: it needs a completed, unexported session of ${action.packageName}."
+                } else {
+                    ran = false
+                    "Not run: it needs a completed, unexported session of ${action.packageName}."
+                }
             }
         }
         Audit.record("assistant.action", "approved", mapOf("type" to action::class.simpleName, "package" to action.packageName))
-        _state.value = _state.value.copy(actionResult = message)
+        _state.value = _state.value.copy(
+            actionResult = message,
+            notice = notice(if (ran) UiMessage.Kind.Done else UiMessage.Kind.Attention, message),
+        )
     }
 
     fun dismissAction(id: String) {
         approvals.reject(id)
         _state.value = _state.value.copy(proposals = _state.value.proposals.filterNot { it.id == id })
+    }
+
+    /** Remove suggestions whose approval window has closed, and say so: an expired suggestion can no longer run. */
+    fun expireProposals(nowMillis: Long) {
+        val expired = _state.value.proposals.filter { it.expiresAtMillis <= nowMillis }
+        if (expired.isEmpty()) return
+        expired.forEach { approvals.reject(it.id) }
+        _state.update { current ->
+            current.copy(
+                proposals = current.proposals.filter { it.expiresAtMillis > nowMillis },
+                actionResult = AssistantFailureText.EXPIRED,
+                notice = notice(UiMessage.Kind.Attention, AssistantFailureText.EXPIRED),
+            )
+        }
     }
 
     fun send(url: String, key: String, prompt: String, parseFindings: Boolean = false, parseActions: Boolean = false) {
@@ -186,19 +262,27 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 val reply = if (model.local != null) LocalInference.complete(getApplication(), model, prompt, current.preview)
                     else AssistantChatClient.complete(model, url, key, prompt, current.preview)
                 val checked = if (parseFindings) evidenceSession?.let { FindingsParser.parse(reply, it) } else null
-                val suggested = if (parseActions) {
+                val proposed = if (parseActions) {
                     val owned = DiagnosticRecorder.get(getApplication()).apps.value
                         .filter { it.buildKind == DiagnosticBuildKind.DEBUGGABLE }.map { it.app.packageName }.toSet()
-                    ActionProposals.parse(reply, owned).actions.map { approvals.propose(it) }
-                } else emptyList()
+                    ActionProposals.parse(reply, owned)
+                } else null
+                val suggested = proposed?.actions?.map { approvals.propose(it) }.orEmpty()
                 _state.value = _state.value.copy(
                     busy = false, reply = reply, findings = checked,
-                    proposals = suggested, actionResult = null
+                    proposals = suggested, actionResult = null,
+                    request = when {
+                        parseFindings -> AssistantRequestKind.Findings
+                        parseActions -> AssistantRequestKind.Actions
+                        else -> AssistantRequestKind.Prompt
+                    },
+                    actionsSuggested = suggested.size, actionsRejected = proposed?.rejected ?: 0,
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                _state.value = _state.value.copy(busy = false, error = if (model.local != null) "Local inference failed. Check model compatibility, context size and device memory." else "Model request failed. Check the selected endpoint and credentials.")
+            } catch (e: Exception) {
+                val text = AssistantFailureText.send(e, local = model.local != null)
+                _state.value = _state.value.copy(busy = false, error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
                 _state.value = _state.value.copy(busy = false)
             }
@@ -209,7 +293,13 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
     fun cancel() {
         if (!_state.value.busy) return
         operation?.cancel()
-        _state.value = _state.value.copy(error = if (_state.value.model?.local != null) "Cancelling local operation." else "Cancelling locally. Already transmitted prompts cannot be recalled.")
+        val local = _state.value.model?.local != null
+        _state.value = _state.value.copy(
+            notice = notice(
+                UiMessage.Kind.Attention,
+                if (local) "Cancelled the local operation." else "Cancelled here. A prompt that was already sent cannot be recalled.",
+            ),
+        )
     }
 
     /** Forget the selected connection and all in-memory evidence and output. */

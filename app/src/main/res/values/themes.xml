@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Dark in every system mode, with the app's own surface colour behind the first frame so nothing flashes light at launch.
+         Keep the colour equal to RiflingPalette.Surface. -->
+    <style name="Theme.AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0B0B0C</item>
+        <item name="android:colorBackground">#FF0B0B0C</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>
