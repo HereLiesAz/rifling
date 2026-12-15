@@ -4,7 +4,7 @@ import com.azzahid.jezail.ui.components.RiflingShell
 import com.azzahid.jezail.ui.screens.bridge.BridgeActions
 import com.azzahid.jezail.ui.screens.bridge.BridgeScreen
 
-val noActions = BridgeActions({}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
+val noActions = BridgeActions({}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {})
 
 fun bridgeState(
     root: RootState = RootState.Granted, server: ServerPhase = ServerPhase.Stopped, exposed: Boolean = false,

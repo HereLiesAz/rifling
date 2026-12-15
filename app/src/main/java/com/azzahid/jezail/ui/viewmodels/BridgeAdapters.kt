@@ -27,7 +27,9 @@ internal object PreferencesBridgeSettings : BridgeSettings {
     override var startOnBoot: Boolean
         get() = Preferences.serverStartOnBoot
         set(value) { Preferences.serverStartOnBoot = value }
-    override val adbPort: Int get() = Preferences.adbPort
+    override var adbPort: Int
+        get() = Preferences.adbPort
+        set(value) { Preferences.adbPort = value }
     override val authPin: String get() = Preferences.authPin
 }
 

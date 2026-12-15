@@ -50,6 +50,7 @@ data class BridgeActions(
     val onStartAdb: () -> Unit,
     val onStopAdb: () -> Unit,
     val onSavePort: (Int) -> Unit,
+    val onSaveAdbPort: (Int) -> Unit,
 )
 
 /**
@@ -175,20 +176,20 @@ private fun NetworkSection(state: BridgeUiState, actions: BridgeActions) {
 
 /** The bridge port, editable only while the bridge is stopped. Save is blocked, with the reason printed, until the value is valid and changed. */
 @Composable
-private fun PortEditor(port: Int, onSave: (Int) -> Unit) {
-    var draft by rememberSaveable(port) { mutableStateOf(port.toString()) }
+private fun PortEditor(port: Int, onSave: (Int) -> Unit, label: String = "Port (1024 to 65535)", range: IntRange = 1024..65535) {
+    var draft by rememberSaveable(port, label) { mutableStateOf(port.toString()) }
     val parsed = draft.toIntOrNull()
-    val valid = parsed != null && parsed in 1024..65535
+    val valid = parsed != null && parsed in range
     val changed = parsed != port
     ConveyField(
         value = draft,
         onValueChange = { draft = it.filter(Char::isDigit).take(5) },
-        label = "Port (1024 to 65535)",
+        label = label,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
-    if (!valid) Hint("Enter a whole number from 1024 to 65535.")
+    if (!valid) Hint("Enter a whole number from ${range.first} to ${range.last}.")
     if (changed) {
-        RiflingOffer("Save the port", OfferLabels("Save port"), { parsed?.let(onSave) }, blocked = !valid)
+        RiflingOffer("Save: $label", OfferLabels("Save port"), { parsed?.let(onSave) }, blocked = !valid)
     }
 }
 
@@ -201,6 +202,7 @@ private fun AdbSection(state: BridgeUiState, actions: BridgeActions) {
         Text(if (adb.running) "Running on port ${adb.port}" else "Stopped", style = RiflingType.Title)
         Hint("A separate service from the bridge. While it runs, any device on the network can try to connect on this port; adb key authorisation is the only protection. Stopping it ends your own adb session too.")
         adb.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
+        if (!adb.running) PortEditor(adb.port, actions.onSaveAdbPort, label = "ADB port (1 to 65535)", range = 1..65535)
         if (adb.running) {
             HoldAction(label = "Hold to stop ADB", confirmLabel = "Stop ADB", onConfirm = actions.onStopAdb, destructive = false)
         } else {
