@@ -89,7 +89,7 @@ class DexMethodPatchTest {
 
     @Test fun `a patch past the end of the method is refused`() {
         assertThrows(IllegalArgumentException::class.java) {
-            ApkPatcher.apply(apk(), set(op(offset = 5, expected = "0e000000", replacement = "00000000")), emptyMap(), File(dir, "o.apk"), signing = null)
+            ApkPatcher.apply(apk(), set(op(offset = 6, expected = "0e000000", replacement = "00000000")), emptyMap(), File(dir, "o.apk"), signing = null)
         }
     }
 
