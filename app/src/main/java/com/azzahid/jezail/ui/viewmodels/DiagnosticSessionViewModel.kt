@@ -9,14 +9,17 @@ import com.azzahid.jezail.core.services.DiagnosticRecorder
 import com.azzahid.jezail.core.services.ImportKind
 import com.azzahid.jezail.ui.app.RecordInputs
 import com.azzahid.jezail.ui.app.RecordUiMapper
+import com.azzahid.jezail.ui.app.record.EditPlan
 import com.azzahid.jezail.ui.app.record.ExportPlan
 import com.azzahid.jezail.ui.app.record.ImportPlan
 import com.azzahid.jezail.ui.app.record.RecordCommands
+import com.azzahid.jezail.ui.app.record.RecordEdits
 import com.azzahid.jezail.ui.app.record.RecordEvidence
 import com.azzahid.jezail.ui.app.record.RecordNotice
 import com.azzahid.jezail.ui.app.record.StartPlan
 import com.azzahid.jezail.ui.app.record.TogglePlan
 import com.azzahid.jezail.ui.model.RecordUiState
+import com.azzahid.jezail.ui.model.UiMessage
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -282,6 +285,24 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             saved[KEY_DISMISSED] = RecordUiMapper.sessionKey(shown)
         } else {
             recorder.discard()
+        }
+    }
+
+    /** Save the claim of which build the CPU profile came from (blank clears it). A bad digest is refused with a reason, not dropped. */
+    fun claimBuild(text: String) {
+        val c = snapshot()
+        when (val plan = RecordEdits.planClaim(text, c.session, c.exported, c.exporting, c.importing)) {
+            is EditPlan.Refuse -> local.value = plan.notice
+            is EditPlan.Apply -> { recorder.claimProfileBuild(text); local.value = RecordNotice(UiMessage.Kind.Done, plan.done) }
+        }
+    }
+
+    /** Remove the comparison APK, keeping the baseline. */
+    fun clearComparisonChecked() {
+        val c = snapshot()
+        when (val plan = RecordEdits.planClearComparison(c.session, c.exported, c.exporting, c.importing)) {
+            is EditPlan.Refuse -> local.value = plan.notice
+            is EditPlan.Apply -> { recorder.clearComparison(); local.value = RecordNotice(UiMessage.Kind.Done, plan.done) }
         }
     }
 

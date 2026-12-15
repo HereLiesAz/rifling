@@ -38,6 +38,7 @@ import com.azzahid.jezail.ui.design.RiflingType
 import com.azzahid.jezail.ui.model.AppFilter
 import com.azzahid.jezail.ui.model.AppRowUi
 import com.azzahid.jezail.ui.model.BuildKindUi
+import com.azzahid.jezail.ui.model.CheckpointUi
 import com.azzahid.jezail.ui.model.EvidenceSectionUi
 import com.azzahid.jezail.ui.model.HistoryEntryUi
 import com.azzahid.jezail.ui.model.ImportSourceUi
@@ -71,6 +72,10 @@ data class RecordActions(
     val onDiscard: () -> Unit,
     val onRetryRestore: () -> Unit,
     val onDeleteArchived: (id: String) -> Unit,
+    /** Save the claim of which build a CPU profile came from (blank clears it). */
+    val onClaimProfileBuild: (sha256: String) -> Unit = {},
+    /** Remove the comparison APK, keeping the baseline. */
+    val onClearComparison: () -> Unit = {},
 )
 
 enum class RecordTab(val label: String) { Record("Record"), Review("Review"), History("History") }
@@ -81,7 +86,7 @@ enum class RecordTab(val label: String) { Record("Record"), Review("Review"), Hi
  * prerequisite is missing, it is shown blocked with the reason.
  */
 @Composable
-fun RecordScreen(state: RecordUiState, actions: RecordActions, modifier: Modifier = Modifier, initialTab: RecordTab? = null) {
+fun RecordScreen(state: RecordUiState, actions: RecordActions, modifier: Modifier = Modifier, initialTab: RecordTab? = null, expandEvidence: Boolean = false) {
     val recorded = state.phase in setOf(RecordPhase.Stopped, RecordPhase.Exporting, RecordPhase.Exported)
     var tab by rememberSaveable(recorded) { mutableStateOf(initialTab ?: if (recorded) RecordTab.Review else RecordTab.Record) }
     Column(modifier.fillMaxSize()) {
@@ -102,7 +107,7 @@ fun RecordScreen(state: RecordUiState, actions: RecordActions, modifier: Modifie
         ) {
             when (tab) {
                 RecordTab.Record -> recordTab(state, actions)
-                RecordTab.Review -> reviewTab(state, actions)
+                RecordTab.Review -> reviewTab(state, actions, expandEvidence)
                 RecordTab.History -> historyTab(state, actions)
             }
         }
@@ -124,7 +129,7 @@ private fun LazyListScope.recordTab(state: RecordUiState, actions: RecordActions
             }
         }
         RecordPhase.Idle, RecordPhase.Starting -> idleContent(state, actions)
-        RecordPhase.Recording -> state.recording?.let { rec -> item { RecordingCard(rec, actions) } }
+        RecordPhase.Recording -> state.recording?.let { rec -> item { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { RecordingCard(rec, state.checkpoint, actions) } } }
         RecordPhase.Stopped, RecordPhase.Exporting, RecordPhase.Exported -> item {
             RiflingCard {
                 TitleText("Recording finished")
@@ -137,7 +142,7 @@ private fun LazyListScope.recordTab(state: RecordUiState, actions: RecordActions
 private fun LazyListScope.idleContent(state: RecordUiState, actions: RecordActions) {
     val selected = state.apps.firstOrNull { it.packageName == state.selectedPackage }
     item { RecordCard(state, selected, actions) }
-    if (selected != null) item { OptionsCard(state, selected, actions) }
+    item { OptionsCard(state, selected, actions) }
     item { Pick(state, actions) }
 }
 
@@ -153,15 +158,16 @@ private fun RecordCard(state: RecordUiState, selected: AppRowUi?, actions: Recor
         } else {
             Hint("Choose an installed app below.")
         }
-        Hint("One sample per second, stopping by itself after ${MaxMinutes} minutes.")
+        Hint("One sample per second, stopping by itself after ${MaxMinutes} minutes. Rifling does not inject into the app or call its methods.")
         RiflingOffer(
             purpose = "Record the chosen app",
-            labels = OfferLabels(if (selected == null) "Record" else "Record ${selected.label}", progress = "Starting"),
+            labels = OfferLabels(if (selected == null) "Record" else "Record ${selected.label}", progress = "Cancel startup"),
             onInvoke = actions.onRecord,
             weight = ConveyWeight.Heroic,
             phase = if (starting) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
             blocked = selected == null,
             fullWidth = true,
+            onInterrupt = if (starting) actions.onStop else null,
         )
     }
 }
@@ -169,7 +175,7 @@ private fun RecordCard(state: RecordUiState, selected: AppRowUi?, actions: Recor
 private const val MaxMinutes = 10
 
 @Composable
-private fun OptionsCard(state: RecordUiState, selected: AppRowUi, actions: RecordActions) {
+private fun OptionsCard(state: RecordUiState, selected: AppRowUi?, actions: RecordActions) {
     val o = state.options
     RiflingCard {
         SectionHeader("What to capture")
@@ -183,6 +189,7 @@ private fun OptionsCard(state: RecordUiState, selected: AppRowUi, actions: Recor
         SwitchRow(
             title = "UI events",
             hint = when {
+                selected == null -> "Only for a debuggable build. Choose an app first."
                 !o.selectedIsDebuggable -> "Only for a debuggable build; ${selected.label} is not."
                 !o.accessibilityConnected -> "Needs the accessibility service. Turn it on in Settings."
                 else -> "Click, scroll and window timing only. No screen contents or text."
@@ -190,9 +197,11 @@ private fun OptionsCard(state: RecordUiState, selected: AppRowUi, actions: Recor
             checked = o.uiEvents,
             onCheckedChange = actions.onToggleUiEvents,
         )
-        if (o.selectedIsDebuggable && !o.accessibilityConnected) {
-            RiflingOffer("Open accessibility settings", OfferLabels("Open accessibility settings"), actions.onOpenAccessibilitySettings)
-        }
+        RiflingOffer(
+            "Open accessibility settings",
+            OfferLabels(if (o.accessibilityConnected) "Accessibility settings (connected)" else "Open accessibility settings"),
+            actions.onOpenAccessibilitySettings,
+        )
     }
 }
 
@@ -249,7 +258,7 @@ private fun Pick(state: RecordUiState, actions: RecordActions) {
 }
 
 @Composable
-private fun RecordingCard(rec: RecordingUi, actions: RecordActions) {
+private fun RecordingCard(rec: RecordingUi, checkpoint: CheckpointUi, actions: RecordActions) {
     var bookmark by rememberSaveable { mutableStateOf("") }
     val progress = if (rec.maxSamples > 0) rec.samples.toFloat() / rec.maxSamples else 0f
     RiflingCard {
@@ -265,6 +274,7 @@ private fun RecordingCard(rec: RecordingUi, actions: RecordActions) {
                 .conveyYield(ConveyYield.Determinate(progress), fillColor = RiflingPalette.OnSurface, shape = RoundedCornerShape(4.dp)),
         )
         Hint("Stops by itself at ${rec.maxSamples} samples.")
+        if (checkpoint == CheckpointUi.Failed) Hint(checkpointText(checkpoint))
         RiflingOffer(
             purpose = "Stop recording",
             labels = OfferLabels("Stop recording"),
@@ -288,16 +298,29 @@ private fun RecordingCard(rec: RecordingUi, actions: RecordActions) {
         SectionHeader("Processes seen")
         if (rec.processes.isEmpty()) Hint("None yet.") else rec.processes.take(8).forEach { MonoText(it) }
     }
+    if (rec.uiEvents.isNotEmpty()) {
+        RiflingCard {
+            SectionHeader("UI events")
+            rec.uiEvents.forEachIndexed { i, line -> if (i == 0) Hint(line) else MonoText(line) }
+        }
+    }
+    if (rec.recent.isNotEmpty()) {
+        RiflingCard {
+            SectionHeader("Latest samples")
+            rec.recent.forEach { MonoText(it) }
+        }
+    }
 }
 
 // ---- Review tab ---------------------------------------------------------------------------------------------------------------
 
-private fun LazyListScope.reviewTab(state: RecordUiState, actions: RecordActions) {
+private fun LazyListScope.reviewTab(state: RecordUiState, actions: RecordActions, expandEvidence: Boolean) {
     val recorded = state.phase in setOf(RecordPhase.Stopped, RecordPhase.Exporting, RecordPhase.Exported)
     if (!recorded) {
         item { Hint("Nothing recorded yet. Record an app first.") }
         return
     }
+    if (state.checkpoint != CheckpointUi.None) item { Hint(checkpointText(state.checkpoint)) }
     item { ExportCard(state, actions) }
     state.sources.groupBy { it.group }.forEach { (group, sources) ->
         item { SectionHeader("Add: $group") }
@@ -305,7 +328,7 @@ private fun LazyListScope.reviewTab(state: RecordUiState, actions: RecordActions
     }
     if (state.evidence.isNotEmpty()) {
         item { SectionHeader("What was captured") }
-        items(state.evidence, key = { "evidence:${it.id}" }) { EvidenceBlock(it) }
+        items(state.evidence, key = { "evidence:${it.id}" }) { EvidenceBlock(it, editable = state.phase != RecordPhase.Exported, expand = expandEvidence, actions) }
     }
     item {
         RiflingCard {
@@ -379,14 +402,37 @@ private fun SourceRow(source: ImportSourceUi, locked: Boolean, actions: RecordAc
 }
 
 @Composable
-private fun EvidenceBlock(section: EvidenceSectionUi) {
-    var open by rememberSaveable(section.id) { mutableStateOf(false) }
+private fun EvidenceBlock(section: EvidenceSectionUi, editable: Boolean, expand: Boolean, actions: RecordActions) {
+    var open by rememberSaveable(section.id) { mutableStateOf(expand) }
+    var revealed by rememberSaveable(section.id) { mutableStateOf(expand) }
     ConveyDisclosure(title = section.title, expanded = open, onToggle = { open = !open }) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Hint(section.summary)
-            section.lines.forEach { MonoText(it) }
+            val reveal = section.reveal
+            if (reveal == null || revealed) section.lines.forEach { MonoText(it) }
+            if (reveal != null) {
+                RiflingOffer(
+                    if (revealed) "Hide the outline" else "Show the outline",
+                    OfferLabels(if (revealed) reveal.hideLabel else reveal.showLabel),
+                    { revealed = !revealed },
+                )
+            }
+            section.list?.let { FilterListView(section.id, it) }
+            section.lookup?.let { NativeLookupView(section.id, it) }
+            // Claims and clearing change the recording, so they are offered only while it can still be changed.
+            if (editable) section.claim?.let { BuildClaimView(section.id, it, actions.onClaimProfileBuild) }
+            if (editable) section.clearLabel?.let {
+                ClearEvidenceView(it, "Remove the comparison APK and keep the build APK", actions.onClearComparison)
+            }
         }
     }
+}
+
+private fun checkpointText(checkpoint: CheckpointUi): String = when (checkpoint) {
+    CheckpointUi.None -> ""
+    CheckpointUi.Saving -> "Saving the recording on this device."
+    CheckpointUi.Saved -> "Saved on this device, so it survives Rifling being closed."
+    CheckpointUi.Failed -> "Not saved on this device. Use Retry saving in the message at the top."
 }
 
 // ---- History tab --------------------------------------------------------------------------------------------------------------

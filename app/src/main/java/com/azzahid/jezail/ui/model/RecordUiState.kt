@@ -50,6 +50,10 @@ data class RecordingUi(
     val processes: List<String>,
     val bookmarks: List<String>,
     val bookmarkLimit: Int,
+    /** The UI events so far: a count line, then the latest first. Empty when UI events are not being recorded. */
+    val uiEvents: List<String> = emptyList(),
+    /** The latest samples, newest first, with the process IDs that appeared or went. */
+    val recent: List<String> = emptyList(),
 )
 
 sealed interface ImportStatus {
@@ -69,8 +73,46 @@ data class ImportSourceUi(
     val blockedReason: String? = null,
 )
 
-/** A block of analysed evidence. The adapter builds these from the session; the screen only lays them out. */
-data class EvidenceSectionUi(val id: String, val title: String, val summary: String, val lines: List<String>)
+/** One row of a list the screen filters. [haystack] is what the query is matched against; [detail] is shown under the row when it is chosen. */
+data class FilterRowUi(val text: String, val haystack: String = text, val detail: List<String> = emptyList())
+
+/**
+ * A list with a filter field. The adapter ships up to a few thousand rows (the readers' own limits); the screen filters them and shows
+ * [shown] at a time, saying how many matched. [moreInExport] counts rows that were not shipped at all.
+ */
+data class FilterListUi(val label: String, val rows: List<FilterRowUi>, val shown: Int, val moreInExport: Int = 0)
+
+/** One native function range retained from a build: [start] and [size] are ELF virtual addresses. Size 0 matches its start only. */
+data class NativeRangeUi(val library: String, val name: String, val start: Long, val size: Long)
+
+/** What the offline native lookup needs: the library entries and the retained function ranges in them. */
+data class NativeLookupUi(val libraries: List<String>, val ranges: List<NativeRangeUi>, val inventoryIncomplete: Boolean)
+
+/** The form that records which build a CPU profile came from. [current] is the claim now held (empty when none). */
+data class BuildClaimUi(val current: String)
+
+/** Labels for a block of lines the user opens and closes (the flame-graph outline); the lines are hidden until shown. */
+data class RevealUi(val showLabel: String, val hideLabel: String)
+
+/**
+ * A block of analysed evidence. The adapter builds these from the session; the screen only lays them out. The optional parts add what
+ * a block can do: filter a [list], look up a native [lookup], record a build [claim], hide its lines behind a [reveal] toggle, or
+ * offer to clear what it shows ([clearLabel], the comparison). A block with none of them is just its [lines].
+ */
+data class EvidenceSectionUi(
+    val id: String,
+    val title: String,
+    val summary: String,
+    val lines: List<String>,
+    val list: FilterListUi? = null,
+    val lookup: NativeLookupUi? = null,
+    val claim: BuildClaimUi? = null,
+    val reveal: RevealUi? = null,
+    val clearLabel: String? = null,
+)
+
+/** Whether the recording is safely on disk. */
+enum class CheckpointUi { None, Saving, Saved, Failed }
 
 data class HistoryEntryUi(val id: String, val label: String, val whenText: String, val sizeText: String, val shortHash: String)
 
@@ -86,4 +128,5 @@ data class RecordUiState(
     /** The name the recording will export under, shown after export. */
     val exportedName: String?,
     val history: List<HistoryEntryUi>,
+    val checkpoint: CheckpointUi = CheckpointUi.None,
 )

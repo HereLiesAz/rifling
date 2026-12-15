@@ -94,6 +94,8 @@ fun RecordRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         onDiscard = model::discard,
         onRetryRestore = model::restoreCheckpoint,
         onDeleteArchived = model::deleteArchived,
+        onClaimProfileBuild = model::claimBuild,
+        onClearComparison = model::clearComparisonChecked,
     )
     RecordScreen(state = state, actions = actions, modifier = modifier)
 }

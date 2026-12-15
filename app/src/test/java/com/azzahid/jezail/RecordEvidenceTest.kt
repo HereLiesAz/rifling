@@ -22,6 +22,7 @@ import com.azzahid.jezail.core.data.models.StaticSymbol
 import com.azzahid.jezail.core.data.models.TraceCategory
 import com.azzahid.jezail.ui.app.record.RecordEvidence
 import com.azzahid.jezail.ui.model.EvidenceSectionUi
+import com.azzahid.jezail.ui.model.NativeRangeUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,7 +93,7 @@ class RecordEvidenceTest {
         assertEquals("… and 2 more in the export", thirteen.last())
     }
 
-    @Test fun `no section of a rich session has more than twelve lines`() {
+    @Test fun `no section of a rich session has more than twelve lines, and lists ship every row`() {
         val many = full.copy(
             staticArtifact = RecordFixtures.artifact(
                 symbols = (0 until 60).map { StaticSymbol("classes.dex", "m$it", "DEX_METHOD_REFERENCE") },
@@ -104,11 +105,23 @@ class RecordEvidenceTest {
             ),
             uiEvents = (0 until 50).map { DiagnosticUiEvent(it * 10L, DiagnosticUiKind.CLICK) },
         )
-        for (s in sections(many)) assertTrue("${s.id} has ${s.lines.size} lines", s.lines.size <= RecordEvidence.MAX_LINES)
-        val symbols = requireNotNull(sections(many).firstOrNull { it.id == "symbols" })
-        assertEquals("… and 49 more in the export", symbols.lines.last())
-        val hot = requireNotNull(sections(many).firstOrNull { it.id == "profile-hotspots" })
-        assertTrue(hot.lines.last().endsWith("more in the export"))
+        // The flame outline is the one block that keeps its own, larger cap (FlameGraphText.MAX_LINES) behind a toggle.
+        for (s in sections(many).filter { it.id != "profile-flame" }) {
+            assertTrue("${s.id} has ${s.lines.size} lines", s.lines.size <= RecordEvidence.MAX_LINES)
+        }
+        // Filterable lists carry every row (the filter searches them all), and only show a dozen at a time.
+        val symbols = requireNotNull(sections(many).firstOrNull { it.id == "symbols" }).list!!
+        assertEquals(60, symbols.rows.size)
+        assertEquals(12, symbols.shown)
+        assertEquals(0, symbols.moreInExport)
+        assertEquals(41, requireNotNull(sections(many).firstOrNull { it.id == "profile-hotspots" }).list!!.rows.size)
+    }
+
+    @Test fun `a list longer than the shipping cap says how many rows stayed in the export`() {
+        val symbols = (0 until RecordEvidence.MAX_ROWS + 5).map { StaticSymbol("classes.dex", "m$it", "DEX_METHOD_REFERENCE") }
+        val list = requireNotNull(RecordFixtures.stopped().copy(staticArtifact = RecordFixtures.artifact(symbols = symbols)).section("symbols")).list!!
+        assertEquals(RecordEvidence.MAX_ROWS, list.rows.size)
+        assertEquals(5, list.moreInExport)
     }
 
     // ---- What is there when little is ----------------------------------------------------------------------------------------
@@ -281,23 +294,32 @@ class RecordEvidenceTest {
         assertNull(same.section("comparison-entries"))
     }
 
-    @Test fun `names in the build carry the mapping's original names and say they prove nothing`() {
+    @Test fun `names in the build are a filterable list with the mapping's original names`() {
         val section = requireNotNull(full.section("symbols"))
         assertEquals("2 names found. A name in the build is not proof that it is called.", section.summary)
-        assertEquals("Java method · a.b.c · classes.dex · mapping: com.example.Real.method", section.lines[0])
-        assertEquals("Native function · native_fn · ${RecordFixtures.libArm}", section.lines[1])
+        val list = section.list!!
+        assertEquals("Filter static symbols", list.label)
+        assertEquals("Java method · a.b.c · classes.dex · mapping: com.example.Real.method", list.rows[0].text)
+        assertEquals("Native function · native_fn · ${RecordFixtures.libArm}", list.rows[1].text)
+        // The old filter matched the name or its container.
+        assertEquals("a.b.c classes.dex", list.rows[0].haystack)
     }
 
     @Test fun `an ambiguous mapping lists the first and counts the rest`() {
         val ambiguous = full.copy(staticMapping = RecordFixtures.mapping("a.b.c" to "x.One", "a.b.c" to "y.Two", "a.b.c" to "z.Three"))
-        assertEquals("Java method · a.b.c · classes.dex · mapping: x.One and 2 more candidates", ambiguous.lines("symbols")[0])
+        assertEquals("Java method · a.b.c · classes.dex · mapping: x.One and 2 more candidates", ambiguous.section("symbols")!!.list!!.rows[0].text)
     }
 
-    @Test fun `native lookup lists libraries and resolves the supplied locations`() {
-        val lines = full.lines("native")
+    @Test fun `native lookup lists libraries and resolves the supplied locations, and carries the ranges for the interactive lookup`() {
+        val section = requireNotNull(full.section("native"))
+        val lines = section.lines
         assertEquals("Addresses are ELF virtual addresses in the build, not live process addresses.", lines[0])
         assertEquals("${RecordFixtures.libArm} · 1 function with an address", lines[1])
         assertTrue(lines.contains("${RecordFixtures.libArm} + 0x1004 · single retained candidate · native_fn + 0x4"))
+        val lookup = section.lookup!!
+        assertEquals(listOf(RecordFixtures.libArm), lookup.libraries)
+        assertEquals(listOf(NativeRangeUi(RecordFixtures.libArm, "native_fn", 0x1000, 16)), lookup.ranges)
+        assertFalse(lookup.inventoryIncomplete)
         assertNull(RecordFixtures.stopped().section("native"))
     }
 
@@ -326,21 +348,28 @@ class RecordEvidenceTest {
         assertTrue(perfetto.lines("profile").last().startsWith("Sample counts, not call counts"))
     }
 
-    @Test fun `hot spots show inclusive and self weights with the mapping's names`() {
-        val hot = requireNotNull(full.copy(staticMapping = RecordFixtures.mapping("leafA" to "com.x.Leaf")).section("profile-hotspots"))
-        assertEquals("main · inclusive 100 · self 0", hot.lines[0])
+    @Test fun `hot spots are a filterable list of inclusive and self weights with the mapping's names`() {
+        val hot = requireNotNull(full.copy(staticMapping = RecordFixtures.mapping("leafA" to "com.x.Leaf")).section("profile-hotspots")).list!!
+        assertEquals("Filter profile labels", hot.label)
+        val rows = hot.rows.map { it.text }
+        assertEquals("main · inclusive 100 · self 0", rows[0])
         // Equal inclusive weight: the one with more self weight first.
-        assertEquals("leafA · inclusive 70 · self 70 · mapping: com.x.Leaf", hot.lines[1])
-        assertEquals("work · inclusive 70 · self 0", hot.lines[2])
-        assertTrue(hot.lines.contains("idle · inclusive 30 · self 30"))
+        assertEquals("leafA · inclusive 70 · self 70 · mapping: com.x.Leaf", rows[1])
+        assertEquals("work · inclusive 70 · self 0", rows[2])
+        assertTrue(rows.contains("idle · inclusive 30 · self 30"))
+        assertEquals(12, hot.shown)
     }
 
-    @Test fun `the heaviest stacks are listed root to last frame, heaviest first`() {
-        assertEquals(listOf("70 · main → work → leafA", "30 · main → idle"), full.lines("profile-stacks"))
+    @Test fun `the heaviest stacks are a filterable list, root to last frame, heaviest first, four at a time`() {
+        val list = requireNotNull(full.section("profile-stacks")).list!!
+        assertEquals(listOf("70 · main → work → leafA", "30 · main → idle"), list.rows.map { it.text })
+        assertEquals("main work leafA", list.rows[0].haystack)
+        assertEquals(4, list.shown)
+        // The old screen showed the whole chain; so does this one.
         val deep = full.copy(foldedProfile = DiagnosticFoldedProfile(
             hashB, listOf(DiagnosticFoldedStack((1..9).map { "f$it" }, 5)), 5, DiagnosticProfileSource.SIMPLEPERF_FOLDED,
         ))
-        assertEquals(listOf("5 · … → f4 → f5 → f6 → f7 → f8 → f9"), deep.lines("profile-stacks"))
+        assertEquals("5 · f1 → f2 → f3 → f4 → f5 → f6 → f7 → f8 → f9", deep.section("profile-stacks")!!.list!!.rows.single().text)
     }
 
     @Test fun `the flame outline gives each frame's share of the total`() {
@@ -368,9 +397,11 @@ class RecordEvidenceTest {
         assertTrue(noClock.lines("trace").any { it.startsWith("UI correlation unavailable") })
     }
 
-    @Test fun `trace sites show role, failures, timing and what the build and mapping know of the name`() {
-        val section = requireNotNull(full.section("trace-sites"))
-        val first = section.lines.first { it.startsWith("java kotlin · site 1") }
+    @Test fun `trace sites are a filterable list with role, failures, timing and what the build and mapping know of the name`() {
+        val list = requireNotNull(full.section("trace-sites")).list!!
+        assertEquals("Filter sites, symbols or candidate roles", list.label)
+        val row = list.rows.first { it.text.startsWith("java kotlin · site 1") }
+        val first = row.text
         assertTrue(first, first.contains("· a.b.c —"))
         assertTrue(first, first.contains("network caller candidate"))
         assertTrue(first, first.contains("2 events"))
@@ -378,16 +409,32 @@ class RecordEvidenceTest {
         assertTrue(first, first.contains("median 20 µs over 2"))
         assertTrue(first, first.contains("name found in the build 1x"))
         assertTrue(first, first.contains("mapping: com.example.Real.method"))
+        // The filter matches the category, the site, the supplied symbol and the role, as before.
+        for (word in listOf("JAVA_KOTLIN", "a.b.c", "network caller candidate", "1")) assertTrue(word, row.haystack.contains(word))
+        assertEquals(12, list.shown)
     }
 
-    @Test fun `stack traces show the innermost frames and resolve native locations against the build`() {
+    @Test fun `the stack finder lists events and carries each one's raw frames, resolved against the build`() {
         val section = requireNotNull(full.section("trace-stacks"))
-        assertEquals("1 event carries stack traces. Each shows its innermost frames.", section.summary)
+        assertEquals("1 event carries stack traces. Choose one to see its frames.", section.summary)
+        val list = section.list!!
+        assertEquals("Find stack by event, site or frame", list.label)
+        val row = list.rows.single()
+        assertEquals("#4 · call stack · site 3 · 400 ms · outcome unknown", row.text)
         assertEquals(
-            "#4 · call stack · site 3 · sample stack of 2 frames, cut off: " +
-                "${RecordFixtures.libArm} + 0x1004 = native_fn + 0x4 ← a.b.c:12",
-            section.lines.single(),
+            listOf(
+                "Profiler sample · 2 retained frames · innermost first",
+                "#0 native · ${RecordFixtures.libArm} + ELF VA 0x1004",
+                "  single retained candidate · 1 retained candidate",
+                "  native_fn + 0x4",
+                "#1 a.b.c:12",
+                "Stack truncated · remaining frames unknown",
+            ),
+            row.detail,
         )
+        // Found by event number, site, category, frame symbol, library, address and resolved name, like the old finder.
+        for (word in listOf("#4", "site 3", "CALL_STACK", "a.b.c", "libsample.so", "0x1004", "native_fn")) assertTrue(word, row.haystack.contains(word))
+        assertTrue(section.lines.any { it.startsWith("Native and Flutter AOT locations") })
         assertNull(RecordFixtures.withTrace().section("trace-stacks"))
     }
 

@@ -3,6 +3,7 @@ package com.azzahid.jezail.ui.app.record
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
+import com.azzahid.jezail.core.data.models.ProfileBuildClaim
 import com.azzahid.jezail.core.services.ImportKind
 import com.azzahid.jezail.ui.model.UiMessage
 
@@ -113,5 +114,40 @@ object RecordCommands {
         exporting -> ExportPlan.Refuse(attention("An export is already running."))
         importing -> ExportPlan.Refuse(attention("Wait for the current import to finish, then export."))
         else -> ExportPlan.Pick(RecordFormat.exportName(session.startedAtEpochMillis))
+    }
+}
+
+/** What saving a build claim or clearing the comparison does: do it, or say why not. */
+sealed interface EditPlan {
+    /** [done] is the confirmation to show once it has been asked of the recorder. */
+    data class Apply(val done: String) : EditPlan
+    data class Refuse(val notice: RecordNotice) : EditPlan
+}
+
+/** The two edits to a stopped recording that are not imports. Same gate as an import: stopped, not exported, nothing running. */
+object RecordEdits {
+    private fun attention(text: String) = EditPlan.Refuse(RecordNotice(UiMessage.Kind.Attention, text))
+
+    private fun gate(session: DiagnosticSession?, exported: Boolean, exporting: Boolean, importing: Boolean): EditPlan.Refuse? = when {
+        session == null || !session.stopped -> attention("Stop the recording first.")
+        exported -> attention("This recording was exported, so it can no longer be changed. Clear it and record again.")
+        exporting -> attention("Wait for the export to finish.")
+        importing -> attention("Wait for the current import to finish.")
+        else -> null
+    }
+
+    /** A blank [text] clears the claim; anything else must be a SHA-256 digest (64 hex digits), which the recorder would otherwise drop silently. */
+    fun planClaim(text: String, session: DiagnosticSession?, exported: Boolean, exporting: Boolean, importing: Boolean): EditPlan {
+        gate(session, exported, exporting, importing)?.let { return it }
+        if (session?.foldedProfile == null) return attention("Add a CPU profile first.")
+        if (text.isBlank()) return EditPlan.Apply("Build claim cleared.")
+        if (ProfileBuildClaim.normalize(text) == null) return attention("That is not a SHA-256 digest. It is 64 hexadecimal characters.")
+        return EditPlan.Apply("Build claim saved. It is your claim; nothing verifies it.")
+    }
+
+    fun planClearComparison(session: DiagnosticSession?, exported: Boolean, exporting: Boolean, importing: Boolean): EditPlan {
+        gate(session, exported, exporting, importing)?.let { return it }
+        if (session?.comparisonCandidate == null) return attention("There is no comparison APK to clear.")
+        return EditPlan.Apply("Comparison cleared. The build APK is kept.")
     }
 }
