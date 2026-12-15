@@ -23,10 +23,13 @@ import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.ArchiveEntry
+import com.azzahid.jezail.core.data.ArchiveRetentionInput
 import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.ScenarioReader
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
 import com.azzahid.jezail.core.data.models.LogcatCollector
@@ -189,6 +192,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
             "failure"
         }
         Audit.record("archive.save", outcome)
+        refreshArchive()
     }
 
     /** Free-form text is redacted before it leaves memory: in the checkpoint file and in exports. */
@@ -235,8 +239,46 @@ internal class DiagnosticRecorder private constructor(private val application: A
         InstalledTarget(app.uid, info.lastUpdateTime, DiagnosticBuildKind.classify(debug, shell))
     }.getOrNull()
 
+    private val _archived = MutableStateFlow<List<ArchiveEntry>>(emptyList())
+    /** Exported sessions kept in the archive, newest first. */
+    val archived = _archived.asStateFlow()
+
+    fun refreshArchive() {
+        scope.launch {
+            _archived.value = withContext(Dispatchers.IO) { runCatching { archive.list() }.getOrDefault(emptyList()) }
+        }
+    }
+
+    /**
+     * Set how many archived sessions are kept and apply it now: the oldest beyond the new limit are deleted and the
+     * audit log records how many. Returns false, changing nothing, when [text] is not a whole number from 0 to 200.
+     */
+    fun setArchiveRetention(text: String): Boolean {
+        val count = ArchiveRetentionInput.parse(text) ?: return false
+        Preferences.archiveRetentionCount = count
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching { archive.enforceRetention(count).size }.getOrNull()
+            }
+            Audit.record("archive.retention", if (deleted == null) "failure" else "success",
+                mapOf("keep" to count.toString(), "deleted" to (deleted ?: 0).toString()))
+            refreshArchive()
+        }
+        return true
+    }
+
+    /** Delete one archived session and its file; the audit log records that it happened. */
+    fun deleteArchived(sessionId: String) {
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) { runCatching { archive.delete(sessionId) }.getOrDefault(false) }
+            Audit.record("archive.delete", if (deleted) "success" else "not-found")
+            refreshArchive()
+        }
+    }
+
     /** Reuse the installed-app inventory without excluding release or system apps. */
     fun refresh() {
+        refreshArchive()
         if (_loading.value) return
         _loading.value = true
         _message.value = ""
@@ -387,6 +429,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
         LibsuShellRunner.run("logcat -d -v threadtime -v epoch -t $MAX_LOG_LINES_PER_POLL --pid=$pid").out
     }.getOrDefault(emptyList())
 
+    /** Bookmark the current moment of an active recording. */
+    fun addBookmark(label: String) {
+        val session = _session.value?.takeIf { !it.stopped } ?: return
+        val origin = session.startedAtElapsedRealtimeMillis ?: return
+        session.withBookmark(SystemClock.elapsedRealtime() - origin, label).takeIf { it !== session }?.let { publish(it) }
+    }
+
     /** Cancel a start request without creating an empty session. */
     fun cancelStart(reason: String? = null) {
         pendingStart = null
@@ -472,6 +521,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
         snapshot.copy(foldedProfile = profile)
     }
 
+    /** Record the operator's claim of which build the imported profile came from (blank clears it). */
+    fun claimProfileBuild(text: String) {
+        val snapshot = _session.value?.takeIf { it.stopped } ?: return
+        if (_exported.value || _exporting.value || _importing.value) return
+        snapshot.withProfileBuildClaim(text).takeIf { it !== snapshot }?.let { publish(it) }
+    }
+
     /** Attach a supplied baseline; replacing it invalidates dependent comparison evidence. */
     fun importArtifact(uri: Uri) = attachStatic { snapshot ->
         withSuppliedApk(uri, snapshot.packageName) { scratch ->
@@ -514,6 +570,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         } finally {
             scratchDir.deleteRecursively()
         }
+    }
+
+    /** Attach a scenario document; the session is checked against it when exported. Replacing it is allowed. */
+    fun importScenario(uri: Uri) = attachStatic { snapshot ->
+        val bytes = checkNotNull(application.contentResolver.openInputStream(uri)).use { ScenarioReader.readBounded(it) }
+        snapshot.copy(scenario = ScenarioReader.read(bytes))
     }
 
     /** Attach the separately built candidate without modifying the baseline or either APK. */

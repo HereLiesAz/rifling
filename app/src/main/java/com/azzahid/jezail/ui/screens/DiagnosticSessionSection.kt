@@ -25,6 +25,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticProfileSource
+import com.azzahid.jezail.core.data.models.ProfileBuildClaim
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import compose.conveyance.ConveyWeight
@@ -56,6 +57,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     val starting by model.starting.collectAsState()
     val serviceActive by model.serviceActive.collectAsState()
     val accessibilityConnected by model.accessibilityConnected.collectAsState()
+    val archived by model.archived.collectAsState()
     val context = LocalContext.current
     var captureUi by rememberSaveable { mutableStateOf(false) }
     var captureLogcat by rememberSaveable { mutableStateOf(false) }
@@ -79,6 +81,9 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
     }
     val apkImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importArtifact(uri)
+    }
+    val scenarioImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> if (uri != null) model.importScenario(uri)
     }
     val comparisonImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> if (uri != null) model.importComparison(uri)
@@ -148,6 +153,36 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
             ) {
                 Text(if (captureLogcat) "Logcat on · Root · This app's own log text, redacted when saved · Turn off" else
                     "Logcat off · Opt in to record this app's log lines (root)")
+            }
+            if (archived.isNotEmpty()) {
+                Text("Archived sessions · ${archived.size} kept (newest first); older ones are deleted automatically beyond the retention limit")
+                archived.take(5).forEach { entry ->
+                    val saved = remember(entry.savedAtEpochMillis) {
+                        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(entry.savedAtEpochMillis))
+                    }
+                    ConveyOffer(
+                        purpose = "Delete the archived session of ${entry.packageName} saved $saved",
+                        phase = ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Supporting,
+                        outcome = ConveyOutcome.StateChange("Delete this archived session file and its index entry"),
+                        onInvoke = { model.deleteArchived(entry.sessionId) }
+                    ) { Text("${entry.packageName} · $saved · ${entry.sizeBytes / 1024} KiB · SHA-256 ${entry.sha256.take(12)} · Delete") }
+                }
+                if (archived.size > 5) Text("Showing the newest 5 of ${archived.size}")
+                var retention by rememberSaveable { mutableStateOf(model.archiveRetention.toString()) }
+                var retentionRejected by rememberSaveable { mutableStateOf(false) }
+                ConveyField(
+                    value = retention, onValueChange = { retention = it.take(3); retentionRejected = false },
+                    label = "Archived sessions to keep (0 to 200)", modifier = Modifier.fillMaxWidth()
+                )
+                ConveyOffer(
+                    purpose = "Set how many archived sessions are kept",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    outcome = ConveyOutcome.StateChange("Keep only the newest sessions up to this number; older archived sessions are deleted now"),
+                    onInvoke = { retentionRejected = !model.setArchiveRetention(retention) }
+                ) { Text("Apply retention limit") }
+                if (retentionRejected) Text("Enter a whole number from 0 to 200")
             }
             ConveyField(
                 value = query,
@@ -249,6 +284,21 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 }
                 if (latest.totalCount > 8) Text("Showing up to 8 processes · export retains up to 64 per sample")
             }
+            if (active) {
+                var bookmarkLabel by rememberSaveable { mutableStateOf("") }
+                ConveyField(
+                    value = bookmarkLabel, onValueChange = { bookmarkLabel = it.take(80) },
+                    label = "Bookmark label", modifier = Modifier.fillMaxWidth()
+                )
+                ConveyOffer(
+                    purpose = "Bookmark this moment of the recording",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    outcome = ConveyOutcome.StateChange("Add a labelled bookmark at the current time; the label is redacted when saved"),
+                    onInvoke = { model.addBookmark(bookmarkLabel); bookmarkLabel = "" }
+                ) { Text("Add bookmark (${recorded.bookmarks?.size ?: 0} of 32)") }
+            }
+            recorded.bookmarks?.takeLast(5)?.forEach { Text("Bookmark ${it.elapsedMillis / 1000}s · ${it.label}") }
             if (recorded.stopped) {
                 if (!exported) {
                     ConveyOffer(
@@ -258,6 +308,13 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                         outcome = ConveyOutcome.StateChange("Attach baseline inventory; replacement clears its mapping and comparison"),
                         onInvoke = { apkImporter.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")) }
                     ) { Text(if (importing) "Reading document" else if (recorded.staticArtifact == null) "Import authorized build APK" else "Replace baseline and clear mapping and comparison") }
+                    ConveyOffer(
+                        purpose = "Check this session against a developer-defined scenario",
+                        phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Supporting,
+                        outcome = ConveyOutcome.StateChange("Attach the scenario; the export reports which expectations passed"),
+                        onInvoke = { scenarioImporter.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                    ) { Text(recorded.scenario?.let { "Scenario ${it.id} attached · Replace" } ?: "Attach scenario (JSON)") }
                     ConveyOffer(
                         purpose = "Analyze the installed base and split APKs of the recorded package",
                         phase = if (importing) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
@@ -454,6 +511,24 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     Text((if (perfetto) "Perfetto SQL sample profile" else "Simpleperf folded profile") +
                         " · Package/build association unverified")
                     Text("SHA-256: " + profile.sha256)
+                    var claimedBuild by rememberSaveable(profile.sha256) { mutableStateOf(profile.claimedBuildSha256.orEmpty()) }
+                    ProfileBuildClaim.check(recorded)?.let { check ->
+                        Text("Claimed build: " + (check.claimedSha256 ?: "none") + " · " + check.status.name.lowercase().replace('_', ' '))
+                        Text(check.note)
+                    }
+                    if (!exported) {
+                        ConveyField(
+                            value = claimedBuild, onValueChange = { claimedBuild = it.take(64) },
+                            label = "Build SHA-256 this profile came from (optional)", modifier = Modifier.fillMaxWidth()
+                        )
+                        ConveyOffer(
+                            purpose = "Record which build this profile was captured from",
+                            phase = ConveyOfferPhase.Invite,
+                            weight = ConveyWeight.Supporting,
+                            outcome = ConveyOutcome.StateChange("Store your claim and compare it with the baseline artifact digest; nothing verifies it"),
+                            onInvoke = { model.claimProfileBuild(claimedBuild) }
+                        ) { Text("Save build claim") }
+                    }
                     Text("${profile.stacks.size} distinct stacks · " +
                         (if (perfetto) "Supplied sample count " else "Total event weight ") + profile.totalWeight)
                     Text(if (perfetto) "Sample counts, not call counts, elapsed time or CPU percentage."

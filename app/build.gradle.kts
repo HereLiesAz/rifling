@@ -1,10 +1,17 @@
 import de.undercouch.gradle.tasks.download.Download
+import de.undercouch.gradle.tasks.download.Verify
 import java.util.Properties
 
+// Third-party web assets are pinned to an exact release and verified against a SHA-256 computed from that release's asset
+// (2026-12-14, not cross-checked against an independent source). To update: change the tag and digest together.
+val jezailUiVersion = "v1.0.5"
+val jezailUiSha256 = "edc898d7ddc1c25addc37cfac3f62934d45ded8811c1581b839af72c40a6f6f7"
 val jezailUiDownloadUrl =
-    "https://github.com/zahidaz/jezail_ui/releases/latest/download/web-assets.zip"
+    "https://github.com/zahidaz/jezail_ui/releases/download/$jezailUiVersion/web-assets.zip"
+val refridaVersion = "v1.0.0"
+val refridaSha256 = "004df281891db9d4f22f8ff1c2b93faa58cb41fece79fc5954609a695d2262c0"
 val refrida_download_url =
-    "https://github.com/zahidaz/refrida/releases/latest/download/refrida.zip"
+    "https://github.com/zahidaz/refrida/releases/download/$refridaVersion/refrida.zip"
 
 plugins {
     alias(libs.plugins.android.application)
@@ -160,34 +167,52 @@ dependencies {
 
 val downloadWebAssets = tasks.register<Download>("downloadWebAssets") {
     group = "assets"
-    description = "Downloads latest web assets from GitHub releases"
+    description = "Downloads the pinned web assets release from GitHub"
     src(jezailUiDownloadUrl)
     dest(layout.buildDirectory.file("downloads/web-assets.zip"))
     onlyIfModified(true)
     useETag(true)
 }
 
+val verifyWebAssets = tasks.register<Verify>("verifyWebAssets") {
+    group = "assets"
+    description = "Fails the build unless the downloaded web assets match the pinned SHA-256"
+    dependsOn(downloadWebAssets)
+    src(downloadWebAssets.get().dest)
+    algorithm("SHA-256")
+    checksum(jezailUiSha256)
+}
+
 val extractWebAssets = tasks.register<Copy>("extractWebAssets") {
     group = "assets"
     description = "Extracts web assets to build directory"
-    dependsOn(downloadWebAssets)
+    dependsOn(verifyWebAssets)
     from(zipTree(downloadWebAssets.get().dest))
     into(layout.buildDirectory.dir("generated/assets/web"))
 }
 
 val downloadRefrida = tasks.register<Download>("downloadRefrida") {
     group = "assets"
-    description = "Downloads latest Refrida assets from GitHub releases"
+    description = "Downloads the pinned Refrida release from GitHub"
     src(refrida_download_url)
     dest(layout.buildDirectory.file("downloads/refrida.zip"))
     onlyIfModified(true)
     useETag(true)
 }
 
+val verifyRefrida = tasks.register<Verify>("verifyRefrida") {
+    group = "assets"
+    description = "Fails the build unless the downloaded Refrida assets match the pinned SHA-256"
+    dependsOn(downloadRefrida)
+    src(downloadRefrida.get().dest)
+    algorithm("SHA-256")
+    checksum(refridaSha256)
+}
+
 val extractRefrida = tasks.register<Copy>("extractRefrida") {
     group = "assets"
     description = "Extracts Refrida assets to build directory"
-    dependsOn(downloadRefrida)
+    dependsOn(verifyRefrida)
     from(zipTree(downloadRefrida.get().dest))
     into(layout.buildDirectory.dir("generated/assets/refrida"))
 }

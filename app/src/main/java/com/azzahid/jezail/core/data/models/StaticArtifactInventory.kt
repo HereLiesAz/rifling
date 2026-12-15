@@ -23,6 +23,25 @@ data class StaticSymbol(
         return if (size == 0L) address == start else address - start < size
     }
 }
+/**
+ * Shared libraries a native library asks the dynamic linker for (`DT_NEEDED`) and the symbol names it leaves undefined
+ * in its dynamic symbol table ([imports], at most 256, sorted): names only. Which library would satisfy an import is not
+ * resolved, and an undefined name is not evidence the function is called. [imports] is null when none were read.
+ */
+data class NativeLibraryNeeds(val container: String, val needed: List<String>, val imports: List<String>? = null)
+
+/** A class definition read from a DEX file: names, hierarchy and member counts, not code. */
+data class DexClassInfo(
+    val dexFile: String,
+    val name: String,
+    val superclass: String?,
+    val accessFlags: Long,
+    val staticFields: Int,
+    val instanceFields: Int,
+    val directMethods: Int,
+    val virtualMethods: Int,
+)
+
 data class StaticArtifactInventory(
     val sha256: String,
     val dexFiles: List<String>,
@@ -30,7 +49,13 @@ data class StaticArtifactInventory(
     val symbols: List<StaticSymbol>,
     val skippedEntries: List<String>,
     val truncated: Boolean,
-    val buildFingerprint: BuildFingerprint? = null
+    val buildFingerprint: BuildFingerprint? = null,
+    /** Libraries the APK declares through metadata files; null for inventories read before this existed. */
+    val dependencies: List<DeclaredDependency>? = null,
+    /** Class definitions found in the DEX files (bounded); null for inventories read before this existed. */
+    val dexClasses: List<DexClassInfo>? = null,
+    /** `DT_NEEDED` entries per native library; null for inventories read before this existed. */
+    val nativeNeeds: List<NativeLibraryNeeds>? = null
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -54,6 +79,7 @@ internal object StaticArtifactReader {
     private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
     private val libPath = Regex("lib/[A-Za-z0-9_-]+/[A-Za-z0-9_.+-]+\\.so")
     private val identifier = Regex("[A-Za-z0-9_.$<>]+")
+    private val libraryName = Regex("[A-Za-z0-9_.+-]+")
 
     /** Copy the chosen document into private scratch storage with a hard limit. */
     fun copyBounded(input: InputStream, target: File) {
@@ -80,6 +106,8 @@ internal object StaticArtifactReader {
         val symbols = linkedSetOf<StaticSymbol>()
         var truncated = false
         var total = 0L
+        val dexClassList = mutableListOf<DexClassInfo>()
+        val needsList = mutableListOf<NativeLibraryNeeds>()
         var dexSymbolCount = 0
         var elfSymbolCount = 0
         ZipFile(apk).use { zip ->
@@ -117,12 +145,25 @@ internal object StaticArtifactReader {
                     data
                 }
                 total += content.size
+                if (!isDex) {
+                    val needed = runCatching { elfNeeded(content) }.getOrNull().orEmpty()
+                    val imports = runCatching { elfImports(content) }.getOrNull().orEmpty()
+                    if (needed.isNotEmpty() || imports.isNotEmpty()) {
+                        needsList += NativeLibraryNeeds(name, needed, imports.takeIf { it.isNotEmpty() })
+                    }
+                }
                 try {
                     val available = minOf(remaining, 1024)
                     val result = if (isDex) {
                         val (names, cut) = dexNames(content, available)
                         names.map { StaticSymbol(name, it, "DEX_METHOD_REFERENCE") } to cut
                     } else elfSymbols(content, name, available)
+                    if (isDex) {
+                        runCatching { dexClasses(content, name, MAX_DEX_CLASSES - dexClassList.size) }.getOrNull()?.let { (found, cut) ->
+                            dexClassList.addAll(found)
+                            if (cut) truncated = true
+                        }
+                    }
                     symbols.addAll(result.first)
                     if (isDex) dexSymbolCount += result.first.size else elfSymbolCount += result.first.size
                     if (result.second) truncated = true
@@ -134,7 +175,7 @@ internal object StaticArtifactReader {
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
         return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
-            fingerprint(apk, hash))
+            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList())
     }
 
     /**
@@ -254,6 +295,169 @@ internal object StaticArtifactReader {
             names.add(name)
         }
         return names.toList() to false
+    }
+
+    internal const val MAX_DEX_CLASSES = 2048
+    internal const val MAX_ELF_IMPORTS = 256
+
+    /**
+     * DEX class definitions: class and superclass names, access flags and the field and method counts from the class
+     * data header. Method bodies, signatures and annotations are not read. Names that are not plain identifiers are skipped.
+     */
+    internal fun dexClasses(data: ByteArray, dexName: String, limit: Int): Pair<List<DexClassInfo>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val sc = b.u32(56); val strings = b.u32(60)
+        val tc = b.u32(64); val types = b.u32(68)
+        val cc = b.u32(96); val classes = b.u32(100)
+        b.table(strings, sc, 4); b.table(types, tc, 4); b.table(classes, cc, 32)
+        fun string(index: Long): String? {
+            require(index in 0 until sc)
+            var p = b.u32(strings + index * 4)
+            var done = false
+            repeat(5) {
+                if (!done) {
+                    val n = b.u8(p++)
+                    if (n and 128 == 0) done = true
+                }
+            }
+            require(done)
+            return b.ascii(p, data.size.toLong())
+        }
+        fun typeName(index: Long): String? {
+            require(index in 0 until tc)
+            val descriptor = string(b.u32(types + index * 4)) ?: return null
+            if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) return null
+            return descriptor.substring(1, descriptor.length - 1).replace('/', '.').takeIf { it.length <= 160 && identifier.matches(it) }
+        }
+        fun uleb(start: Long): Pair<Int, Long> {
+            var value = 0L
+            var p = start
+            for (shift in 0 until 5) {
+                val n = b.u8(p++)
+                value = value or ((n and 127).toLong() shl (7 * shift))
+                if (n and 128 == 0) return value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() to p
+            }
+            throw IllegalArgumentException("ULEB128 too long")
+        }
+        val out = ArrayList<DexClassInfo>()
+        for (i in 0 until cc) {
+            val p = classes + i * 32
+            val name = typeName(b.u32(p)) ?: continue
+            val superIndex = b.u32(p + 8)
+            val superclass = if (superIndex == 0xffffffffL) null else typeName(superIndex)
+            val dataOffset = b.u32(p + 24)
+            var counts = intArrayOf(0, 0, 0, 0)
+            if (dataOffset != 0L) {
+                var cursor = dataOffset
+                counts = IntArray(4) { val (v, next) = uleb(cursor); cursor = next; v }
+            }
+            if (out.size >= limit) return out to true
+            out += DexClassInfo(dexName, name, superclass, b.u32(p + 4), counts[0], counts[1], counts[2], counts[3])
+        }
+        return out to false
+    }
+
+    /**
+     * The `DT_NEEDED` names of an ELF shared object, read from its dynamic section and string table. Plain library
+     * file names only (at most 64); anything else is skipped. An ELF without a dynamic section yields an empty list.
+     */
+    internal fun elfNeeded(data: ByteArray): List<String> {
+        val b = Binary(data)
+        require(data.size >= 52 && b.u8(0) == 127 && String(data, 1, 3, Charsets.US_ASCII) == "ELF")
+        val wide = when (b.u8(4)) { 1 -> false; 2 -> true; else -> throw IllegalArgumentException("ELF class") }
+        require(b.u8(5) == 1 && b.u8(6) == 1)
+        val sectionOffset = if (wide) b.u64(40) else b.u32(32)
+        val entrySize = (if (wide) b.u16(58) else b.u16(46)).toLong()
+        val count = (if (wide) b.u16(60) else b.u16(48)).toLong()
+        if (sectionOffset == 0L || count == 0L) return emptyList()
+        require(entrySize >= if (wide) 64 else 40)
+        b.table(sectionOffset, count, entrySize)
+        fun field(section: Long, narrow: Long, offset32: Long, offset64: Long): Long =
+            if (wide) b.u64(section + offset64) else b.u32(section + offset32)
+        val names = linkedSetOf<String>()
+        for (i in 0 until count) {
+            val section = sectionOffset + i * entrySize
+            if (b.u32(section + 4) != 6L) continue // SHT_DYNAMIC
+            val offset = field(section, 0, 16, 24)
+            val size = field(section, 0, 20, 32)
+            val link = b.u32(section + if (wide) 40L else 24L)
+            require(link in 0 until count)
+            val strings = sectionOffset + link * entrySize
+            val stringOffset = field(strings, 0, 16, 24)
+            val stringSize = field(strings, 0, 20, 32)
+            val stride = if (wide) 16L else 8L
+            require(size % stride == 0L && size / stride <= 4096)
+            b.check(offset, size)
+            b.check(stringOffset, stringSize)
+            for (k in 0 until size / stride) {
+                val entry = offset + k * stride
+                val tag = if (wide) b.u64(entry) else b.u32(entry)
+                if (tag == 0L) break
+                if (tag != 1L) continue // DT_NEEDED
+                val value = if (wide) b.u64(entry + 8) else b.u32(entry + 4)
+                if (value >= stringSize) continue
+                val name = b.ascii(stringOffset + value, stringOffset + stringSize) ?: continue
+                if (name.length <= 160 && libraryName.matches(name) && names.size < 64) names.add(name)
+            }
+        }
+        return names.toList()
+    }
+
+    /**
+     * Undefined global or weak symbols in `.dynsym` (what the library expects another object to provide), as plain
+     * names, sorted and distinct, at most [MAX_ELF_IMPORTS]. An ELF without a dynamic symbol table yields an empty list.
+     */
+    internal fun elfImports(data: ByteArray): List<String> {
+        val b = Binary(data)
+        require(data.size >= 52 && b.u8(0) == 127 && String(data, 1, 3, Charsets.US_ASCII) == "ELF")
+        val wide = when (b.u8(4)) { 1 -> false; 2 -> true; else -> throw IllegalArgumentException("ELF class") }
+        require(b.u8(5) == 1 && b.u8(6) == 1)
+        val sectionOffset = if (wide) b.u64(40) else b.u32(32)
+        val entrySize = (if (wide) b.u16(58) else b.u16(46)).toLong()
+        val count = (if (wide) b.u16(60) else b.u16(48)).toLong()
+        if (sectionOffset == 0L || count == 0L) return emptyList()
+        require(entrySize >= if (wide) 64 else 40)
+        b.table(sectionOffset, count, entrySize)
+        fun field(section: Long, offset32: Long, offset64: Long): Long =
+            if (wide) b.u64(section + offset64) else b.u32(section + offset32)
+        val names = java.util.TreeSet<String>()
+        val symbolSize = if (wide) 24L else 16L
+        var rows = 0L
+        for (i in 0 until count) {
+            val section = sectionOffset + i * entrySize
+            if (b.u32(section + 4) != 11L) continue // SHT_DYNSYM
+            val offset = field(section, 16, 24)
+            val size = field(section, 20, 32)
+            val link = b.u32(section + if (wide) 40L else 24L)
+            require(link in 0 until count && size % symbolSize == 0L)
+            rows += size / symbolSize
+            require(rows <= MAX_TABLE_ROWS)
+            val strings = sectionOffset + link * entrySize
+            require(b.u32(strings + 4) == 3L) // SHT_STRTAB
+            val stringOffset = field(strings, 16, 24)
+            val stringSize = field(strings, 20, 32)
+            b.table(offset, size / symbolSize, symbolSize)
+            b.check(stringOffset, stringSize)
+            for (j in 1 until size / symbolSize) { // symbol 0 is the reserved null symbol
+                val item = offset + j * symbolSize
+                val info = b.u8(item + if (wide) 4L else 12L)
+                val shndx = b.u16(item + if (wide) 6L else 14L)
+                val binding = info shr 4
+                val type = info and 15
+                if (shndx != 0 || binding !in 1..2 || type !in 0..2) continue
+                val nameOffset = b.u32(item)
+                if (nameOffset == 0L || nameOffset >= stringSize) continue
+                val name = b.ascii(stringOffset + nameOffset, stringOffset + stringSize) ?: continue
+                if (name.length <= 160 && identifier.matches(name)) {
+                    names.add(name)
+                    if (names.size > MAX_ELF_IMPORTS) names.pollLast()
+                }
+            }
+        }
+        return names.toList()
     }
 
     /** ELF32/64 function names and, for linked executable sections, bounded address ranges. */

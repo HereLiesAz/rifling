@@ -43,6 +43,14 @@ POST requests. Use smaller pages if a response exceeds the limit.
   An empty result can have a continuation; advance using next_offset until
   null. Match indices address the original unfiltered section through the
   page tool. No search accesses live processes or files.
+  Optional narrowing, all additive and combined with AND: `source` (a row's
+  top-level `source` field equals it, case-insensitive; in practice the
+  `timeline` section), `from_ms` and `to_ms` (inclusive bounds on a row's
+  top-level `elapsedMillis`; non-negative integers, `from_ms` not above
+  `to_ms`). A row that lacks the field a set filter needs never matches, so a
+  filter is never silently ignored. Filtered rows still count as scanned, and
+  indices and next_offset still address the original section. The page tool
+  rejects these arguments.
 
 The named sections cover process samples, UI event metadata, supplied trace
 events and stacks, static symbols, DEX files, native libraries, skipped

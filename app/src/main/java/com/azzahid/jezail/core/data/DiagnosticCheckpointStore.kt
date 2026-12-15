@@ -1,7 +1,10 @@
 package com.azzahid.jezail.core.data
 
 import android.util.AtomicFile
+import com.azzahid.jezail.core.data.models.DiagnosticBookmark
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.ScenarioReader
+import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.core.data.models.LogcatParser
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
@@ -104,6 +107,16 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 fingerprint.validate()
                 require(fingerprint.sha256 == artifact.sha256)
             }
+            artifact.nativeNeeds?.let { needs ->
+                require(needs.size <= 256 && needs.all { it.container.length <= 256 && it.needed.size <= 64 && it.needed.all { n -> n.length in 1..160 } &&
+                    (it.imports == null || (it.imports.size <= StaticArtifactReader.MAX_ELF_IMPORTS && it.imports.all { n -> n.length in 1..160 })) })
+            }
+            artifact.dexClasses?.let { classes ->
+                require(classes.size <= 4096 && classes.all { it.name.length in 1..160 && it.dexFile.length <= 256 })
+            }
+            artifact.dependencies?.let { deps ->
+                require(deps.size <= 512 && deps.all { it.name.length in 1..128 && it.source.length <= 40 })
+            }
             artifact.symbols.forEach {
                 require(it.name.length <= 160 && it.container.length <= 256)
                 require((it.virtualAddress == null) == (it.byteSize == null))
@@ -112,6 +125,14 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                     require(it.virtualAddress >= 0 && it.byteSize >= 0)
                 }
             }
+        }
+        session.scenario?.let { spec ->
+            require(spec.assertions.size in 1..ScenarioReader.MAX_ASSERTIONS && spec.id.length in 1..64)
+        }
+        session.bookmarks?.let { marks ->
+            require(marks.size <= DiagnosticBookmark.MAX_BOOKMARKS)
+            var last = 0L
+            marks.forEach { require(it.elapsedMillis >= last && it.label.length in 1..DiagnosticBookmark.MAX_LABEL); last = it.elapsedMillis }
         }
         session.logcat?.let { lines ->
             require(lines.size <= LogcatCollector.MAX_ENTRIES)

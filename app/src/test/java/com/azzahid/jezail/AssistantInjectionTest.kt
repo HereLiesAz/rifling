@@ -98,4 +98,15 @@ class AssistantInjectionTest {
         val reply = """{"choices":[{"message":{"content":"Check the manifest.","tool_calls":[{"function":{"name":"shell","arguments":"rm -rf /"}}]}}]}"""
         assertEquals("Check the manifest.", AssistantChatClient.parseReply(reply))
     }
+
+    @Test
+    fun `the system prompt names unsupported capabilities so the model says so instead of improvising`() {
+        val system = messages(AssistantChatClient.body(model, "Can you start a live Simpleperf capture?", null))[0].second
+        assertEquals(AssistantChatClient.SYSTEM_PROMPT, system)
+        for (unsupported in listOf("live Simpleperf or Perfetto capture", "allocation, lock-contention or ANR profiling", "automatic call graphs")) {
+            assertTrue(unsupported, system.contains(unsupported))
+        }
+        assertTrue(system.contains("say it is not available"))
+        assertTrue(system.length < 2000)
+    }
 }

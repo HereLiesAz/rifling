@@ -293,4 +293,61 @@ public class PassiveTraceTest {
         assertEquals(PassiveTrace.MAX_DIGESTS + 1, event.get("argumentCount").getAsInt());
         assertFalse(event.has("argumentDigests"));
     }
+
+    private static final PassiveTrace.Site NET = new PassiveTrace.Site(
+        PassiveTrace.Category.NETWORK, 9, "example.net");
+
+    @Test public void networkStatusAndBytesAreRecordedOnlyInsideAnObservedNetworkOperation() throws Exception {
+        PassiveTrace trace = recorder();
+        trace.observe(NET, 1, () -> {
+            trace.annotateNetwork(204, 1234L);
+            return "body-never-recorded";
+        });
+        trace.stop();
+        String text = export(trace);
+        assertFalse(text.contains("body-never-recorded"));
+        JsonObject event = rows(trace).get(0).getAsJsonObject();
+        assertEquals(204, event.get("httpStatus").getAsInt());
+        assertEquals(1234L, event.get("bytesTransferred").getAsLong());
+        assertEquals(0L, trace.omittedCount());
+    }
+
+    @Test public void networkAnnotationsOutsideTheirScopeAreRefusedAndCounted() throws Exception {
+        PassiveTrace trace = recorder();
+        trace.annotateNetwork(200, 1L);                         // no operation in flight
+        trace.observe(OUTER, 0, () -> { trace.annotateNetwork(200, 1L); return 1; });  // wrong category
+        trace.observe(NET, 0, () -> {
+            trace.annotateNetwork(99, 1L);                      // status out of range
+            trace.annotateNetwork(200, -1L);                    // negative bytes
+            trace.annotateNetwork(200, 5L);                     // accepted
+            trace.annotateNetwork(500, 6L);                     // a second annotation does not overwrite
+            return 1;
+        });
+        trace.stop();
+        JsonArray rows = rows(trace);
+        assertFalse(rows.get(0).getAsJsonObject().has("httpStatus"));
+        assertEquals(200, rows.get(1).getAsJsonObject().get("httpStatus").getAsInt());
+        assertEquals(5L, rows.get(1).getAsJsonObject().get("bytesTransferred").getAsLong());
+        assertEquals(5L, trace.omittedCount());
+    }
+
+    /** P2.4: no per-category wrapper is needed; the generic API records every category with its own site identity. */
+    @Test public void everyCategoryIsObservableThroughTheGenericApi() throws Exception {
+        PassiveTrace trace = recorder();
+        PassiveTrace.Category[] all = PassiveTrace.Category.values();
+        for (int i = 0; i < all.length; i++) {
+            PassiveTrace.Site site = new PassiveTrace.Site(all[i], 100 + i, "example.category" + i);
+            assertEquals("done", trace.observe(site, 0, () -> "done"));
+        }
+        trace.stop();
+        JsonArray rows = rows(trace);
+        assertEquals(all.length, rows.size());
+        for (int i = 0; i < all.length; i++) {
+            JsonObject row = rows.get(i).getAsJsonObject();
+            assertEquals(all[i].name(), row.get("category").getAsString());
+            assertEquals(100 + i, row.get("siteId").getAsInt());
+            assertEquals("SUCCESS", row.get("outcome").getAsString());
+        }
+        assertEquals(12, all.length);
+    }
 }

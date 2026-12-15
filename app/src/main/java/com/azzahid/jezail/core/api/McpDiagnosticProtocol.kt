@@ -25,7 +25,7 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups"
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks", "dex_classes", "native_needs"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -76,6 +76,12 @@ internal object McpDiagnosticProtocol {
                             "report_id" to mapOf("type" to "string"),
                             "section" to mapOf("type" to "string", "enum" to sections),
                             "query" to mapOf("type" to "string", "minLength" to 1, "maxLength" to MAX_QUERY_LENGTH),
+                            "source" to mapOf("type" to "string", "maxLength" to MAX_QUERY_LENGTH,
+                                "description" to "Optional. Keep only rows whose top-level `source` field equals this (case-insensitive), e.g. LOGCAT in the timeline section. Rows without a `source` field never match."),
+                            "from_ms" to mapOf("type" to "integer", "minimum" to 0,
+                                "description" to "Optional. Keep only rows whose top-level `elapsedMillis` is at least this. Rows without that field never match."),
+                            "to_ms" to mapOf("type" to "integer", "minimum" to 0,
+                                "description" to "Optional. Keep only rows whose top-level `elapsedMillis` is at most this. Rows without that field never match."),
                             "offset" to mapOf("type" to "integer", "minimum" to 0, "default" to 0),
                             "limit" to mapOf("type" to "integer", "minimum" to 1, "maximum" to MAX_PAGE, "default" to 8)
                         ), listOf("report_id", "section", "query"))
@@ -95,7 +101,7 @@ internal object McpDiagnosticProtocol {
                         PAGE, SEARCH -> {
                             val isSearch = name == SEARCH
                             val allowed = setOf("report_id", "section", "offset", "limit") +
-                                if (isSearch) setOf("query") else emptySet()
+                                if (isSearch) setOf("query", "source", "from_ms", "to_ms") else emptySet()
                             require(arguments.keys.all { it in allowed })
                             val expectedId = requireNotNull(string(arguments["report_id"]))
                             require(expectedId.length <= 512)
@@ -107,10 +113,16 @@ internal object McpDiagnosticProtocol {
                             val query = if (isSearch) requireNotNull(string(arguments["query"])).also {
                                 require(it.isNotBlank() && it.length <= MAX_QUERY_LENGTH && it.none(Char::isISOControl))
                             } else null
+                            val filter = if (isSearch) RowFilter(
+                                source = arguments["source"]?.let { requireNotNull(string(it)).also { v ->
+                                    require(v.isNotBlank() && v.length <= MAX_QUERY_LENGTH && v.none(Char::isISOControl)) } },
+                                fromMs = longArg(arguments, "from_ms"),
+                                toMs = longArg(arguments, "to_ms")
+                            ).also { require(it.fromMs == null || it.toMs == null || it.fromMs <= it.toMs) } else RowFilter()
                             val report = loadReport()?.takeIf { it.stopped && reportId(it) == expectedId }
                             if (report == null) result(id, toolError("Exported report unavailable or changed. Read the summary again."))
                             else result(id, toolResult(if (query == null) page(report, section, offset, limit)
-                                else search(report, section, query, offset, limit)))
+                                else search(report, section, query, filter, offset, limit)))
                         }
                         else -> error(id, -32602, "Unknown tool")
                     }
@@ -133,6 +145,32 @@ internal object McpDiagnosticProtocol {
         val value = args[key] ?: return default
         require(value is JsonPrimitive && !value.isString)
         return requireNotNull(value.intOrNull)
+    }
+
+    private fun longArg(args: JsonObject, key: String): Long? {
+        val value = args[key] ?: return null
+        require(value is JsonPrimitive && !value.isString)
+        return requireNotNull(value.longOrNull).also { require(it >= 0) }
+    }
+
+    /** Optional additive search narrowing. A set criterion a row cannot answer excludes the row. */
+    internal data class RowFilter(val source: String? = null, val fromMs: Long? = null, val toMs: Long? = null) {
+        val active get() = source != null || fromMs != null || toMs != null
+
+        fun accepts(row: JsonElement): Boolean {
+            if (!active) return true
+            val fields = row as? JsonObject ?: return false
+            if (source != null) {
+                val value = (fields["source"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false
+                if (!value.equals(source, ignoreCase = true)) return false
+            }
+            if (fromMs != null || toMs != null) {
+                val at = (fields["elapsedMillis"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return false
+                if (fromMs != null && at < fromMs) return false
+                if (toMs != null && at > toMs) return false
+            }
+            return true
+        }
     }
 
     private fun json(value: Any?): JsonElement = Json.parseToJsonElement(gson.toJson(value))
@@ -203,6 +241,13 @@ internal object McpDiagnosticProtocol {
 
     internal fun isSection(name: String) = name in sections
 
+    /** The baseline-versus-candidate comparison served as `build_changes`, or null without both fingerprints. */
+    internal fun buildComparison(report: DiagnosticSession): BuildComparison? {
+        val fingerprint = report.staticArtifact?.buildFingerprint
+        val candidate = report.comparisonCandidate
+        return if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
+    }
+
     /** One original row of a section, or null when the section or index does not exist. */
     internal fun rowAt(report: DiagnosticSession, section: String, index: Int): JsonElement? {
         if (!isSection(section) || index < 0) return null
@@ -215,16 +260,15 @@ internal object McpDiagnosticProtocol {
         val candidate = report.comparisonCandidate
         val analysis by lazy { DiagnosticSymbolAnalysis.analyze(report) }
         val timeline by lazy { DiagnosticTimeline.build(report) }
-        val comparison by lazy {
-            val fingerprint = baseline?.buildFingerprint
-            if (fingerprint != null && candidate != null) BuildComparison.compare(fingerprint, candidate) else null
-        }
+        val comparison by lazy { buildComparison(report) }
         return when (section) {
             "process_samples" -> report.samples
             "ui_events" -> report.uiEvents
             "trace_events" -> report.traceReport?.events
             "static_symbols" -> baseline?.symbols
             "dex_files" -> baseline?.dexFiles
+            "dex_classes" -> baseline?.dexClasses
+            "native_needs" -> baseline?.nativeNeeds
             "native_libraries" -> baseline?.nativeLibraries
             "skipped_entries" -> baseline?.skippedEntries
             "mapping_candidates" -> report.staticMapping?.candidates
@@ -244,6 +288,7 @@ internal object McpDiagnosticProtocol {
             "timeline" -> timeline.entries
             "timeline_unaligned" -> timeline.unalignedTraceEvents
             "logcat" -> report.logcat
+            "bookmarks" -> report.bookmarks
             "correlation_groups" -> analysis?.correlationGroups
             "apk_artifacts" -> report.staticArtifactSet?.entries?.map { e ->
                 mapOf(
@@ -282,7 +327,7 @@ internal object McpDiagnosticProtocol {
      * Scan at most MAX_SEARCH_SCAN original rows per request. An empty page may have a
      * continuation; the cursor always advances past the last inspected row, not the last match.
      */
-    private fun search(report: DiagnosticSession, section: String, query: String, offset: Int, limit: Int): JsonObject {
+    private fun search(report: DiagnosticSession, section: String, query: String, filter: RowFilter, offset: Int, limit: Int): JsonObject {
         val rows = sectionRows(report, section)
         val matches = mutableListOf<JsonObject>()
         var cursor = offset
@@ -290,7 +335,7 @@ internal object McpDiagnosticProtocol {
         if (rows != null) {
             while (cursor < rows.size && scanned < MAX_SEARCH_SCAN && matches.size < limit) {
                 val row = json(rows[cursor])
-                if (containsText(row, query)) matches.add(buildJsonObject {
+                if (filter.accepts(row) && containsText(row, query)) matches.add(buildJsonObject {
                     put("index", cursor)
                     put("item", row)
                 })

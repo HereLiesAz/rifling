@@ -36,7 +36,8 @@ object DiagnosticRedaction {
                 message = redactor.redact(it.message, TextRedactor.Mode.FREE_TEXT)
             )
         }
-        val redacted = session.copy(samples = samples, foldedProfile = profile, logcat = logcat)
+        val bookmarks = session.bookmarks?.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.FREE_TEXT)) }
+        val redacted = session.copy(samples = samples, foldedProfile = profile, logcat = logcat, bookmarks = bookmarks)
         return Result(
             redacted,
             RedactionReport(TextRedactor.POLICY_ID, redactor.customPatternCount, redactor.replacements)

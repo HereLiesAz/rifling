@@ -20,6 +20,21 @@ data class StaticArtifactSet(val entries: List<StaticArtifactEntry>, val combine
     val symbolCount: Int get() = entries.sumOf { it.inventory.symbols.size }
     val truncated: Boolean get() = entries.any { it.inventory.truncated }
 
+    /**
+     * Declared libraries across every artifact, one row per distinct (group, name, version, source), sorted. Null
+     * when no artifact carries a dependency list (inventories read before dependency scanning existed).
+     */
+    fun mergedDependencies(): List<DeclaredDependency>? {
+        val lists = entries.mapNotNull { it.inventory.dependencies }
+        if (lists.isEmpty()) return null
+        return lists.flatten().distinct().sortedWith(
+            compareBy({ it.group.orEmpty() }, { it.name }, { it.version.orEmpty() }, { it.source })
+        )
+    }
+
+    /** Native library entries across every artifact, distinct and sorted. */
+    fun mergedNativeLibraries(): List<String> = entries.flatMap { it.inventory.nativeLibraries }.distinct().sorted()
+
     /** Exact container within one named artifact; never a search across artifacts. */
     fun resolveNative(artifact: String, container: String, address: Long): List<StaticSymbol> =
         entries.firstOrNull { it.name == artifact }?.inventory?.resolveNative(container, address).orEmpty()

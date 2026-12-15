@@ -12,6 +12,42 @@ data class DiagnosticFoldedStack(val frames: List<String>, val weight: Long)
 /** Inclusive counts each label once per stack; self counts only the leaf. Neither is a call count. */
 data class DiagnosticProfileHotspot(val label: String, val inclusiveWeight: Long, val selfWeight: Long)
 
+/**
+ * How an operator-claimed build digest relates to the supplied baseline artifact. Both sides are supplied by the
+ * operator, so a match means the two claims agree, never that the profile was captured from that build.
+ */
+enum class ProfileBuildClaimStatus { NOT_CLAIMED, NO_BASELINE, AGREES_WITH_BASELINE, DIFFERS_FROM_BASELINE }
+
+data class ProfileBuildCheck(
+    val status: ProfileBuildClaimStatus,
+    val claimedSha256: String?,
+    val baselineSha256: String?,
+    val note: String
+)
+
+object ProfileBuildClaim {
+    private val hex64 = Regex("[a-f0-9]{64}")
+
+    /** Trimmed, lower-cased 64-hex digest, or null when [text] is not one. */
+    fun normalize(text: String): String? = text.trim().lowercase().takeIf { hex64.matches(it) }
+
+    /** Null when there is no profile to check. */
+    fun check(session: DiagnosticSession): ProfileBuildCheck? {
+        val profile = session.foldedProfile ?: return null
+        val claimed = profile.claimedBuildSha256
+        val baseline = session.staticArtifact?.sha256
+        val (status, note) = when {
+            claimed == null -> ProfileBuildClaimStatus.NOT_CLAIMED to "No build identity was claimed for the profile."
+            baseline == null -> ProfileBuildClaimStatus.NO_BASELINE to "A build identity was claimed but no baseline artifact was supplied to compare it with."
+            claimed == baseline -> ProfileBuildClaimStatus.AGREES_WITH_BASELINE to
+                "The operator's claim equals the baseline digest. Both are operator-supplied; this does not prove the profile came from that build."
+            else -> ProfileBuildClaimStatus.DIFFERS_FROM_BASELINE to
+                "The claimed build differs from the baseline artifact. Symbol names and hotspots may not correspond."
+        }
+        return ProfileBuildCheck(status, claimed, baseline, note)
+    }
+}
+
 /** Source format determines the meaning of weights; neither proves target identity. */
 enum class DiagnosticProfileSource { SIMPLEPERF_FOLDED, PERFETTO_SAMPLE_COUNTS }
 
@@ -20,11 +56,14 @@ data class DiagnosticFoldedProfile(
     val sha256: String,
     val stacks: List<DiagnosticFoldedStack>,
     val totalWeight: Long,
-    val source: DiagnosticProfileSource? = null
+    val source: DiagnosticProfileSource? = null,
+    /** SHA-256 of the build the operator says the profile was captured from. A claim; nothing here verifies it. */
+    val claimedBuildSha256: String? = null
 ) {
     /** Recheck the bounded private checkpoint, including weight overflow and duplicate stacks. */
     fun validate() {
         require(sha256.matches(Regex("[a-f0-9]{64}")))
+        require(claimedBuildSha256 == null || claimedBuildSha256.matches(Regex("[a-f0-9]{64}")))
         require(stacks.size in 1..DiagnosticFoldedProfileReader.MAX_ROWS)
         require(stacks.map { it.frames }.distinct().size == stacks.size)
         var frames = 0

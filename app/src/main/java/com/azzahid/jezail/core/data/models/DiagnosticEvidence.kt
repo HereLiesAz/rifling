@@ -71,15 +71,21 @@ object DiagnosticExport {
         gson: Gson = Gson(),
         redaction: RedactionReport? = null,
         previous: DiagnosticSession? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+        serialNumber: String = java.util.UUID.randomUUID().toString(),
     ): JsonObject {
         val document = gson.toJsonTree(snapshot).asJsonObject
         DiagnosticSymbolAnalysis.analyze(snapshot)?.let { document.add("symbolAnalysis", gson.toJsonTree(it)) }
         snapshot.foldedProfile?.let {
             document.add("foldedProfileHotspots", gson.toJsonTree(it.hotspots()))
             document.add("flameGraph", gson.toJsonTree(DiagnosticFlameGraph.build(it)))
+            ProfileBuildClaim.check(snapshot)?.let { check -> document.add("profileBuildCheck", gson.toJsonTree(check)) }
             snapshot.staticMapping?.let { mapping ->
                 document.add("foldedProfileResolvedHotspots", gson.toJsonTree(DiagnosticProfileLabels.resolve(it, mapping)))
             }
+        }
+        MappingAssociation.check(snapshot.staticMapping, snapshot.staticArtifact)?.let {
+            document.add("mappingAssociation", gson.toJsonTree(it))
         }
         if (snapshot.samples.any { it.processSnapshot != null }) {
             document.add("memoryTrend", gson.toJsonTree(DiagnosticTrends.memory(snapshot)))
@@ -89,11 +95,36 @@ object DiagnosticExport {
         if (baseline != null && candidate != null) {
             document.add("buildComparison", gson.toJsonTree(BuildComparison.compare(baseline, candidate)))
         }
+        snapshot.staticArtifact?.let { artifact ->
+            artifact.dependencies?.let { deps ->
+                document.add(
+                    "sbom",
+                    SbomExporter.cycloneDx(
+                        snapshot.packageName, artifact.sha256, deps, artifact.nativeLibraries,
+                        SbomExporter.timestamp(nowMillis), serialNumber
+                    )
+                )
+            }
+        }
+        // An APK set gets its own merged bill of materials unless a single supplied artifact already produced one.
+        if (!document.has("sbom")) snapshot.staticArtifactSet?.let { set ->
+            set.mergedDependencies()?.let { deps ->
+                document.add(
+                    "sbom",
+                    SbomExporter.cycloneDx(
+                        snapshot.packageName, set.combinedSha256, deps, set.mergedNativeLibraries(),
+                        SbomExporter.timestamp(nowMillis), serialNumber,
+                        scope = "the installed base and split APKs (${set.entries.size} files; hash is the combined set digest)"
+                    )
+                )
+            }
+        }
         val basePermissions = PermissionAnalyzer.analyze(baseline?.security)
         val candidatePermissions = PermissionAnalyzer.analyze(candidate?.security)
         if (basePermissions != null || candidatePermissions != null) {
             document.add("permissionAnalysis", gson.toJsonTree(mapOf("baseline" to basePermissions, "candidate" to candidatePermissions)))
         }
+        snapshot.scenario?.let { document.add("scenarioResult", gson.toJsonTree(ScenarioEvaluator.evaluate(it, snapshot))) }
         document.add("coverage", gson.toJsonTree(DiagnosticCoverage.of(snapshot)))
         document.add("timeline", gson.toJsonTree(DiagnosticTimeline.build(snapshot)))
         redaction?.let { document.add("redaction", gson.toJsonTree(it)) }

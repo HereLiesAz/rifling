@@ -25,16 +25,24 @@ class DiagnosticSessionViewModel(application: Application) : AndroidViewModel(ap
     val serviceActive = recorder.serviceActive
     val accessibilityConnected = recorder.accessibilityConnected
 
+    val archived = recorder.archived
+
     fun refresh() = recorder.refresh()
+    fun deleteArchived(sessionId: String) = recorder.deleteArchived(sessionId)
+    fun setArchiveRetention(text: String): Boolean = recorder.setArchiveRetention(text)
+    val archiveRetention: Int get() = com.azzahid.jezail.core.data.Preferences.archiveRetentionCount
     fun restoreCheckpoint() = recorder.restoreCheckpoint()
     fun retryCheckpoint() = recorder.retryCheckpoint()
     fun start(packageName: String, captureUi: Boolean = false, captureLogcat: Boolean = false) =
         recorder.start(packageName, captureUi, captureLogcat)
     fun stop() = recorder.stop()
+    fun addBookmark(label: String) = recorder.addBookmark(label)
+    fun claimProfileBuild(text: String) = recorder.claimProfileBuild(text)
     fun importTrace(uri: Uri) = recorder.importTrace(uri)
     fun importFoldedProfile(uri: Uri) = recorder.importFoldedProfile(uri)
     fun importArtifact(uri: Uri) = recorder.importArtifact(uri)
     fun importInstalledApkSet() = recorder.importInstalledApkSet()
+    fun importScenario(uri: Uri) = recorder.importScenario(uri)
     fun importComparison(uri: Uri) = recorder.importComparison(uri)
     fun clearComparison() = recorder.clearComparison()
     fun importMapping(uri: Uri) = recorder.importMapping(uri)
