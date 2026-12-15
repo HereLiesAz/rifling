@@ -111,6 +111,12 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 require(needs.size <= 256 && needs.all { it.container.length <= 256 && it.needed.size <= 64 && it.needed.all { n -> n.length in 1..160 } &&
                     (it.imports == null || (it.imports.size <= StaticArtifactReader.MAX_ELF_IMPORTS && it.imports.all { n -> n.length in 1..160 })) })
             }
+            artifact.dexMethods?.let { methods ->
+                require(methods.size <= StaticArtifactReader.MAX_DEX_METHODS && methods.all {
+                    it.name.length in 1..120 && it.owner.length in 1..160 && it.returnType.length in 1..170 &&
+                        it.dexFile.length <= 256 && it.parameters.size <= 16 && it.parameters.all { p -> p.length in 1..170 }
+                })
+            }
             artifact.dexClasses?.let { classes ->
                 require(classes.size <= 4096 && classes.all { it.name.length in 1..160 && it.dexFile.length <= 256 })
             }
