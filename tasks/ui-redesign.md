@@ -169,13 +169,16 @@ Nothing can be run on a device from here. Two things can:
 
 ## 9. Phases and todo
 
+Deviations so far, each decided while building: system fonts instead of Azrienoch; `ConveyAperture` not used for permissions (two permissions, simple rows say more); string resources not introduced (the screens are pure Compose and rendered on the desktop, where `R` does not exist, so literals stay in one place per screen; localisation is a separate piece of work); history deletion uses hold-to-delete instead of `ConveyReversal` (an undo window per row needs a state object per list; revisit in polish).
+
+
 Each phase is independently reviewable and mergeable. Merging releases (the release runs on every merge to `main`).
 
 ### P0 Foundations
-- [ ] P0.1 Bump Convey 0.8.11 to 0.8.13 alone; CI green proves JitPack resolution. Fallback noted above.
-- [ ] P0.2 `RiflingPalette`, matching `MaterialTheme`, Rectangle shape set, fonts, type scale, dark window theme; contrast unit test.
-- [ ] P0.3 Shared scaffold: edge-to-edge, insets, IME, top bar, notice slot, heading semantics.
-- [ ] P0.4 Shared pieces: `StatusNotice`, `SectionHeader`, `MonoText`, `KeyValueRow`, `HoldAction` (a `ConveyHold` with its consequence text), `CopyableValue`.
+- [x] P0.1 Bump Convey 0.8.11 to 0.8.13 (15a448e). JitPack serves the 0.8.13 artifacts (`.module` and `convey-android` aar answer 200); CI result pending.
+- [x] P0.2 `RiflingPalette`, matching `MaterialTheme`, Pill shape set, Accent tone, system fonts (Azrienoch deferred: unverified off desktop), type scale; contrast unit test (`RiflingPaletteTest`, 5 tests, run locally). The dark window theme is in the Bridge/Settings wiring.
+- [x] P0.3 `RiflingShell`: top bar with status chips, notice slot, navigation bar, status-bar, navigation-bar and IME insets, heading semantics (`SectionHeader`, `ScreenTitle`).
+- [x] P0.4 Shared pieces: `RiflingOffer` (tonal below Primary, 52 dp, padding, blocked state), `RiflingCard` (works around Convey painting a card with the tone), `RiflingNotice`, `SectionHeader`, `Hint`, `TitleText`, `KeyValueRow`, `MonoText`, `SwitchRow`, `HoldAction`, `RiflingTextArea`. Copy is an action on each screen, not a separate component.
 - [ ] P0.5 Preview harness in the repo (`tools/ui-preview/`: standalone Gradle project, desktop render of `ui/screens` fixtures to PNG, README); strict `ConveySystem` in tests; screenshot-to-artifact helper and CI upload step for the emulator job.
 
 ### P1 State and bug fixes (no visible change yet)
@@ -187,6 +190,9 @@ Each phase is independently reviewable and mergeable. Merging releases (the rele
 ### P2 Shell
 - [ ] P2.1 Navigation bar, five destinations, saved selection, notification deep links.
 - [ ] P2.2 Old page kept reachable behind a debug flag until P7 completes.
+
+### Screens built (stateless, previewed on desktop)
+- [x] Bridge, Settings, Patch, Assistant, Record (all five) with their `UiState` and `Actions`; previews in `tools/ui-preview/src`. Wiring to the real state (P1 to P7 adapters) is in progress.
 
 ### P3 Bridge
 - [ ] P3.1 Status, start and stop, errors. P3.2 Connect a computer, PIN, copy. P3.3 Exposure with restart action. P3.4 ADB card (per the pending decision). P3.5 Start at boot, Frida line, root notice with re-check. P3.6 Replace `ServiceRowTest` and `SecurityPermissionOfferTest`.
