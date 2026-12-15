@@ -61,6 +61,13 @@ data class DexMethodRef(
     val parameters: List<String>,
 )
 
+/**
+ * One static call reference found in DEX bytecode: [caller] contains an `invoke-*` instruction naming [callee], [count]
+ * times. Names are `package.Class.method`. The callee is the method the instruction names, not the one a virtual call
+ * would reach at run time, and calls made by reflection, lambdas or native code do not appear.
+ */
+data class DexCallEdge(val dexFile: String, val caller: String, val callee: String, val count: Int)
+
 data class StaticArtifactInventory(
     val sha256: String,
     val dexFiles: List<String>,
@@ -77,6 +84,8 @@ data class StaticArtifactInventory(
     val nativeNeeds: List<NativeLibraryNeeds>? = null,
     /** Method references with prototypes (bounded); null for inventories read before this existed. */
     val dexMethods: List<DexMethodRef>? = null,
+    /** Static call references from DEX bytecode (bounded); null for inventories read before this existed. */
+    val dexCalls: List<DexCallEdge>? = null,
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -130,6 +139,7 @@ internal object StaticArtifactReader {
         val dexClassList = mutableListOf<DexClassInfo>()
         val needsList = mutableListOf<NativeLibraryNeeds>()
         val dexMethodList = mutableListOf<DexMethodRef>()
+        val dexCallList = mutableListOf<DexCallEdge>()
         var dexSymbolCount = 0
         var elfSymbolCount = 0
         ZipFile(apk).use { zip ->
@@ -182,6 +192,10 @@ internal object StaticArtifactReader {
                         names.map { StaticSymbol(name, it, "DEX_METHOD_REFERENCE") } to cut
                     } else elfSymbols(content, name, available)
                     if (isDex) {
+                        runCatching { dexCallEdges(content, name, MAX_DEX_CALLS - dexCallList.size) }.getOrNull()?.let { (found, cut) ->
+                            dexCallList.addAll(found)
+                            if (cut) truncated = true
+                        }
                         runCatching { dexMethodRefs(content, name, MAX_DEX_METHODS - dexMethodList.size) }.getOrNull()?.let { (found, cut) ->
                             dexMethodList.addAll(found)
                             if (cut) truncated = true
@@ -202,7 +216,7 @@ internal object StaticArtifactReader {
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
         return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
-            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList(), dexMethodList.toList())
+            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList(), dexMethodList.toList(), dexCallList.toList())
     }
 
     /**
@@ -327,6 +341,8 @@ internal object StaticArtifactReader {
     internal const val MAX_DEX_CLASSES = 2048
     internal const val MAX_ELF_IMPORTS = 256
     internal const val MAX_DEX_METHODS = 2048
+    internal const val MAX_DEX_CALLS = 4096
+    private const val MAX_CODE_UNITS = 200_000L
 
     /**
      * DEX class definitions: class and superclass names, access flags and the field and method counts from the class
@@ -410,6 +426,130 @@ internal object StaticArtifactReader {
             out += DexMethodRef(dexName, owner, name, returnType, parameters)
         }
         return out to false
+    }
+
+    /**
+     * Width in 16-bit code units of the Dalvik instruction whose first unit is [unit]; null for an opcode this reader
+     * does not know (it then stops scanning that method rather than guess). Payload pseudo-instructions are handled by
+     * the caller. Opcode widths follow the published Dalvik bytecode formats.
+     */
+    internal fun dexInstructionWidth(opcode: Int): Int? = when (opcode) {
+        in 0x00..0x01, 0x04, 0x07, in 0x0a..0x11, 0x12, 0x1d, 0x1e, 0x21, 0x27, 0x28, in 0x7b..0x8f, in 0xb0..0xcf -> 1
+        0x02, 0x05, 0x08, 0x13, 0x15, 0x16, 0x19, 0x1a, 0x1c, 0x1f, 0x20, 0x22, 0x23, 0x29,
+        in 0x2d..0x3d, in 0x44..0x6d, in 0x90..0xaf, in 0xd0..0xe2, 0xfe, 0xff -> 2
+        0x03, 0x06, 0x09, 0x14, 0x17, 0x1b, 0x24, 0x25, 0x26, 0x2a, 0x2b, 0x2c, in 0x6e..0x72, in 0x74..0x78, 0xfc, 0xfd -> 3
+        0xfa, 0xfb -> 4
+        0x18 -> 5
+        else -> null
+    }
+
+    /**
+     * Static call references: every `invoke-*` instruction of every method that has code, aggregated per
+     * (caller, callee). The instruction stream is walked with exact widths; an unknown opcode or a stream running past
+     * its declared size ends that method's scan. At most [limit] distinct edges.
+     */
+    internal fun dexCallEdges(data: ByteArray, dexName: String, limit: Int): Pair<List<DexCallEdge>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val sc = b.u32(56); val strings = b.u32(60)
+        val tc = b.u32(64); val types = b.u32(68)
+        val mc = b.u32(88); val methods = b.u32(92)
+        val cc = b.u32(96); val classes = b.u32(100)
+        b.table(strings, sc, 4); b.table(types, tc, 4); b.table(methods, mc, 8); b.table(classes, cc, 32)
+        fun string(index: Long): String? {
+            require(index in 0 until sc)
+            var p = b.u32(strings + index * 4)
+            var done = false
+            repeat(5) {
+                if (!done) {
+                    val n = b.u8(p++)
+                    if (n and 128 == 0) done = true
+                }
+            }
+            require(done)
+            return b.ascii(p, data.size.toLong())
+        }
+        val methodNames = HashMap<Long, String?>()
+        fun methodName(index: Long): String? = methodNames.getOrPut(index) {
+            require(index in 0 until mc)
+            val p = methods + index * 8
+            val owner = b.u16(p).toLong()
+            require(owner in 0 until tc)
+            val descriptor = string(b.u32(types + owner * 4))
+            val method = string(b.u32(p + 4))
+            if (descriptor == null || method == null || !descriptor.startsWith("L") || !descriptor.endsWith(";")) null
+            else (descriptor.substring(1, descriptor.length - 1).replace('/', '.') + "." + method)
+                .takeIf { it.length <= 160 && identifier.matches(it) }
+        }
+        fun uleb(start: Long): Pair<Long, Long> {
+            var value = 0L
+            var p = start
+            for (shift in 0 until 5) {
+                val n = b.u8(p++)
+                value = value or ((n and 127).toLong() shl (7 * shift))
+                if (n and 128 == 0) return value to p
+            }
+            throw IllegalArgumentException("ULEB128 too long")
+        }
+        val counts = LinkedHashMap<Pair<String, String>, Int>()
+        var truncated = false
+        fun record(caller: String, callee: String): Boolean {
+            val key = caller to callee
+            if (key !in counts && counts.size >= limit) { truncated = true; return false }
+            counts[key] = (counts[key] ?: 0) + 1
+            return true
+        }
+        for (c in 0 until cc) {
+            val classDataOffset = b.u32(classes + c * 32 + 24)
+            if (classDataOffset == 0L) continue
+            var cursor = classDataOffset
+            val sizes = LongArray(4) { val (v, next) = uleb(cursor); cursor = next; v }
+            require(sizes.all { it in 0..65535 })
+            repeat((sizes[0] + sizes[1]).toInt()) { cursor = uleb(uleb(cursor).second).second } // fields: index diff, flags
+            for (group in 2..3) {
+                var methodIndex = 0L
+                repeat(sizes[group].toInt()) {
+                    val (diff, afterIndex) = uleb(cursor)
+                    val (_, afterFlags) = uleb(afterIndex)
+                    val (codeOffset, afterCode) = uleb(afterFlags)
+                    cursor = afterCode
+                    methodIndex += diff
+                    if (codeOffset == 0L) return@repeat
+                    val caller = methodName(methodIndex) ?: return@repeat
+                    // code_item: registers, ins, outs, tries (u16 each), debug_info_off (u32), insns_size (u32), insns.
+                    val total = b.u32(codeOffset + 12).coerceAtMost(MAX_CODE_UNITS)
+                    val unitsAt = codeOffset + 16
+                    b.check(unitsAt, total * 2)
+                    var unit = 0L
+                    while (unit < total && !truncated) {
+                        val first = b.u16(unitsAt + unit * 2)
+                        val opcode = first and 0xff
+                        if (opcode == 0x00 && first != 0) { // payload pseudo-instruction
+                            val width = when (first) {
+                                0x0100 -> 4 + b.u16(unitsAt + (unit + 1) * 2).toLong() * 2
+                                0x0200 -> 2 + b.u16(unitsAt + (unit + 1) * 2).toLong() * 4
+                                0x0300 -> 4 + (b.u16(unitsAt + (unit + 1) * 2).toLong() * b.u32(unitsAt + (unit + 2) * 2) + 1) / 2
+                                else -> 0L
+                            }
+                            if (width <= 0L) break
+                            unit += width
+                            continue
+                        }
+                        val width = dexInstructionWidth(opcode) ?: break
+                        if (unit + width > total) break
+                        val isInvoke = opcode in 0x6e..0x72 || opcode in 0x74..0x78 || opcode == 0xfa || opcode == 0xfb
+                        if (isInvoke) {
+                            val callee = methodName(b.u16(unitsAt + (unit + 1) * 2).toLong())
+                            if (callee != null && !record(caller, callee)) break
+                        }
+                        unit += width
+                    }
+                }
+            }
+        }
+        return counts.map { (k, n) -> DexCallEdge(dexName, k.first, k.second, n) } to truncated
     }
 
     internal fun dexClasses(data: ByteArray, dexName: String, limit: Int): Pair<List<DexClassInfo>, Boolean> {
