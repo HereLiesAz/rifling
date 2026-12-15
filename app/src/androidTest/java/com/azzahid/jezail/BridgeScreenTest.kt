@@ -49,6 +49,7 @@ class BridgeScreenTest {
         val exposure = mutableListOf<Boolean>()
         val boot = mutableListOf<Boolean>()
         val ports = mutableListOf<Int>()
+        val adbPorts = mutableListOf<Int>()
 
         fun actions() = BridgeActions(
             onStart = { starts++ },
@@ -61,6 +62,7 @@ class BridgeScreenTest {
             onStartAdb = { adbStarts++ },
             onStopAdb = { adbStops++ },
             onSavePort = { ports += it },
+            onSaveAdbPort = { adbPorts += it },
         )
     }
 

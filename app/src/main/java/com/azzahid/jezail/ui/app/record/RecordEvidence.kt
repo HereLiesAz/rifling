@@ -26,7 +26,13 @@ import com.azzahid.jezail.core.data.models.ScenarioAssertion
 import com.azzahid.jezail.core.data.models.ScenarioEvaluator
 import com.azzahid.jezail.core.data.models.TraceCategory
 import com.azzahid.jezail.core.data.models.TraceOutcome
+import com.azzahid.jezail.ui.model.BuildClaimUi
 import com.azzahid.jezail.ui.model.EvidenceSectionUi
+import com.azzahid.jezail.ui.model.FilterListUi
+import com.azzahid.jezail.ui.model.FilterRowUi
+import com.azzahid.jezail.ui.model.NativeLookupUi
+import com.azzahid.jezail.ui.model.NativeRangeUi
+import com.azzahid.jezail.ui.model.RevealUi
 
 /**
  * Turns a stopped recording and everything added to it into the blocks the Review tab lays out. This replaces the old screen's text
@@ -76,8 +82,27 @@ object RecordEvidence {
         return lines.take(shown) + "… and ${lines.size - shown} more in the export"
     }
 
-    private fun section(id: String, title: String, summary: String, lines: List<String>) =
-        EvidenceSectionUi(id, title, summary, capped(lines))
+    private fun section(
+        id: String,
+        title: String,
+        summary: String,
+        lines: List<String>,
+        list: FilterListUi? = null,
+        lookup: NativeLookupUi? = null,
+        claim: BuildClaimUi? = null,
+        reveal: RevealUi? = null,
+        clearLabel: String? = null,
+    ) = EvidenceSectionUi(id, title, summary, capped(lines), list, lookup, claim, reveal, clearLabel)
+
+    /**
+     * The most rows of one filterable list that are shipped to the screen. The readers' own limits are below it (4096 names, 4096 trace
+     * events), so in practice every row is there and the filter searches all of them; only the rows shown at once are cut, and the
+     * list says how many matched.
+     */
+    const val MAX_ROWS = 4096
+
+    private fun filterList(label: String, rows: List<FilterRowUi>, shown: Int): FilterListUi =
+        FilterListUi(label, rows.take(MAX_ROWS), shown, moreInExport = (rows.size - MAX_ROWS).coerceAtLeast(0))
 
     private fun safe(id: String, title: String, build: () -> EvidenceSectionUi?): EvidenceSectionUi? =
         try {
@@ -120,7 +145,7 @@ object RecordEvidence {
         )
     }
 
-    private fun observationWord(o: ProcessObservation) = when (o) {
+    fun observationWord(o: ProcessObservation) = when (o) {
         ProcessObservation.RUNNING -> "process seen"
         ProcessObservation.NOT_OBSERVED -> "process not seen"
         ProcessObservation.UNAVAILABLE -> "query unavailable"
@@ -342,6 +367,7 @@ object RecordEvidence {
             "comparison", "Build comparison",
             if (c.identicalArchives) "The two archives are identical." else "The archives differ: $changed of ${c.entries.size} tracked entries changed.",
             lines,
+            clearLabel = "Clear comparison",
         )
     }
 
@@ -371,18 +397,22 @@ object RecordEvidence {
     private fun symbols(s: DiagnosticSession): EvidenceSectionUi? {
         val a = s.staticArtifact ?: return null
         if (a.symbols.isEmpty()) return null
-        val lines = a.symbols.map { symbol ->
+        val rows = a.symbols.map { symbol ->
             val originals = if (symbol.kind == "DEX_METHOD_REFERENCE") s.staticMapping?.originals(symbol.name).orEmpty() else emptyList()
-            "${symbolKind(symbol.kind)} · ${symbol.name} · ${symbol.container}" + when {
-                originals.size == 1 -> " · mapping: ${originals[0]}"
-                originals.size > 1 -> " · mapping: ${originals[0]} and ${originals.size - 1} more candidates"
-                else -> ""
-            }
+            FilterRowUi(
+                "${symbolKind(symbol.kind)} · ${symbol.name} · ${symbol.container}" + when {
+                    originals.size == 1 -> " · mapping: ${originals[0]}"
+                    originals.size > 1 -> " · mapping: ${originals[0]} and ${originals.size - 1} more candidates"
+                    else -> ""
+                },
+                haystack = "${symbol.name} ${symbol.container}",
+            )
         }
         return section(
             "symbols", "Names in the build",
             "${RecordFormat.count(a.symbols.size, "name")} found. A name in the build is not proof that it is called.",
-            lines,
+            emptyList(),
+            list = filterList("Filter static symbols", rows, shown = 12),
         )
     }
 
@@ -402,10 +432,15 @@ object RecordEvidence {
             lines += "${match.location.library} + ${hex(match.location.elfVirtualAddress)} · ${match.status.name.lowercase().replace('_', ' ')}" +
                 if (names.isNotEmpty()) " · ${names.first()}" + if (match.candidateCount > 1) " and ${match.candidateCount - 1} more" else "" else ""
         }
+        // The function ranges the lookup searches: exactly those StaticSymbol.containsAddress can match.
+        val ranges = a.symbols.filter {
+            it.kind == "ELF_DEFINED_FUNCTION" && it.virtualAddress != null && it.byteSize != null && it.container in a.nativeLibraries
+        }.map { NativeRangeUi(it.container, it.name, requireNotNull(it.virtualAddress), requireNotNull(it.byteSize)) }
         return section(
             "native", "Native lookup",
             "${RecordFormat.count(a.nativeLibraries.size, "native library", "native libraries")} kept in the inventory",
             lines,
+            lookup = NativeLookupUi(a.nativeLibraries, ranges, a.truncated),
         )
     }
 
@@ -428,6 +463,7 @@ object RecordEvidence {
             "profile", "CPU profile",
             "${RecordFormat.count(p.stacks.size, "distinct stack")} · ${if (perfetto) "supplied sample count" else "total event weight"} ${p.totalWeight}",
             lines,
+            claim = BuildClaimUi(p.claimedBuildSha256.orEmpty()),
         )
     }
 
@@ -439,33 +475,44 @@ object RecordEvidence {
         } else {
             p.hotspots().map { Triple(it.label, it.inclusiveWeight to it.selfWeight, emptyList<String>()) }
         }
-        val lines = rows.map { (label, weights, originals) ->
-            "$label · inclusive ${weights.first} · self ${weights.second}" + when {
-                originals.size == 1 -> " · mapping: ${originals[0]}"
-                originals.size > 1 -> " · mapping: ${originals[0]} and ${originals.size - 1} more candidates"
-                else -> ""
-            }
+        val listRows = rows.map { (label, weights, originals) ->
+            FilterRowUi(
+                "$label · inclusive ${weights.first} · self ${weights.second}" + when {
+                    originals.size == 1 -> " · mapping: ${originals[0]}"
+                    originals.size > 1 -> " · mapping: ${originals[0]} and ${originals.size - 1} more candidates"
+                    else -> ""
+                },
+                haystack = label,
+            )
         }
         return section(
             "profile-hotspots", "Hot spots",
             "${RecordFormat.count(rows.size, "label")}, heaviest first. Inclusive counts a label once per stack; self counts only the last frame.",
-            lines,
+            emptyList(),
+            list = filterList("Filter profile labels", listRows, shown = 12),
         )
     }
 
     private fun heaviestStacks(s: DiagnosticSession): EvidenceSectionUi? {
         val p = s.foldedProfile ?: return null
-        val lines = p.stacks.sortedByDescending { it.weight }.map { stack ->
-            val frames = if (stack.frames.size > 6) "… → " + stack.frames.takeLast(6).joinToString(" → ") else stack.frames.joinToString(" → ")
-            "${stack.weight} · $frames"
+        val rows = p.stacks.sortedByDescending { it.weight }.map { stack ->
+            FilterRowUi("${stack.weight} · ${stack.frames.joinToString(" → ")}", haystack = stack.frames.joinToString(" "))
         }
-        return section("profile-stacks", "Heaviest stacks", "Root to last frame. Longer stacks show their last six frames.", lines)
+        return section(
+            "profile-stacks", "Heaviest stacks", "Root to last frame, heaviest first. The filter keeps the stacks that contain a matching frame.",
+            emptyList(),
+            list = filterList("Filter stacks by frame", rows, shown = 4),
+        )
     }
 
+    /** The outline is one block of up to [FlameGraphText.MAX_LINES] lines behind a show/hide toggle, so it is not cut to twelve. */
     private fun flame(s: DiagnosticSession): EvidenceSectionUi? {
         val p = s.foldedProfile ?: return null
         val lines = FlameGraphText.lines(DiagnosticFlameGraph.build(p))
-        return section("profile-flame", "Flame outline", "The heaviest frames as an outline. Weights are the import's units, not time.", lines)
+        return EvidenceSectionUi(
+            "profile-flame", "Flame outline", "The heaviest frames as an outline. Weights are the import's units, not time.", lines,
+            reveal = RevealUi("Show flame-graph outline", "Hide flame-graph outline"),
+        )
     }
 
     // ---- App trace ------------------------------------------------------------------------------------------------------------
@@ -510,7 +557,7 @@ object RecordEvidence {
     private fun traceSites(s: DiagnosticSession, analysis: DiagnosticSymbolAnalysis?): EvidenceSectionUi? {
         analysis ?: return null
         if (analysis.sites.isEmpty()) return null
-        val lines = analysis.sites.map { site ->
+        val rows = analysis.sites.map { site ->
             val symbol = site.suppliedSymbol
             val wanted = when (site.site.category) {
                 TraceCategory.JAVA_KOTLIN -> "DEX_METHOD_REFERENCE"
@@ -521,7 +568,7 @@ object RecordEvidence {
                 s.staticArtifact?.symbols.orEmpty().count { it.name == symbol && it.kind == wanted }
             } else 0
             val originals = if (symbol != null && site.site.category == TraceCategory.JAVA_KOTLIN) s.staticMapping?.originals(symbol).orEmpty() else emptyList()
-            buildString {
+            val text = buildString {
                 append(category(site.site.category)).append(" · site ").append(site.site.siteId)
                 symbol?.let { append(" · ").append(it) }
                 append(" — ").append(site.suggestedRole).append(" · ").append(RecordFormat.count(site.occurrences, "event"))
@@ -534,36 +581,75 @@ object RecordEvidence {
                 if (originals.size == 1) append(" · mapping: ").append(originals[0])
                 if (originals.size > 1) append(" · mapping: ").append(originals[0]).append(" and ").append(originals.size - 1).append(" more candidates")
             }
+            // What the old filter matched: category, site, supplied symbol and the suggested role.
+            FilterRowUi(text, haystack = "${site.site.category} ${site.site.siteId} ${symbol.orEmpty()} ${site.suggestedRole} ${category(site.site.category)}")
         }
-        return section("trace-sites", "Trace sites", "${RecordFormat.count(analysis.sites.size, "site")}, busiest first. Roles are guesses from reported links, not recovered names.", lines)
+        return section(
+            "trace-sites", "Trace sites",
+            "${RecordFormat.count(analysis.sites.size, "site")}, busiest first. Roles are guesses from reported links, not recovered names.",
+            emptyList(),
+            list = filterList("Filter sites, symbols or candidate roles", rows, shown = 12),
+        )
     }
 
-    private fun frameLine(
+    /** One stack of one event as lines: its frames innermost first, with native frames resolved against the build as far as it can. */
+    private fun stackLines(
         s: DiagnosticSession,
-        frame: com.azzahid.jezail.core.data.models.DiagnosticStackFrame,
-        analysis: DiagnosticSymbolAnalysis?,
-    ): String {
-        val location = frame.nativeLocation ?: return frame.symbol.orEmpty() + (frame.lineNumber?.let { ":$it" } ?: "")
-        val match = analysis?.nativeStackMatches?.firstOrNull { it.location == location }
-        val name = match?.candidates?.firstOrNull()?.let { c -> s.staticArtifact?.symbols?.getOrNull(c.symbolIndex)?.let { it.name + " + " + hex(c.offset) } }
-        return "${location.library} + ${hex(location.elfVirtualAddress)}" + (name?.let { " = $it" } ?: "")
+        label: String,
+        stack: DiagnosticStack,
+        nativeMatches: Map<com.azzahid.jezail.core.data.models.DiagnosticNativeLocation, com.azzahid.jezail.core.data.models.DiagnosticNativeMatch>,
+    ): List<String> = buildList {
+        add("$label · ${RecordFormat.count(stack.frames.size, "retained frame")} · innermost first")
+        stack.frames.forEachIndexed { index, frame ->
+            val location = frame.nativeLocation
+            if (location == null) {
+                add("#$index " + frame.symbol.orEmpty() + (frame.lineNumber?.let { ":$it" } ?: ""))
+            } else {
+                add("#$index ${frame.kind?.name?.lowercase()?.replace('_', ' ') ?: "native"} · ${location.library} + ELF VA ${hex(location.elfVirtualAddress)}")
+                nativeMatches[location]?.let { match ->
+                    add("  ${match.status.name.lowercase().replace('_', ' ')} · ${RecordFormat.count(match.candidateCount, "retained candidate")}")
+                    match.candidates.take(4).forEach { candidate ->
+                        s.staticArtifact?.symbols?.getOrNull(candidate.symbolIndex)?.let { add("  " + it.name + " + " + hex(candidate.offset)) }
+                    }
+                    if (match.candidateCount > 4) add("  Additional candidates in the export (up to 8 retained)")
+                    if (match.inventoryIncomplete == true) add("  Static inventory incomplete")
+                }
+            }
+        }
+        if (stack.truncated) add("Stack truncated · remaining frames unknown")
     }
 
     private fun traceStacks(s: DiagnosticSession, analysis: DiagnosticSymbolAnalysis?): EvidenceSectionUi? {
         val report = s.traceReport ?: return null
         val stacked = report.events.withIndex().filter { it.value.entryStack != null || it.value.exceptionStack != null || it.value.sampleStack != null }
         if (stacked.isEmpty()) return null
-        val lines = stacked.map { (index, event) ->
-            val labelled = listOf("entry" to event.entryStack, "exception" to event.exceptionStack, "sample" to event.sampleStack)
-                .filter { it.second != null }
-            val (kind, stack) = labelled.first()
-            val shown: DiagnosticStack = requireNotNull(stack)
-            val frames = shown.frames.take(3).joinToString(" ← ") { frameLine(s, it, analysis) }
-            "#$index · ${category(event.category)} · site ${event.siteId} · $kind stack of ${RecordFormat.count(shown.frames.size, "frame")}" +
-                (if (labelled.size > 1) " (+${labelled.size - 1} more kind)" else "") +
-                (if (shown.truncated) ", cut off" else "") + ": $frames"
+        val nativeMatches = analysis?.nativeStackMatches.orEmpty().associateBy { it.location }
+        val rows = stacked.map { (index, event) ->
+            val stacks = listOf("Method entry" to event.entryStack, "Exception" to event.exceptionStack, "Profiler sample" to event.sampleStack)
+                .mapNotNull { (label, stack) -> stack?.let { label to it } }
+            val detail = stacks.flatMap { (label, stack) -> stackLines(s, label, stack, nativeMatches) }
+            val frameText = stacks.flatMap { it.second.frames }.flatMap { frame ->
+                val location = frame.nativeLocation
+                listOfNotNull(frame.symbol, location?.library, location?.let { "0x" + it.elfVirtualAddress.toString(16) }) +
+                    nativeMatches[location]?.candidates.orEmpty().mapNotNull { s.staticArtifact?.symbols?.getOrNull(it.symbolIndex)?.name }
+            }
+            FilterRowUi(
+                "#$index · ${category(event.category)} · site ${event.siteId} · ${event.elapsedNanos / 1_000_000} ms · ${event.outcome?.name?.lowercase() ?: "outcome unknown"}",
+                haystack = "#$index site ${event.siteId} ${event.category} ${event.outcome} ${frameText.joinToString(" ")}",
+                detail = detail,
+            )
         }
-        return section("trace-stacks", "Trace stack traces", "${RecordFormat.count(stacked.size, "event")} ${if (stacked.size == 1) "carries" else "carry"} stack traces. Each shows its innermost frames.", lines)
+        val lines = mutableListOf<String>()
+        if (nativeMatches.isNotEmpty()) {
+            lines += "Native and Flutter AOT locations are supplied ELF addresses, not live program counters."
+            lines += "APK fingerprint the app reported: ${report.artifactSha256.orEmpty()}"
+        }
+        return section(
+            "trace-stacks", "Trace stack traces",
+            "${RecordFormat.count(stacked.size, "event")} ${if (stacked.size == 1) "carries" else "carry"} stack traces. Choose one to see its frames.",
+            lines,
+            list = filterList("Find stack by event, site or frame", rows, shown = 12),
+        )
     }
 
     private fun traceRecent(s: DiagnosticSession): EvidenceSectionUi? {

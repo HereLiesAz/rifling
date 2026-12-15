@@ -37,6 +37,9 @@ class BridgeViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Returns why the port was refused, or null when it was saved. */
     fun savePort(port: Int): String? = repository.savePort(port)
+
+    /** Returns why the ADB port was refused, or null when it was saved. */
+    fun saveAdbPort(port: Int): String? = repository.saveAdbPort(port)
     fun setExposed(on: Boolean) = repository.setExposed(on)
     fun setStartOnBoot(on: Boolean) = repository.setStartOnBoot(on)
     fun regeneratePin() = repository.regeneratePin()

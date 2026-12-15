@@ -23,7 +23,7 @@ interface BridgeSettings {
     var serverPort: Int
     var exposeLan: Boolean
     var startOnBoot: Boolean
-    val adbPort: Int
+    var adbPort: Int
     val authPin: String
 }
 
@@ -314,6 +314,18 @@ class BridgeRepository(
         state.update {
             it.copy(port = port, server = if (it.server is ServerPhase.Failed) ServerPhase.Stopped else it.server)
         }
+        return null
+    }
+
+    /**
+     * Save the port ADB over TCP will use. Returns why it was refused, or null when saved. Only while ADB is stopped: the daemon
+     * reads the port when it starts.
+     */
+    fun saveAdbPort(port: Int): String? {
+        if (port !in 1..65535) return "Enter a whole number from 1 to 65535."
+        if (state.value.adb.running) return "Stop ADB before changing its port."
+        settings.adbPort = port
+        state.update { it.copy(adb = it.adb.copy(port = port, error = null)) }
         return null
     }
 

@@ -15,6 +15,7 @@ import com.azzahid.jezail.ui.app.record.RecordImports
 import com.azzahid.jezail.ui.app.record.RecordNotice
 import com.azzahid.jezail.ui.app.record.RecordNotices
 import com.azzahid.jezail.ui.model.AppRowUi
+import com.azzahid.jezail.ui.model.CheckpointUi
 import com.azzahid.jezail.ui.model.EvidenceSectionUi
 import com.azzahid.jezail.ui.model.HistoryEntryUi
 import com.azzahid.jezail.ui.model.ImportSourceUi
@@ -121,6 +122,12 @@ object RecordUiMapper {
                 i.exportedName ?: RecordFormat.exportName(session.startedAtEpochMillis)
             } else null,
             history = history(i.archived, i.apps, zone),
+            checkpoint = when {
+                session == null -> CheckpointUi.None
+                i.checkpointFailed -> CheckpointUi.Failed
+                i.saving -> CheckpointUi.Saving
+                else -> CheckpointUi.Saved
+            },
         )
     }
 
@@ -142,10 +149,22 @@ object RecordUiMapper {
             processes = lines,
             bookmarks = session.bookmarks.orEmpty().map { "${RecordFormat.elapsed(it.elapsedMillis)} · ${it.label}" },
             bookmarkLimit = DiagnosticBookmark.MAX_BOOKMARKS,
+            uiEvents = session.uiEvents?.let { events ->
+                listOf(RecordFormat.count(events.size, "UI event") + if (session.uiEventsTruncated) " · stopped at the limit of 2048" else "") +
+                    events.takeLast(MAX_LIVE_UI_EVENTS).asReversed().map { "${RecordFormat.elapsed(it.elapsedMillis)} · ${it.kind.name.lowercase().replace('_', ' ')}" }
+            }.orEmpty(),
+            recent = session.samples.takeLast(MAX_LIVE_SAMPLES).asReversed().map { sample ->
+                val changes = sample.processChanges
+                "${RecordFormat.elapsed(sample.elapsedMillis)} · ${RecordEvidence.observationWord(sample.observation)} · query ${sample.queryDurationMillis} ms" +
+                    (if (changes != null && changes.appeared.isNotEmpty()) " · new PIDs ${changes.appeared.joinToString()}" else "") +
+                    (if (changes != null && changes.disappeared.isNotEmpty()) " · PIDs gone ${changes.disappeared.joinToString()}" else "")
+            },
         )
     }
 
     private const val MAX_PROCESS_LINES = 8
+    private const val MAX_LIVE_UI_EVENTS = 8
+    private const val MAX_LIVE_SAMPLES = 10
 
     /** Archived sessions, newest first as the archive keeps them, each named by its app when it is still installed. */
     fun history(archived: List<ArchiveEntry>, apps: List<DiagnosticTarget>, zone: TimeZone = TimeZone.getDefault()): List<HistoryEntryUi> {

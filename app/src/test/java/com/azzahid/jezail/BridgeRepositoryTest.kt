@@ -519,4 +519,17 @@ class BridgeRepositoryTest {
         assertEquals(1, r.device.regenerated)
         assertEquals("654321", r.model.pin)
     }
+
+    // The ADB port -------------------------------------------------------------------------------------------------------------
+
+    @Test fun adbPortIsSavedWhileAdbIsStoppedAndRefusedWhileItRuns() = runTest {
+        val r = rig()
+        runCurrent()
+        assertNull(r.repo.saveAdbPort(7777))
+        assertEquals(7777, r.settings.adbPort)
+        assertEquals(7777, r.model.adb.port)
+        assertEquals("Enter a whole number from 1 to 65535.", r.repo.saveAdbPort(0))
+        assertEquals("Enter a whole number from 1 to 65535.", r.repo.saveAdbPort(70000))
+        assertEquals(7777, r.settings.adbPort)
+    }
 }

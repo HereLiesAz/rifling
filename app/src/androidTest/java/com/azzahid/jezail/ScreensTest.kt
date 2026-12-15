@@ -11,7 +11,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.azzahid.jezail.ui.design.RiflingTheme
 import com.azzahid.jezail.ui.model.AppRowUi
 import com.azzahid.jezail.ui.model.AssistantUiState
+import com.azzahid.jezail.ui.model.BuildClaimUi
 import com.azzahid.jezail.ui.model.BuildKindUi
+import com.azzahid.jezail.ui.model.EvidenceSectionUi
+import com.azzahid.jezail.ui.model.FilterListUi
+import com.azzahid.jezail.ui.model.FilterRowUi
+import com.azzahid.jezail.ui.model.NativeLookupUi
+import com.azzahid.jezail.ui.model.RevealUi
 import com.azzahid.jezail.ui.model.PatchUiState
 import com.azzahid.jezail.ui.model.PickedFile
 import com.azzahid.jezail.ui.model.RecordOptionsUi
@@ -79,6 +85,46 @@ class ScreensTest {
             assertEquals("com.example.two", chosen)
             assertEquals(1, recorded)
         }
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    private fun reviewing(evidence: List<EvidenceSectionUi>) = record(selected = "com.example.one", phase = RecordPhase.Stopped).copy(evidence = evidence)
+
+    @Test fun reviewKeepsTheBuildClaimAndClearComparisonControlsAndTheyReachTheirCallbacks() {
+        var claimed: String? = null
+        var cleared = 0
+        val sections = listOf(
+            EvidenceSectionUi("comparison", "Build comparison", "differ", listOf("line"), clearLabel = "Clear comparison"),
+            EvidenceSectionUi("profile", "CPU profile", "2 stacks", listOf("line"), claim = BuildClaimUi("")),
+        )
+        val actions = RecordActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onClaimProfileBuild = { claimed = it }, onClearComparison = { cleared++ })
+        show { RecordScreen(reviewing(sections), actions, expandEvidence = true) }
+        scrollTo("Clear comparison")
+        compose.onNodeWithText("Clear comparison").performClick()
+        scrollTo("Save build claim")
+        compose.onNodeWithText("Save build claim").performClick()
+        compose.runOnIdle {
+            assertEquals(1, cleared)
+            assertEquals("", claimed)
+        }
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun reviewKeepsTheFiltersTheNativeLookupAndTheFlameToggle() {
+        val rows = listOf(FilterRowUi("Java method · a.b.c · classes.dex", "a.b.c"), FilterRowUi("Java method · x.y.z · classes.dex", "x.y.z"))
+        val sections = listOf(
+            EvidenceSectionUi("symbols", "Names in the build", "2 names", emptyList(), list = FilterListUi("Filter static symbols", rows, shown = 12)),
+            EvidenceSectionUi("native", "Native lookup", "1 library", listOf("note"), lookup = NativeLookupUi(listOf("lib/a.so"), emptyList(), false)),
+            EvidenceSectionUi("profile-flame", "Flame outline", "outline", listOf("all · 100 (100.0%)"), reveal = RevealUi("Show flame-graph outline", "Hide flame-graph outline")),
+        )
+        show { RecordScreen(reviewing(sections), recordActions(), expandEvidence = true) }
+        scrollTo("Filter static symbols")
+        compose.onNodeWithText("Filter static symbols").assertExists()
+        scrollTo("Exact library entry")
+        compose.onNodeWithText("ELF address (hex)").assertExists()
+        scrollTo("Hide flame-graph outline")
+        compose.onNodeWithText("Hide flame-graph outline").performClick()
+        compose.onNodeWithText("Show flame-graph outline").assertExists()
         assertEquals(emptyList<String>(), violations)
     }
 

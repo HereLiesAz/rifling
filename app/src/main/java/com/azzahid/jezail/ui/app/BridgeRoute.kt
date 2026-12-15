@@ -41,6 +41,10 @@ fun BridgeRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
             val problem = vm.savePort(port)
             if (problem == null) notice.done("Port saved: the bridge will start on $port.") else notice.problem(problem)
         },
+        onSaveAdbPort = { port ->
+            val problem = vm.saveAdbPort(port)
+            if (problem == null) notice.done("ADB port saved: ADB will start on $port.") else notice.problem(problem)
+        },
     )
 
     PublishMessage(
