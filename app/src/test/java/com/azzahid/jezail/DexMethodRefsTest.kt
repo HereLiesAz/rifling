@@ -40,6 +40,7 @@ class DexMethodRefsTest {
         b.putInt(72, 2); b.putInt(76, protoIds)
         b.putInt(88, 2); b.putInt(92, methodIds)
         strings.indices.forEach { b.putInt(stringIds + it * 4, offsets[it]) }
+        items.forEachIndexed { i, item -> item.copyInto(data, offsets[i]) }
         listOf(0, 1, 2, 3).forEach { b.putInt(typeIds + it * 4, it) } // type i is string i
         // proto 0: shorty "VIL", returns V (or another type), parameters from the type list; proto 1: shorty "I", returns int, none
         b.putInt(protoIds, 5); b.putInt(protoIds + 4, protoReturn); b.putInt(protoIds + 8, typeList)
