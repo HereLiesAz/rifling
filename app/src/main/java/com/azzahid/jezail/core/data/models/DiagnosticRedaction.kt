@@ -36,12 +36,19 @@ object DiagnosticRedaction {
                 message = redactor.redact(it.message, TextRedactor.Mode.FREE_TEXT)
             )
         }
+        val calls = session.calls?.map { call ->
+            call.copy(
+                summary = redactor.redact(call.summary, TextRedactor.Mode.FREE_TEXT),
+                detail = call.detail.mapValues { redactor.redact(it.value, TextRedactor.Mode.FREE_TEXT) },
+            )
+        }
+        val callNotes = session.callNotes?.map { redactor.redact(it, TextRedactor.Mode.FREE_TEXT) }
         val bookmarks = session.bookmarks?.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.FREE_TEXT)) }
         val comparison = session.previousComparison?.let { c ->
             c.copy(hotspotShareDeltas = c.hotspotShareDeltas.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.SYMBOL)) })
         }
         val redacted = session.copy(
-            samples = samples, foldedProfile = profile, logcat = logcat, bookmarks = bookmarks, previousComparison = comparison
+            samples = samples, foldedProfile = profile, logcat = logcat, calls = calls, callNotes = callNotes, bookmarks = bookmarks, previousComparison = comparison
         )
         return Result(
             redacted,

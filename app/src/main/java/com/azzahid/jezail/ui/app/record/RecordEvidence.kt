@@ -121,6 +121,7 @@ object RecordEvidence {
         EvidenceSource.STATIC_ARTIFACT -> "Build APK"
         EvidenceSource.BUILD_COMPARISON -> "Build comparison"
         EvidenceSource.LOGCAT -> "Logcat"
+        EvidenceSource.CALLS -> "Captured calls"
     }
 
     private fun coverage(s: DiagnosticSession): EvidenceSectionUi {

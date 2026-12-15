@@ -33,7 +33,11 @@ import com.azzahid.jezail.core.data.models.CapabilityInputs
 import com.azzahid.jezail.core.data.models.ScenarioReader
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
+import com.azzahid.jezail.core.data.models.CaptureConfig
 import com.azzahid.jezail.core.data.models.LogcatCollector
+import com.azzahid.jezail.features.managers.CaptureState
+import com.azzahid.jezail.features.managers.FridaCapture
+import com.azzahid.jezail.features.managers.FridaCaptureHub
 import com.azzahid.jezail.features.managers.FridaCommands
 import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
@@ -103,7 +107,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
     private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
     private data class StartRequest(
-        val packageName: String, val target: InstalledTarget, val captureUi: Boolean, val captureLogcat: Boolean = false
+        val packageName: String, val target: InstalledTarget, val captureUi: Boolean, val captureLogcat: Boolean = false,
+        val captureCalls: CaptureConfig? = null,
     )
     private var pendingStart: StartRequest? = null
     private var activeTarget: InstalledTarget? = null
@@ -358,7 +363,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Request a visible foreground recording; never start at boot or from accessibility. */
-    fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false) {
+    fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false, captureCalls: CaptureConfig? = null) {
         // A refusal is reported in [message], never swallowed: the screen shows why nothing happened.
         RecorderRules.startRefusal(flags())?.let { _message.value = it; return }
         val target = installedTarget(packageName)
@@ -371,9 +376,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
             return
         }
         RecorderRules.captureRefusal(
-            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true
+            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true, captureCalls
         )?.let { _message.value = it; return }
-        pendingStart = StartRequest(packageName, target, captureUi, captureLogcat)
+        pendingStart = StartRequest(packageName, target, captureUi, captureLogcat, captureCalls)
         _serviceActive.value = true
         _starting.value = true
         _message.value = ""
@@ -404,10 +409,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val started = SystemClock.elapsedRealtime()
         val startedEpoch = System.currentTimeMillis()
         val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
+        val capture = request.captureCalls?.let { FridaCaptureHub.get(application) }
+        activeCapture = capture
+        var captureAttempted = false
         publish(DiagnosticSession(
             packageName, startedEpoch,
             startedAtElapsedRealtimeMillis = started,
             logcat = if (request.captureLogcat) emptyList() else null,
+            calls = if (request.captureCalls != null) emptyList() else null,
             uiEvents = if (request.captureUi) emptyList() else null,
             targetBuildKind = target.kind,
             targetLastUpdateTime = target.lastUpdateTime,
@@ -440,6 +449,21 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 _session.value?.append(sample)?.let { publish(it) }
             }
             override suspend fun afterSample(processes: com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot?) {
+                if (capture != null && request.captureCalls != null) {
+                    if (!captureAttempted) {
+                        // Attach to the app's main process (the one named for the package) once it is running.
+                        val main = processes?.processes?.let { list -> list.firstOrNull { it.name == packageName } ?: list.firstOrNull() }
+                        if (main != null) {
+                            captureAttempted = true
+                            val refusal = withContext(Dispatchers.IO) { capture.start(main.pid, request.captureCalls, startedEpoch) { } }
+                            if (refusal != null) _message.value = "Call capture did not start: $refusal"
+                        }
+                    }
+                    val (entries, truncated, dropped) = capture.collected()
+                    val current = _session.value
+                    val next = current?.withCalls(entries, truncated, dropped, callNotes(capture))
+                    if (next != null && next !== current && generation == currentGeneration) publish(next)
+                }
                 if (logcatCollector == null) return
                 val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
                 if (pids.isEmpty()) return
@@ -457,7 +481,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 SamplingLoop(packageName, started, environment).run()
             } finally {
                 if (generation == currentGeneration) {
-                    _session.value?.takeUnless { it.stopped }?.let { publish(it.copy(stopped = true)) }
+                    _session.value?.takeUnless { it.stopped }?.let { publish(finishCalls(it).copy(stopped = true)) }
                 }
             }
         }
@@ -519,7 +543,23 @@ internal class DiagnosticRecorder private constructor(private val application: A
         generation++
         recording?.cancel()
         recording = null
-        publish(active.copy(stopped = true))
+        publish(finishCalls(active).copy(stopped = true))
+    }
+
+    /** The capture running for the active session, if the operator opted into call capture. */
+    private var activeCapture: FridaCapture? = null
+
+    private fun callNotes(capture: FridaCapture): List<String> =
+        capture.notes() + listOfNotNull((capture.state as? CaptureState.Failed)?.let { "Capture failed: ${it.reason}" })
+
+    /** Take the capture's final view into an active session, then end the injector off the calling thread. */
+    private fun finishCalls(session: DiagnosticSession): DiagnosticSession {
+        val capture = activeCapture ?: return session
+        activeCapture = null
+        val (entries, truncated, dropped) = capture.collected()
+        val notes = callNotes(capture)
+        scope.launch(Dispatchers.IO) { runCatching { capture.stop() } }
+        return session.withCalls(entries, truncated, dropped, notes)
     }
 
     /**

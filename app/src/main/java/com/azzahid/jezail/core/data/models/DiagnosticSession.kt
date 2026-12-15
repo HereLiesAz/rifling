@@ -68,6 +68,16 @@ data class DiagnosticSession(
     /** The target's own log lines when the operator opted in (root); null when not enabled. Redacted before saving. */
     val logcat: List<LogcatEntry>? = null,
     val logcatTruncated: Boolean = false,
+    /**
+     * Calls the target made, captured on the device by the Frida injector when the operator opted in (root); null when not enabled.
+     * Strings are redacted before saving. See [CaptureConfig] for what is watched; bodies and headers are never read.
+     */
+    val calls: List<CallEntry>? = null,
+    val callsTruncated: Boolean = false,
+    /** Events the capture script dropped to stay under its rate limit. */
+    val callsDropped: Long = 0,
+    /** Status and warning lines from the capture (hooks installed, classes not found, why it stopped). */
+    val callNotes: List<String>? = null,
     /** Operator bookmarks, oldest first; null when none were added. */
     val bookmarks: List<DiagnosticBookmark>? = null,
     /** A scenario the operator attached; it is evaluated against the session when the report is exported. */
@@ -115,6 +125,14 @@ data class DiagnosticSession(
         val current = logcat ?: return this
         if (stopped || (added.isEmpty() && truncated == logcatTruncated)) return this
         return copy(logcat = current + added, logcatTruncated = logcatTruncated || truncated)
+    }
+
+    /** Replace the captured calls of an active, opted-in session with the capture's current view; a session that did not opt in never gains any. */
+    fun withCalls(entries: List<CallEntry>, truncated: Boolean, dropped: Long, notes: List<String>): DiagnosticSession {
+        val current = calls ?: return this
+        if (stopped) return this
+        if (entries.size == current.size && truncated == callsTruncated && dropped == callsDropped && notes == callNotes.orEmpty()) return this
+        return copy(calls = entries, callsTruncated = truncated, callsDropped = dropped, callNotes = notes)
     }
 
     /** Append only to an active, opted-in session; retain no event payload. */

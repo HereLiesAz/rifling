@@ -1,5 +1,6 @@
 package com.azzahid.jezail.core.services
 
+import com.azzahid.jezail.core.data.models.CaptureConfig
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 
@@ -80,10 +81,13 @@ internal object RecorderRules {
         buildKind: DiagnosticBuildKind?,
         captureLogcat: Boolean,
         rootAvailable: Boolean,
+        captureCalls: CaptureConfig? = null,
     ): String? = when {
         captureUi && (!accessibilityConnected || buildKind != DiagnosticBuildKind.DEBUGGABLE) ->
             "UI event recording requires accessibility and an authorized debug build."
         captureLogcat && !rootAvailable -> "Logcat capture requires root."
+        captureCalls != null && !rootAvailable -> "Call capture requires root."
+        captureCalls != null -> captureCalls.problem()
         else -> null
     }
 }

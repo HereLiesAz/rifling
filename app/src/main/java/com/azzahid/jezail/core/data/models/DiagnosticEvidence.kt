@@ -4,7 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 
 /** Where an observation in a session came from. */
-enum class EvidenceSource { PROCESS_SAMPLES, UI_EVENTS, TRACE, PROFILE, STATIC_ARTIFACT, BUILD_COMPARISON, LOGCAT }
+enum class EvidenceSource { PROCESS_SAMPLES, UI_EVENTS, TRACE, PROFILE, STATIC_ARTIFACT, BUILD_COMPARISON, LOGCAT, CALLS }
 
 /**
  * How Rifling holds a source: [COLLECTED] by Rifling itself during the session, [IMPORTED] from a document
@@ -60,6 +60,14 @@ object DiagnosticCoverage {
                     if (session.logcatTruncated) "; truncated at ${LogcatCollector.MAX_ENTRIES} lines" else ""
             )
         } ?: EvidenceCoverage(EvidenceSource.LOGCAT, EvidenceStatus.UNAVAILABLE, note = "logcat capture not enabled"),
+        session.calls?.let {
+            EvidenceCoverage(
+                EvidenceSource.CALLS, EvidenceStatus.COLLECTED, it.size,
+                "attached to the target's main process; Java methods you chose and network metadata only (no bodies); text redacted before saving" +
+                    (if (session.callsTruncated) "; truncated at ${CallCollector.MAX_ENTRIES} calls" else "") +
+                    (if (session.callsDropped > 0) "; ${session.callsDropped} dropped by the rate limit" else "")
+            )
+        } ?: EvidenceCoverage(EvidenceSource.CALLS, EvidenceStatus.UNAVAILABLE, note = "call capture not enabled"),
     )
 }
 

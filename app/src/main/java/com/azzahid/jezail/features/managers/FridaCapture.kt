@@ -42,7 +42,6 @@ internal class FridaCapture(
     private val writeScript: (path: String, text: String) -> Unit,
     private val injectVerified: () -> Boolean,
     private val audit: (event: String, outcome: String, detail: Map<String, String?>) -> Unit,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile
     var state: CaptureState = CaptureState.Idle
@@ -64,11 +63,11 @@ internal class FridaCapture(
     fun notes(): List<String> = collector?.notes().orEmpty()
 
     /**
-     * Attach to [pid] and start capturing. Each call is passed to [onCall] on the capture's reader thread. Returns null when started, or why
-     * it was refused (state is then [CaptureState.Failed]).
+     * Attach to [pid] and start capturing. Call times are relative to [sessionStartEpochMillis]. Each call is passed to [onCall] on the
+     * capture's reader thread. Returns null when started, or why it was refused (state is then [CaptureState.Failed]).
      */
     @Synchronized
-    fun start(pid: Int, config: CaptureConfig, onCall: (CallEntry) -> Unit): String? {
+    fun start(pid: Int, config: CaptureConfig, sessionStartEpochMillis: Long, onCall: (CallEntry) -> Unit): String? {
         if (active()) return refuse("A capture is already running.")
         config.problem()?.let { return refuse(it) }
         if (pid <= 0) return refuse("No target process.")
@@ -89,7 +88,7 @@ internal class FridaCapture(
             return refuse("Could not write the capture script: ${e.message ?: e.javaClass.simpleName}")
         }
 
-        val calls = CallCollector(clock())
+        val calls = CallCollector(sessionStartEpochMillis)
         collector = calls
         injectorPid = null
         var first = true

@@ -226,23 +226,22 @@ class FridaCaptureTest {
     private var written: Pair<String, String>? = null
     private val audited = ArrayList<Triple<String, String, Map<String, String?>>>()
     private val calls = ArrayList<CallEntry>()
-    private var now = 1_000L
 
     private fun capture() = FridaCapture(
         shell = shell, launcher = launcher, binaryPath = "/data/local/tmp/.jezail/frida/frida-inject",
         traceScript = { "/*trace*/" }, writeScript = { path, text -> written = path to text },
-        injectVerified = { verified }, audit = { e, o, d -> audited += Triple(e, o, d) }, clock = { now },
+        injectVerified = { verified }, audit = { e, o, d -> audited += Triple(e, o, d) },
     )
 
     @Before
     fun setUp() {
-        shell = FakeShell(); launcher = FakeLauncher(); verified = true; written = null; audited.clear(); calls.clear(); now = 1_000L
+        shell = FakeShell(); launcher = FakeLauncher(); verified = true; written = null; audited.clear(); calls.clear();
     }
 
     @Test
     fun startingWritesTheScriptAndRunsTheInjectorAgainstThePid() {
         val capture = capture()
-        assertNull(capture.start(4321, CaptureConfig(javaMethods = listOf("a.B")), calls::add))
+        assertNull(capture.start(4321, CaptureConfig(javaMethods = listOf("a.B")), 1_000L, calls::add))
         assertEquals("/data/local/tmp/.jezail/capture/trace.js", written!!.first)
         assertTrue(written!!.second.startsWith("globalThis.RIFLING_CONFIG = "))
         assertTrue(written!!.second.endsWith("/*trace*/"))
@@ -257,10 +256,9 @@ class FridaCaptureTest {
     @Test
     fun theFirstLineIsTheInjectorPidAndEventsFlowToTheCallback() {
         val capture = capture()
-        capture.start(4321, CaptureConfig(), calls::add)
+        capture.start(4321, CaptureConfig(), 1_000L, calls::add)
         launcher.onLine("9876")
         launcher.onLine("""RIFLING:{"k":"status","msg":"ready","hooks":3,"java":true,"t":1001}""")
-        now = 1_100L
         launcher.onLine("""RIFLING:{"k":"net","via":"connect","addr":"10.0.0.2:443","t":1300}""")
         assertEquals(CaptureState.Running(4321, 3), capture.state)
         assertEquals(listOf("connect 10.0.0.2:443 (connect)"), calls.map { it.summary })
@@ -271,7 +269,7 @@ class FridaCaptureTest {
     @Test
     fun aScriptErrorFailsTheCaptureWithItsReason() {
         val capture = capture()
-        capture.start(1, CaptureConfig(), calls::add)
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
         launcher.onLine("55")
         launcher.onLine("""{"type":"error","description":"TypeError: boom"}""")
         assertEquals(CaptureState.Failed("TypeError: boom"), capture.state)
@@ -280,7 +278,7 @@ class FridaCaptureTest {
     @Test
     fun theInjectorExitingEndsTheCapture() {
         val capture = capture()
-        capture.start(1, CaptureConfig(), calls::add)
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
         launcher.onExit()
         assertTrue(capture.state is CaptureState.Ended)
         assertFalse(capture.active())
@@ -289,7 +287,7 @@ class FridaCaptureTest {
     @Test
     fun stoppingKillsOnlyTheInjectorRemovesTheScriptAndClosesTheShell() {
         val capture = capture()
-        capture.start(1, CaptureConfig(), calls::add)
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
         launcher.onLine("9876")
         capture.stop()
         assertTrue(launcher.closed)
@@ -314,7 +312,7 @@ class FridaCaptureTest {
         for (arrange in refusals) {
             setUp()
             val word = arrange()
-            val reason = capture().start(1, CaptureConfig(), calls::add)
+            val reason = capture().start(1, CaptureConfig(), 1_000L, calls::add)
             assertTrue("$word: $reason", reason != null && word in reason)
             assertNull(launcher.command)
             assertNull(written)
@@ -323,24 +321,24 @@ class FridaCaptureTest {
 
     @Test
     fun aBadConfigurationOrPidIsRefused() {
-        assertNotNull(capture().start(1, CaptureConfig(javaMethods = listOf("a;b")), calls::add))
+        assertNotNull(capture().start(1, CaptureConfig(javaMethods = listOf("a;b")), 1_000L, calls::add))
         assertNull(launcher.command)
-        assertNotNull(capture().start(0, CaptureConfig(), calls::add))
+        assertNotNull(capture().start(0, CaptureConfig(), 1_000L, calls::add))
         assertNull(launcher.command)
     }
 
     @Test
     fun onlyOneCaptureRunsAtATime() {
         val capture = capture()
-        assertNull(capture.start(1, CaptureConfig(), calls::add))
-        assertEquals("A capture is already running.", capture.start(2, CaptureConfig(), calls::add))
+        assertNull(capture.start(1, CaptureConfig(), 1_000L, calls::add))
+        assertEquals("A capture is already running.", capture.start(2, CaptureConfig(), 1_000L, calls::add))
     }
 
     @Test
     fun aRefusalIsAuditedAndLeavesAFailedState() {
         verified = false
         val capture = capture()
-        capture.start(1, CaptureConfig(), calls::add)
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
         assertTrue(capture.state is CaptureState.Failed)
         assertEquals("refused", audited.last().second)
     }
