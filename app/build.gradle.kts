@@ -226,7 +226,8 @@ afterEvaluate {
         dependsOn(extractWebAssets, extractRefrida)
     }
 
-    tasks.matching { it.name.contains("LintReportModel") }.configureEach {
+    // Every lint task reads the source sets, which include the generated assets directory.
+    tasks.matching { it.name.contains("lint", ignoreCase = true) }.configureEach {
         dependsOn(extractWebAssets, extractRefrida)
     }
 }
