@@ -57,6 +57,25 @@ internal object FridaCommands {
 
     fun isRunningCommand(binaryPath: String): String = "pgrep -f ${quote(processPattern(binaryPath))}"
 
-    fun terminateCommand(binaryPath: String, force: Boolean = false): String =
-        "pkill ${if (force) "-9 " else ""}-f ${quote(processPattern(binaryPath))}"
+    const val MIN_PID = 2
+    const val MAX_PID = 4_194_304
+
+    /** Process ids from `pgrep` output: whole numbers in the kernel's range, distinct, in order of appearance. */
+    fun parsePids(lines: List<String>): List<Int> =
+        lines.mapNotNull { it.trim().toIntOrNull() }.filter { it in MIN_PID..MAX_PID }.distinct()
+
+    private fun requireValidPid(pid: Int): Int {
+        require(pid in MIN_PID..MAX_PID) { "Invalid process id" }
+        return pid
+    }
+
+    /** The process's command line with its NUL separators shown as spaces; fails if the process is gone. */
+    fun cmdlineCommand(pid: Int): String = "tr '\\0' ' ' < /proc/${requireValidPid(pid)}/cmdline"
+
+    /** Whether a [cmdlineCommand] result is a process started from exactly [binaryPath]. */
+    fun cmdlineMatches(binaryPath: String, text: String): Boolean =
+        text.trimEnd().let { it == binaryPath || it.startsWith("$binaryPath ") }
+
+    /** Ends one verified process by id, never by name pattern. */
+    fun killCommand(pid: Int, force: Boolean = false): String = "kill ${if (force) "-9 " else ""}${requireValidPid(pid)}"
 }

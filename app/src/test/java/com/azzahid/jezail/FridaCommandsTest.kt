@@ -82,10 +82,33 @@ class FridaCommandsTest {
     }
 
     @Test
-    fun `terminate and status commands use the quoted anchored pattern`() {
-        assertTrue(FridaCommands.terminateCommand(path).startsWith("pkill -f '^"))
-        assertTrue(FridaCommands.terminateCommand(path, force = true).startsWith("pkill -9 -f '^"))
+    fun `the status command proposes candidates with the quoted anchored pattern`() {
         assertTrue(FridaCommands.isRunningCommand(path).startsWith("pgrep -f '^"))
+    }
+
+    @Test
+    fun `processes are ended by validated id and never by name pattern`() {
+        assertEquals("kill 4242", FridaCommands.killCommand(4242))
+        assertEquals("kill -9 4242", FridaCommands.killCommand(4242, force = true))
+        for (bad in listOf(-1, 0, 1, 4_194_305, Int.MAX_VALUE)) {
+            org.junit.Assert.assertThrows("$bad", IllegalArgumentException::class.java) { FridaCommands.killCommand(bad) }
+            org.junit.Assert.assertThrows("$bad", IllegalArgumentException::class.java) { FridaCommands.cmdlineCommand(bad) }
+        }
+        assertEquals("tr '\\0' ' ' < /proc/4242/cmdline", FridaCommands.cmdlineCommand(4242))
+    }
+
+    @Test
+    fun `pgrep output is parsed into distinct in-range ids`() {
+        assertEquals(listOf(4242, 77), FridaCommands.parsePids(listOf("4242", " 77 ", "4242", "abc", "0", "1", "-5", "99999999999", "")))
+    }
+
+    @Test
+    fun `a command line matches only the exact binary path with or without arguments`() {
+        assertTrue(FridaCommands.cmdlineMatches(path, "$path "))
+        assertTrue(FridaCommands.cmdlineMatches(path, "$path -l 127.0.0.1:27042 "))
+        assertFalse(FridaCommands.cmdlineMatches(path, "${path}x -l 1"))
+        assertFalse(FridaCommands.cmdlineMatches(path, "/system/bin/sh -c $path"))
+        assertFalse(FridaCommands.cmdlineMatches(path, ""))
     }
 
     @Test fun `the install directory restriction touches only the two directories under the tmp root`() {

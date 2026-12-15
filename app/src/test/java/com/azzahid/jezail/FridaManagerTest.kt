@@ -33,15 +33,19 @@ class FridaManagerTest {
         results.firstOrNull { !it.isSuccess } ?: results.last()
     }
 
-    private fun installed(binarySha: String = FridaPin.builds["arm64"]!!.binarySha256, running: () -> Boolean = { false }) =
-        fakeShell { cmd ->
+    private fun installed(binarySha: String = FridaPin.builds["arm64"]!!.binarySha256, running: () -> Boolean = { false }): ShellRunner {
+        var current = false // one answer per pgrep, so the command-line check that follows agrees with it
+        return fakeShell { cmd ->
             when {
                 cmd.startsWith("getprop") -> ShellResult(true, listOf("arm64-v8a"), emptyList(), 0)
                 cmd.startsWith("sha256sum") -> ShellResult(true, listOf("$binarySha  $binary"), emptyList(), 0)
-                cmd.startsWith("pgrep") -> if (running()) ok else fail
+                cmd.startsWith("pgrep") -> { current = running(); if (current) ShellResult(true, listOf("4242"), emptyList(), 0) else fail }
+                cmd.startsWith("tr ") && cmd.contains("/proc/4242/") ->
+                    if (current) ShellResult(true, listOf("$binary "), emptyList(), 0) else fail
                 else -> ok
             }
         }
+    }
 
     @Before
     fun setup() {
@@ -51,6 +55,7 @@ class FridaManagerTest {
         every { Preferences.exposeLan } returns false
         FridaManager.binaryExists = { true }
         FridaManager.sleeper = { sleeps++ }
+        FridaManager.trackedPid = null
     }
 
     @After
@@ -59,6 +64,7 @@ class FridaManagerTest {
         FridaManager.shell = com.azzahid.jezail.features.managers.LibsuShellRunner
         FridaManager.sleeper = { Thread.sleep(it) }
         FridaManager.binaryExists = { it.exists() }
+        FridaManager.trackedPid = null
     }
 
     @Test
@@ -135,24 +141,24 @@ class FridaManagerTest {
     fun `stop reports success only when the process is gone`() {
         FridaManager.shell = installed(running = { false })
         assertTrue(FridaManager.stop())
-        assertEquals("pkill -f '^/data/local/tmp/\\.jezail/frida/frida-server( |$)'", commands.first())
-        assertTrue(commands.none { it.startsWith("pkill -9") })
+        assertTrue("nothing to kill", commands.none { it.startsWith("kill") || it.startsWith("pkill") })
     }
 
     @Test
     fun `stop escalates and then reports failure when the process survives`() {
         FridaManager.shell = installed(running = { true })
         assertFalse(FridaManager.stop())
-        assertTrue(commands.any { it.startsWith("pkill -9") })
+        assertTrue(commands.contains("kill 4242"))
+        assertTrue(commands.contains("kill -9 4242"))
         assertTrue("polling must wait between checks", sleeps > 0)
     }
 
     @Test
     fun `stop succeeds after the process exits mid-poll`() {
         var checks = 0
-        FridaManager.shell = installed(running = { ++checks < 3 })
+        FridaManager.shell = installed(running = { ++checks < 4 })
         assertTrue(FridaManager.stop())
-        assertTrue(commands.none { it.startsWith("pkill -9") })
+        assertTrue(commands.none { it.startsWith("kill -9") })
         assertEquals(2, sleeps)
     }
 
@@ -178,7 +184,7 @@ class FridaManagerTest {
     @Test fun `the default background stop runs the real stop sequence through the shell`() {
         FridaManager.shell = installed(running = { false })
         FridaManager.stopInBackground().join()
-        assertTrue(commands.any { it.startsWith("pkill") })
+        assertTrue(commands.any { it.startsWith("pgrep") })
     }
 
     @Test fun `start restricts the install directory before it verifies and launches`() {
@@ -203,5 +209,73 @@ class FridaManagerTest {
         }
         FridaManager.start()
         assertTrue(commands.any { it.startsWith("nohup") })
+    }
+
+    /** A server that really starts and ends with the commands it is sent, so the pid flow can be followed end to end. */
+    private fun stateful(cmdlineOf: (Int) -> String = { "$binary " }): ShellRunner {
+        var alive = false
+        return fakeShell { cmd ->
+            when {
+                cmd.startsWith("getprop") -> ShellResult(true, listOf("arm64-v8a"), emptyList(), 0)
+                cmd.startsWith("sha256sum") -> ShellResult(true, listOf("${FridaPin.builds["arm64"]!!.binarySha256}  $binary"), emptyList(), 0)
+                cmd.startsWith("nohup") -> { alive = true; ok }
+                cmd.startsWith("pgrep") -> if (alive) ShellResult(true, listOf("4242"), emptyList(), 0) else fail
+                cmd.startsWith("tr ") -> if (alive) ShellResult(true, listOf(cmdlineOf(4242)), emptyList(), 0) else fail
+                cmd == "kill 4242" || cmd == "kill -9 4242" -> { alive = false; ok }
+                else -> ok
+            }
+        }
+    }
+
+    @Test
+    fun `start tracks the process id and stop ends exactly that process, never by name`() {
+        FridaManager.shell = stateful()
+        FridaManager.start()
+        assertEquals(4242, FridaManager.trackedPid)
+        assertTrue(FridaManager.stop())
+        assertEquals(null, FridaManager.trackedPid)
+        assertTrue(commands.contains("kill 4242"))
+        assertTrue(commands.toString(), commands.none { it.startsWith("pkill") || it.startsWith("killall") })
+        assertTrue(commands.none { it.startsWith("kill -9") })
+    }
+
+    @Test
+    fun `a server found after an app restart is confirmed by its command line and then ended by id`() {
+        val shell = stateful()
+        FridaManager.shell = shell
+        FridaManager.start()
+        FridaManager.trackedPid = null // the app restarted: only the process remains
+        commands.clear()
+        assertTrue(FridaManager.stop())
+        assertTrue(commands.any { it.startsWith("pgrep") })
+        assertTrue(commands.contains("kill 4242"))
+    }
+
+    @Test
+    fun `a recycled id that belongs to another program is never killed`() {
+        FridaManager.shell = stateful(cmdlineOf = { "/system/bin/other-daemon --flag " })
+        FridaManager.trackedPid = 4242
+        // The stateful fake only shows a process once launched; launch it directly.
+        FridaManager.shell.run("nohup x &")
+        assertTrue(FridaManager.stop())
+        assertTrue(commands.toString(), commands.none { it.startsWith("kill") })
+        assertEquals(null, FridaManager.trackedPid)
+    }
+
+    @Test
+    fun `a stale tracked id for a process that exited is dropped`() {
+        FridaManager.shell = stateful()
+        FridaManager.trackedPid = 4242 // nothing was ever launched in this fake
+        assertTrue(FridaManager.stop())
+        assertEquals(null, FridaManager.trackedPid)
+        assertTrue(commands.none { it.startsWith("kill") })
+    }
+
+    @Test
+    fun `a start whose process never appears still succeeds and leaves the id unknown`() {
+        FridaManager.shell = installed(running = { false })
+        FridaManager.start()
+        assertEquals(null, FridaManager.trackedPid)
+        assertTrue(sleeps > 0)
     }
 }
