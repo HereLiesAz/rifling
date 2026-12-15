@@ -32,13 +32,27 @@ enum class RecordPhase {
     Exported,
 }
 
-/** The two opt-in captures. [uiAvailable] is false unless the chosen app is debuggable and accessibility is connected. */
+/** Whether the Frida injector, which call capture runs on the device, is installed and verified. */
+enum class InjectorUi { Unknown, Missing, Installing, Ready }
+
+/** Call capture for the next recording. [problem] is why the chosen targets cannot be used, or null. */
+data class CallOptionsUi(
+    val on: Boolean = false,
+    val injector: InjectorUi = InjectorUi.Unknown,
+    /** Java classes or class!method names, comma separated, as the user typed them. */
+    val targets: String = "",
+    val network: Boolean = true,
+    val problem: String? = null,
+)
+
+/** The three opt-in captures. [uiAvailable] is false unless the chosen app is debuggable and accessibility is connected. */
 data class RecordOptionsUi(
     val logcat: Boolean,
     val uiEvents: Boolean,
     val accessibilityConnected: Boolean,
     val rootGranted: Boolean,
     val selectedIsDebuggable: Boolean,
+    val calls: CallOptionsUi = CallOptionsUi(),
 )
 
 data class RecordingUi(

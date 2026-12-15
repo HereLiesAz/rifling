@@ -1,0 +1,10 @@
+{
+  "name": "rifling-frida-trace",
+  "private": true,
+  "description": "Source of app/src/main/assets/frida/trace.js. Build with ./build.sh; the app does not need node.",
+  "type": "module",
+  "devDependencies": {
+    "frida-compile": "19.1.0",
+    "frida-java-bridge": "7.1.0"
+  }
+}

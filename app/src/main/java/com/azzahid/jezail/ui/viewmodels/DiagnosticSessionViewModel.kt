@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import com.azzahid.jezail.ui.model.InjectorUi
+import com.azzahid.jezail.features.managers.FridaInjectManager
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -67,6 +69,12 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     val captureLogcat: StateFlow<Boolean> = saved.getStateFlow(KEY_LOGCAT, false)
     /** UI events for the next recording. Independent of which app is chosen; it only applies to a debuggable one. */
     val captureUi: StateFlow<Boolean> = saved.getStateFlow(KEY_UI, false)
+    /** Call capture (Frida, on the device) for the next recording. Like the other opt-ins it applies to one recording. */
+    val captureCalls: StateFlow<Boolean> = saved.getStateFlow(KEY_CALLS, false)
+    /** What to trace: Java classes or class!method, comma separated. Kept between recordings. */
+    val callTargets: StateFlow<String> = saved.getStateFlow(KEY_CALL_TARGETS, "")
+    val callNetwork: StateFlow<Boolean> = saved.getStateFlow(KEY_CALL_NETWORK, true)
+    private val injector = MutableStateFlow(InjectorUi.Unknown)
     private val dismissedKey: StateFlow<String?> = saved.getStateFlow<String?>(KEY_DISMISSED, null)
     private val exportedName = MutableStateFlow<String?>(null)
     /** Bumped to make the screen read root again (it is not a flow: the shell is cached by libsu). */
@@ -97,14 +105,21 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         val archived: List<com.azzahid.jezail.core.data.ArchiveEntry>,
         val message: String,
     )
-    private data class Choices(val selected: String?, val logcat: Boolean, val ui: Boolean, val dismissed: String?, val exportedName: String?)
+    private data class Choices(
+        val selected: String?, val logcat: Boolean, val ui: Boolean, val dismissed: String?, val exportedName: String?,
+        val calls: Boolean = false, val callTargets: String = "", val callNetwork: Boolean = true, val injector: InjectorUi = InjectorUi.Unknown,
+    )
+    private data class CallChoices(val on: Boolean, val targets: String, val network: Boolean, val injector: InjectorUi)
 
     private val inputs: Flow<RecordInputs> = combine(
         combine(recorder.restoring, recorder.restoreFailed, recorder.starting, recorder.serviceActive, recorder.saving) { a, b, c, d, e -> Busy(a, b, c, d, e) },
         combine(recorder.checkpointFailed, recorder.exporting, recorder.exported, recorder.exportFailed, recorder.exportError) { a, b, c, d, e -> ExportState(a, b, c, d, e) },
         combine(recorder.importing, recorder.importKind, recorder.importFailure, recorder.accessibilityConnected, rootCheck) { a, b, c, d, _ -> ImportState(a, b, c, d) },
         combine(recorder.apps, recorder.loading, recorder.session, recorder.archived, recorder.message) { a, b, c, d, e -> Content(a, b, c, d, e) },
-        combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
+        combine(
+            combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
+            combine(captureCalls, callTargets, callNetwork, injector) { a, b, c, d -> CallChoices(a, b, c, d) },
+        ) { base, calls -> base.copy(calls = calls.on, callTargets = calls.targets, callNetwork = calls.network, injector = calls.injector) },
     ) { busy, ex, im, content, choices ->
         RecordInputs(
             apps = content.apps,
@@ -128,6 +143,10 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             selectedPackage = choices.selected,
             captureLogcat = choices.logcat,
             captureUi = choices.ui,
+            captureCalls = choices.calls,
+            callTargets = choices.callTargets,
+            callNetwork = choices.callNetwork,
+            injector = choices.injector,
             archived = content.archived,
             message = content.message,
             dismissedKey = choices.dismissed,
@@ -171,6 +190,10 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         selectedPackage = selectedPackage.value,
         captureLogcat = captureLogcat.value,
         captureUi = captureUi.value,
+        captureCalls = captureCalls.value,
+        callTargets = callTargets.value,
+        callNetwork = callNetwork.value,
+        injector = injector.value,
         dismissedKey = dismissedKey.value,
     )
 
@@ -185,6 +208,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     /** Load the app list the first time, and refresh the archive and root state each time the screen is entered. */
     fun ensureApps() {
         refreshRoot()
+        refreshInjector()
         if (recorder.apps.value.isEmpty() && !recorder.loading.value) recorder.refresh() else recorder.refreshArchive()
     }
 
@@ -204,6 +228,42 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         when (val plan = RecordCommands.planLogcat(on, rootNow())) {
             is TogglePlan.Apply -> { local.value = null; saved[KEY_LOGCAT] = plan.value }
             is TogglePlan.Refuse -> local.value = plan.notice
+        }
+    }
+
+    fun setCalls(on: Boolean) {
+        refreshRoot()
+        when (val plan = RecordCommands.planCalls(on, rootNow())) {
+            is TogglePlan.Apply -> { local.value = null; saved[KEY_CALLS] = plan.value; if (plan.value) refreshInjector() }
+            is TogglePlan.Refuse -> local.value = plan.notice
+        }
+    }
+
+    fun setCallTargets(text: String) { saved[KEY_CALL_TARGETS] = text.take(2000) }
+
+    fun setCallNetwork(on: Boolean) { saved[KEY_CALL_NETWORK] = on }
+
+    /** Check, off the main thread, whether the pinned Frida injector is installed. Needs root; without it the answer stays unknown. */
+    fun refreshInjector() {
+        if (injector.value == InjectorUi.Installing) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!rootNow()) return@launch
+            injector.value = if (FridaInjectManager.isInstalledAndVerified()) InjectorUi.Ready else InjectorUi.Missing
+        }
+    }
+
+    /** Download and verify the pinned Frida injector (about 85 MB) and install it for call capture. */
+    fun installInjector() {
+        if (injector.value == InjectorUi.Installing) return
+        injector.value = InjectorUi.Installing
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                FridaInjectManager.install(getApplication())
+                injector.value = if (FridaInjectManager.isInstalledAndVerified()) InjectorUi.Ready else InjectorUi.Missing
+            } catch (e: Exception) {
+                injector.value = InjectorUi.Missing
+                local.value = RecordNotice(UiMessage.Kind.Problem, "The Frida injector was not installed: ${e.message?.take(160) ?: e.javaClass.simpleName}")
+            }
         }
     }
 
@@ -227,13 +287,16 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         when (val plan = RecordCommands.planStart(
             recorder.apps.value, selectedPackage.value, captureUi.value, captureLogcat.value,
             accessibilityConnected = recorder.accessibilityConnected.value, rootGranted = rootNow(),
+            captureCalls = captureCalls.value, callTargets = callTargets.value, callNetwork = callNetwork.value,
+            injectorReady = injector.value == InjectorUi.Ready,
         )) {
             is StartPlan.Refuse -> local.value = plan.notice
             is StartPlan.Start -> {
-                recorder.start(plan.packageName, plan.captureUi, plan.captureLogcat)
+                recorder.start(plan.packageName, plan.captureUi, plan.captureLogcat, plan.captureCalls)
                 if (recorder.starting.value) {
                     saved[KEY_UI] = false
                     saved[KEY_LOGCAT] = false
+                    saved[KEY_CALLS] = false
                 }
             }
         }
@@ -350,6 +413,9 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         const val KEY_SELECTED = "record.selectedPackage"
         const val KEY_LOGCAT = "record.captureLogcat"
         const val KEY_UI = "record.captureUi"
+        const val KEY_CALLS = "record.captureCalls"
+        const val KEY_CALL_TARGETS = "record.callTargets"
+        const val KEY_CALL_NETWORK = "record.callNetwork"
         const val KEY_DISMISSED = "record.dismissedKey"
     }
 }

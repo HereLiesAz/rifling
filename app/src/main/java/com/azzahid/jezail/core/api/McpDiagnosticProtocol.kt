@@ -29,7 +29,7 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks", "dex_classes", "native_needs", "dex_methods",
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "calls", "correlation_groups", "bookmarks", "dex_classes", "native_needs", "dex_methods",
         "dex_calls", "comparison_metrics", "comparison_coverage", "comparison_sites", "comparison_hotspots"
     )
 
@@ -319,6 +319,7 @@ internal object McpDiagnosticProtocol {
             "timeline" -> timeline.entries
             "timeline_unaligned" -> timeline.unalignedTraceEvents
             "logcat" -> report.logcat
+            "calls" -> report.calls
             "bookmarks" -> report.bookmarks
             "correlation_groups" -> analysis?.correlationGroups
             "apk_artifacts" -> report.staticArtifactSet?.entries?.map { e ->

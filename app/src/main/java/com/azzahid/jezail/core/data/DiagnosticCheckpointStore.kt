@@ -5,6 +5,8 @@ import com.azzahid.jezail.core.data.models.DiagnosticBookmark
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.ScenarioReader
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
+import com.azzahid.jezail.core.data.models.CallCollector
+import com.azzahid.jezail.core.data.models.CaptureLineParser
 import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.core.data.models.LogcatParser
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
@@ -155,6 +157,16 @@ internal class DiagnosticCheckpointStore(private val file: File) {
                 previousLine = line.elapsedMillis
             }
         }
+        session.calls?.let { calls ->
+            require(calls.size <= CallCollector.MAX_ENTRIES)
+            var previous = 0L
+            calls.forEach { call ->
+                require(call.elapsedMillis >= previous && call.summary.length <= CALL_TEXT_LIMIT)
+                require(call.detail.size <= CALL_DETAIL_FIELDS && call.detail.all { (k, v) -> k.length <= 24 && v.length <= CaptureLineParser.MAX_FIELD })
+                previous = call.elapsedMillis
+            }
+            require((session.callNotes?.size ?: 0) <= CallCollector.MAX_NOTES + 1 && session.callsDropped >= 0)
+        }
         session.staticArtifactSet?.let { set ->
             require(session.stopped)
             set.validate()
@@ -187,5 +199,7 @@ internal class DiagnosticCheckpointStore(private val file: File) {
     companion object {
         private val lock = Any()
         private const val MAX_BYTES = 32L * 1024 * 1024
+        private const val CALL_TEXT_LIMIT = 2000
+        private const val CALL_DETAIL_FIELDS = 12
     }
 }

@@ -5,11 +5,14 @@ import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.core.data.models.ProfileBuildClaim
 import com.azzahid.jezail.core.services.ImportKind
+import com.azzahid.jezail.core.data.models.CaptureConfig
 import com.azzahid.jezail.ui.model.UiMessage
 
 /** What pressing Record does: start, or say why not. */
 sealed interface StartPlan {
-    data class Start(val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean) : StartPlan
+    data class Start(
+        val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean, val captureCalls: CaptureConfig? = null,
+    ) : StartPlan
     data class Refuse(val notice: RecordNotice) : StartPlan
 }
 
@@ -52,6 +55,10 @@ object RecordCommands {
         captureLogcat: Boolean,
         accessibilityConnected: Boolean,
         rootGranted: Boolean,
+        captureCalls: Boolean = false,
+        callTargets: String = "",
+        callNetwork: Boolean = true,
+        injectorReady: Boolean = false,
     ): StartPlan {
         if (selectedPackage == null) return StartPlan.Refuse(attention("Choose an app to record first."))
         val target = apps.firstOrNull { it.app.packageName == selectedPackage }
@@ -65,11 +72,27 @@ object RecordCommands {
                 )
             )
         }
+        val calls = if (captureCalls && rootGranted) callConfig(callTargets, callNetwork) else null
+        if (calls != null) {
+            calls.problem()?.let { return StartPlan.Refuse(attention(it)) }
+            if (!injectorReady) return StartPlan.Refuse(attention("Install the Frida injector first (What to capture, Call capture)."))
+        }
         return StartPlan.Start(
             selectedPackage,
             captureUi && target.buildKind == DiagnosticBuildKind.DEBUGGABLE && accessibilityConnected,
             captureLogcat && rootGranted,
+            calls,
         )
+    }
+
+    /** The capture configuration for what the user typed: names separated by commas, spaces or new lines. */
+    fun callConfig(targets: String, network: Boolean): CaptureConfig =
+        CaptureConfig(javaMethods = targets.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct(), network = network)
+
+    fun planCalls(on: Boolean, rootGranted: Boolean): TogglePlan = when {
+        !on -> TogglePlan.Apply(false)
+        !rootGranted -> TogglePlan.Refuse(attention("Call capture needs root, and root is not available. Grant root to Rifling, then switch this on."))
+        else -> TogglePlan.Apply(true)
     }
 
     fun planLogcat(on: Boolean, rootGranted: Boolean): TogglePlan = when {

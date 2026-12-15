@@ -35,6 +35,34 @@ internal object FridaPin {
         ),
     )
 
+    /**
+     * `frida-inject` of the same release: the on-device client that attaches to an app and runs the capture script. Digests computed from
+     * the official release assets on 2026-12-15 (`frida-inject-17.31.1-android-<abi>.xz`), not cross-checked against an independent source.
+     */
+    val injectBuilds: Map<String, Build> = mapOf(
+        "arm64" to Build(
+            archiveSha256 = "bcc456084b5377d41108f41feff10db712bcfcbbf26231f4253ef4c724de3ee2",
+            binarySha256 = "858e8806b03aae9edbd11f8c416ea7bb340491d3899eb27117a6b375c35d4f27",
+        ),
+        "x86_64" to Build(
+            archiveSha256 = "0fbb6dacb5f4541d0168bb6d0bdb88fae4072d56e0f77b03d4841bd0cd3506b1",
+            binarySha256 = "000d16f7b8aa74c9b86d788ffc536aed043be10c53da822953977f2857181127",
+        ),
+    )
+
+    fun injectDownloadUrl(abi: String): String =
+        "https://github.com/frida/frida/releases/download/$VERSION/frida-inject-$VERSION-android-$abi.xz"
+
+    fun verifyInjectArchive(abi: String, file: File): Boolean {
+        val expected = injectBuilds[abi]?.archiveSha256 ?: return false
+        return matches(sha256Hex(file), expected)
+    }
+
+    fun verifyInjectBinary(abi: String, file: File): Boolean {
+        val expected = injectBuilds[abi]?.binarySha256 ?: return false
+        return matches(sha256Hex(file), expected)
+    }
+
     /** Maps `ro.product.cpu.abi` to a pinned Frida ABI, or null when there is no pinned build. */
     fun abiFor(cpuAbi: String): String? = when {
         cpuAbi.trim().startsWith("arm64") -> "arm64"

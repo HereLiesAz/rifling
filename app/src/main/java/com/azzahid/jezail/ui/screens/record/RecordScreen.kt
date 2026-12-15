@@ -43,6 +43,8 @@ import com.azzahid.jezail.ui.model.EvidenceSectionUi
 import com.azzahid.jezail.ui.model.HistoryEntryUi
 import com.azzahid.jezail.ui.model.ImportSourceUi
 import com.azzahid.jezail.ui.model.ImportStatus
+import com.azzahid.jezail.ui.model.InjectorUi
+import com.azzahid.jezail.ui.model.RecordOptionsUi
 import com.azzahid.jezail.ui.model.RecordPhase
 import com.azzahid.jezail.ui.model.RecordUiState
 import com.azzahid.jezail.ui.model.RecordingUi
@@ -76,6 +78,10 @@ data class RecordActions(
     val onClaimProfileBuild: (sha256: String) -> Unit = {},
     /** Remove the comparison APK, keeping the baseline. */
     val onClearComparison: () -> Unit = {},
+    val onToggleCalls: (Boolean) -> Unit = {},
+    val onSetCallTargets: (String) -> Unit = {},
+    val onToggleCallNetwork: (Boolean) -> Unit = {},
+    val onInstallInjector: () -> Unit = {},
 )
 
 enum class RecordTab(val label: String) { Record("Record"), Review("Review"), History("History") }
@@ -158,7 +164,7 @@ private fun RecordCard(state: RecordUiState, selected: AppRowUi?, actions: Recor
         } else {
             Hint("Choose an installed app below.")
         }
-        Hint("One sample per second, stopping by itself after ${MaxMinutes} minutes. Rifling does not inject into the app or call its methods.")
+        Hint("One sample per second, stopping by itself after ${MaxMinutes} minutes. Nothing is injected into the app unless you turn on call capture below.")
         RiflingOffer(
             purpose = "Record the chosen app",
             labels = OfferLabels(if (selected == null) "Record" else "Record ${selected.label}", progress = "Cancel startup"),
@@ -179,7 +185,7 @@ private fun OptionsCard(state: RecordUiState, selected: AppRowUi?, actions: Reco
     val o = state.options
     RiflingCard {
         SectionHeader("What to capture")
-        Hint("Process accounting is always on. These two add more and are off until you turn them on.")
+        Hint("Process accounting is always on. These add more and are off until you turn them on.")
         SwitchRow(
             title = "Logcat text",
             hint = if (o.rootGranted) "This app's own log lines. Redacted when saved." else "Needs root. Root is not available.",
@@ -202,6 +208,52 @@ private fun OptionsCard(state: RecordUiState, selected: AppRowUi?, actions: Reco
             OfferLabels(if (o.accessibilityConnected) "Accessibility settings (connected)" else "Open accessibility settings"),
             actions.onOpenAccessibilitySettings,
         )
+        CallCaptureOptions(o, actions)
+    }
+}
+
+/**
+ * Call capture: Frida, run on this device by Rifling itself, attaches to the app while it records and logs the Java methods named here and
+ * its network activity (addresses, lookups and request lines; never bodies or headers). Off until switched on, root only.
+ */
+@Composable
+private fun CallCaptureOptions(o: RecordOptionsUi, actions: RecordActions) {
+    val calls = o.calls
+    SwitchRow(
+        title = "Call capture (Frida)",
+        hint = if (o.rootGranted) {
+            "Attaches Frida to the app while it records, on this device. It can change how the app behaves. Redacted when saved."
+        } else {
+            "Needs root. Root is not available."
+        },
+        checked = calls.on,
+        onCheckedChange = actions.onToggleCalls,
+    )
+    if (!calls.on) return
+    SwitchRow(
+        title = "Network activity",
+        hint = "Connections, name lookups and request lines. No bodies, no headers.",
+        checked = calls.network,
+        onCheckedChange = actions.onToggleCallNetwork,
+    )
+    ConveyField(
+        value = calls.targets,
+        onValueChange = actions.onSetCallTargets,
+        label = "Java classes to trace (optional)",
+    )
+    Hint(calls.problem ?: "Comma separated: com.example.Api or com.example.Api!login. Every method of a class is traced unless you name one.")
+    when (calls.injector) {
+        InjectorUi.Ready -> Hint("The Frida injector is installed and verified.")
+        InjectorUi.Installing -> Hint("Installing the Frida injector.")
+        InjectorUi.Missing, InjectorUi.Unknown -> {
+            Hint("Call capture needs the Frida injector, a one-time download of about 85 MB, checked against a pinned digest before it is installed.")
+            RiflingOffer(
+                "Install the Frida injector",
+                OfferLabels("Install injector", progress = "Installing"),
+                actions.onInstallInjector,
+                blocked = calls.injector == InjectorUi.Unknown,
+            )
+        }
     }
 }
 
