@@ -11,7 +11,7 @@ repositories {
 configurations { compiler }
 
 def kotlinVersion = '2.5.0'
-def conveyVersion = '0.8.13'
+def conveyVersion = '0.8.16'
 
 dependencies {
     implementation "com.github.HereLiesAz.convey:convey-desktop:${conveyVersion}"

@@ -114,7 +114,7 @@ android {
 }
 
 dependencies {
-    implementation("com.github.HereLiesAz.convey:convey:0.8.13")
+    implementation("com.github.HereLiesAz.convey:convey:0.8.16")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx.v290)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
