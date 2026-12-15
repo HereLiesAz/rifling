@@ -17,7 +17,7 @@ This page states what the build configuration and the code support, and what has
 
 | Android version | arm64-v8a | x86_64 | Verified |
 |---|---|---|---|
-| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk | Declared supported by minSdk/targetSdk | No. No device or emulator matrix is executed. Defining one is plan item P6.1 |
+| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | Defined, not yet green: the Android CI `emulator-test` job runs the instrumented tests on an x86_64 emulator (API 34 on pushes and pull requests; API 24, 29, 31, 34 and 36 on a manual run with `emulator_matrix`). The instrumented tests are few and none has ever executed, so a pass would prove little. arm64 is not covered by CI at all. |
 
 ## What each target build type can provide
 
