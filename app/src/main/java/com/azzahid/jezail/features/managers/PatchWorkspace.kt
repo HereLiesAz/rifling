@@ -1,12 +1,20 @@
 package com.azzahid.jezail.features.managers
 
+import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.PatchProvenance
+import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.google.gson.GsonBuilder
 import java.io.File
 
 /** The result of one build: the artifact and its provenance, both in private scratch storage until the operator saves them. */
-internal class PatchBuild(val output: File, val provenance: PatchProvenance, val provenanceJson: String)
+internal class PatchBuild(
+    val output: File,
+    val provenance: PatchProvenance,
+    val provenanceJson: String,
+    /** The input and output compared by the same build comparison used for supplied builds; null if it could not be made. */
+    val comparison: BuildComparison? = null,
+)
 
 /**
  * Runs one patch build from files already copied into private storage. The caller owns the passphrase array and
@@ -31,8 +39,13 @@ internal object PatchWorkspace {
         scratchDir.mkdirs()
         val output = File(scratchDir, outputName)
         val provenance = ApkPatcher.apply(apk, bundle.patchSet, bundle.contents, output, signing, minSdk)
-        val json = GsonBuilder().setPrettyPrinting().create().toJson(provenance)
-        return PatchBuild(output, provenance, json)
+        val gson = GsonBuilder().setPrettyPrinting().create()
+        val comparison = runCatching {
+            BuildComparison.compare(StaticArtifactReader.fingerprint(apk), StaticArtifactReader.fingerprint(output))
+        }.getOrNull()
+        val tree = gson.toJsonTree(provenance).asJsonObject
+        if (comparison != null) tree.add("buildComparison", gson.toJsonTree(comparison))
+        return PatchBuild(output, provenance, gson.toJson(tree), comparison)
     }
 
     private val StaticNameOk = Regex("[A-Za-z0-9_.-]{1,100}")

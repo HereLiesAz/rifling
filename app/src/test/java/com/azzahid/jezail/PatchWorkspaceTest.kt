@@ -89,6 +89,20 @@ class PatchWorkspaceTest {
     }
 
     @Test
+    fun `the result is compared with its input through the build comparison and the record carries it`() {
+        val result = PatchWorkspace.build(PatchFixtures.apk(dir), bundle(bytesOp), null, null, null, File(dir, "scratch"))
+        val comparison = result.comparison!!
+        assertFalse(comparison.identicalArchives)
+        val kinds = comparison.entries.associate { it.path to it.kind }
+        assertEquals(com.azzahid.jezail.core.data.models.BuildEntryChangeKind.MODIFIED, kinds["classes.dex"])
+        assertEquals(com.azzahid.jezail.core.data.models.BuildEntryChangeKind.UNCHANGED, kinds["AndroidManifest.xml"])
+        assertEquals(com.azzahid.jezail.core.data.models.BuildEntryChangeKind.UNCHANGED, kinds["lib/arm64-v8a/libx.so"])
+        assertTrue(result.provenanceJson.contains("\"buildComparison\""))
+        assertEquals(result.provenance.inputSha256, comparison.baselineSha256)
+        assertEquals(result.provenance.outputSha256, comparison.candidateSha256)
+    }
+
+    @Test
     fun `a signed build with a pkcs12 keystore verifies`() {
         val identity = PatchFixtures.testIdentity()
         val pass = "build-pass".toCharArray()

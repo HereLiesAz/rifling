@@ -1,0 +1,70 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.features.managers.AxmlEditor
+import java.io.ByteArrayOutputStream
+
+/** Hand-built compiled (binary) manifests for tests. Strings 0 and 1 carry resource ids; the rest do not. */
+internal object AxmlFixtures {
+    private val ns = AxmlEditor.ANDROID_NS
+    const val LABEL_ID = 0x01010001
+    const val ALLOW_BACKUP_ID = 0x01010280
+
+    private class Out { val s = ByteArrayOutputStream()
+        fun u8(v: Int) = s.write(v)
+        fun u16(v: Int) { s.write(v and 255); s.write(v shr 8 and 255) }
+        fun u32(v: Int) { u16(v and 0xffff); u16(v ushr 16) }
+        fun bytes(b: ByteArray) = s.write(b)
+        fun size() = s.size()
+        fun toByteArray(): ByteArray = s.toByteArray()
+    }
+
+    private fun utf8(text: String): ByteArray = Out().apply { u8(text.length); u8(text.length); bytes(text.toByteArray()); u8(0) }.toByteArray()
+
+    private fun pool(strings: List<String>, styleCount: Int = 0): ByteArray {
+        val data = Out()
+        val offsets = strings.map { data.size().also { _ -> data.bytes(utf8(it)) } }
+        while (data.size() % 4 != 0) data.u8(0)
+        val start = 28 + 4 * strings.size
+        return Out().apply {
+            u16(1); u16(28); u32(start + data.size()); u32(strings.size); u32(styleCount); u32(0x100); u32(start); u32(0)
+            offsets.forEach { u32(it) }; bytes(data.toByteArray())
+        }.toByteArray()
+    }
+
+    private fun map(ids: List<Int>) = Out().apply { u16(0x180); u16(8); u32(8 + 4 * ids.size); ids.forEach { u32(it) } }.toByteArray()
+
+    private fun node(type: Int, body: Out.() -> Unit): ByteArray {
+        val inner = Out().apply(body)
+        return Out().apply { u16(type); u16(16); u32(16 + inner.size()); u32(7); u32(-1); bytes(inner.toByteArray()) }.toByteArray()
+    }
+
+    private fun attr(ns: Int, name: Int, raw: Int, type: Int, data: Int) = Out().apply {
+        u32(ns); u32(name); u32(raw); u16(8); u8(0); u8(type); u32(data)
+    }.toByteArray()
+
+    private fun startElement(name: Int, vararg attrs: ByteArray, idIndex: Int = 0) = node(0x102) {
+        u32(-1); u32(name); u16(20); u16(20); u16(attrs.size); u16(idIndex); u16(0); u16(0)
+        attrs.forEach { bytes(it) }
+    }
+
+    private fun endElement(name: Int) = node(0x103) { u32(-1); u32(name) }
+
+    /**
+     * `<manifest package="example.app" xmlns:android=...><application android:label="App" android:allowBackup="false"/>`.
+     * Strings 0-1 carry resource ids (label, allowBackup); the rest do not.
+     */
+    fun manifest(styleCount: Int = 0, withMap: Boolean = true, applicationName: String = "application"): ByteArray {
+        val strings = listOf("label", "allowBackup", "android", ns, "manifest", applicationName, "package", "example.app", "App")
+        val body = Out()
+        body.bytes(pool(strings, styleCount))
+        if (withMap) body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID)))
+        body.bytes(node(0x100) { u32(2); u32(3) })
+        body.bytes(startElement(4, attr(-1, 6, 7, 3, 7)))
+        body.bytes(startElement(5, attr(3, 0, 8, 3, 8), attr(3, 1, -1, 0x12, 0)))
+        body.bytes(endElement(5)); body.bytes(endElement(4))
+        body.bytes(node(0x101) { u32(2); u32(3) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
+}

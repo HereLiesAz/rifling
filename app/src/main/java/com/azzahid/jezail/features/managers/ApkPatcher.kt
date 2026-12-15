@@ -177,6 +177,18 @@ internal object ApkPatcher {
                                 "offset ${op.offset}, ${expected.size} bytes" + if (dex) ", DEX checksum and signature updated" else ""
                             )
                         }
+                        is PatchOp.SetManifestBoolean -> {
+                            val original = readBounded(zip, entry)
+                            val before = sha256(original)
+                            require(before == op.expectedOriginalSha256) { "Unexpected content: ${op.path}" }
+                            val edited = AxmlEditor.setBoolean(original, op.element, op.attribute, op.value)
+                            write(zos, counting, entry.name, edited.bytes, entry.method)
+                            applied += AppliedPatch(
+                                "manifest", op.path, before, sha256(edited.bytes),
+                                "<${op.element}> android:${op.attribute} = ${op.value}" +
+                                    if (edited.inserted) " (added)" else " (was ${edited.before})"
+                            )
+                        }
                         is PatchOp.AddEntry -> error("unreachable")
                     }
                 }
