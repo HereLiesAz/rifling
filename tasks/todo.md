@@ -217,7 +217,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] P5.5 CI:
   - [x] a. `ci-report` pinned to `HereLiesAz/workflows` commit `9cba8f6` (HEAD of its main on 2026-12-14; the registry only requires the action path in `uses:`).
   - [x] b. `lint-and-release-build` job runs `:app:lintDebug :app:assembleRelease` apart from the test job. **Green on `main` at 7f908b9** after the generated-assets dependency fix (02024c7) and the five real `NewApi` findings fixed (bd2c233: Kotlin Base64, untimed `waitFor`), none suppressed. It builds the release APK with the Smali libraries and keep rules; never installed or run.
-  - [ ] c. (code written, CI pending) `emulator-test` job runs `:app:connectedDebugAndroidTest` on an x86_64 emulator (API 34; the full API matrix on a manual run). Allowed by the workflow policy as target-local CI. The tests have never run, so the first result is the first evidence.
+  - [x] c. `emulator-test` job runs `:app:connectedDebugAndroidTest` on an x86_64 emulator (API 34; the full API matrix on a manual run). **Green on `main` at 7f908b9 (run 49473773659, after one re-run: the first attempt failed resolving Smali dependencies with Maven Central `429`).** The instrumented tests are few, so a pass proves little; arm64 and the API 24-31/36 matrix have not run.
   - [x] d. Unit-test, lint and emulator reports are uploaded as artifacts (`actions/upload-artifact` pinned to the SHA the central workflows use).
   - [x] e. `.github/workflows/README.md` explains Local vs Central, the smoke test and the emulator matrix below the generated table.
 - **Gate:** one fixture shows expected observations and a deliberate regression caught.
