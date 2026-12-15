@@ -66,6 +66,7 @@ internal object LocalInference {
             check(loaded) { "Local inference is not available on this ABI" }
             val local = requireNotNull(model.local)
             LocalModelStore.requireRam(context, local)
+            InferenceGuard.refusal(context)?.let { error(it) }
             val file = LocalModelStore.verified(context, local) ?: error("Install verified weights first")
             val scope = currentCoroutineContext()
             val messages = AssistantChatClient.localMessages(model, prompt, preview)
