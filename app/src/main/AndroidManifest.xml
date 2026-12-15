@@ -76,14 +76,22 @@
             android:name=".core.receivers.BootReceiver"
             android:enabled="true"
             android:exported="false">
+            <!-- No <data> here: a filter with a data scheme never matches BOOT_COMPLETED, which carries no data. -->
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.PACKAGE_REPLACED" />
 
                 <data android:scheme="package" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".core.receivers.DebugModeReceiver"
+            android:enabled="true"
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -29,6 +29,7 @@ import com.azzahid.jezail.ui.design.RiflingPalette
 import com.azzahid.jezail.ui.design.RiflingType
 import com.azzahid.jezail.ui.model.AdbUi
 import com.azzahid.jezail.ui.model.BridgeUiState
+import com.azzahid.jezail.ui.model.DebugPhase
 import com.azzahid.jezail.ui.model.RootState
 import com.azzahid.jezail.ui.model.ServerPhase
 import compose.conveyance.ConveyWeight
@@ -51,6 +52,9 @@ data class BridgeActions(
     val onStopAdb: () -> Unit,
     val onSavePort: (Int) -> Unit,
     val onSaveAdbPort: (Int) -> Unit,
+    val onEnableDebug: () -> Unit = {},
+    val onDisableDebug: () -> Unit = {},
+    val onRebootDebug: () -> Unit = {},
 )
 
 /**
@@ -68,6 +72,7 @@ fun BridgeScreen(state: BridgeUiState, actions: BridgeActions, modifier: Modifie
         item { ConnectSection(state, actions) }
         item { NetworkSection(state, actions) }
         item { AdbSection(state, actions) }
+        item { DebugModeSection(state, actions) }
         item { StartupSection(state, actions) }
     }
 }
@@ -215,6 +220,50 @@ private fun AdbSection(state: BridgeUiState, actions: BridgeActions) {
             )
             if (!canStart) {
                 Hint(if (state.root != RootState.Granted) "Root is needed." else "Turn on \"Reachable from other devices\" first: ADB over TCP is reachable from the network.")
+            }
+        }
+    }
+}
+
+private fun DebugPhase.label(): String = when (this) {
+    DebugPhase.Off -> "Off"
+    DebugPhase.EnablePending -> "On after a restart"
+    DebugPhase.Active -> "On: every app is debuggable"
+    DebugPhase.DisablePending -> "Off after a restart"
+}
+
+/**
+ * Debuggable device mode. Turning it on is a press-and-hold because it weakens the whole phone; so is the restart, which loses anything
+ * unsaved. Turning it off is one tap: leaving the safer state should never be hard.
+ */
+@Composable
+private fun DebugModeSection(state: BridgeUiState, actions: BridgeActions) {
+    val debug = state.debug
+    val rootOk = state.root == RootState.Granted
+    RiflingCard {
+        SectionHeader("Debuggable device mode")
+        Text(
+            debug.phase.label(),
+            style = RiflingType.Title,
+            color = if (debug.phase == DebugPhase.Off) RiflingPalette.OnSurface else RiflingPalette.Danger,
+        )
+        Hint(
+            "Makes every app on this phone debuggable (ro.debuggable=1), so a debugger can attach to any of them. It takes effect after a " +
+                "restart, weakens the whole device, and shows a reminder notification for as long as it is on. Needs Magisk, KernelSU or APatch."
+        )
+        when {
+            debug.busy -> Hint("Working.")
+            debug.phase == DebugPhase.Off && !rootOk -> Hint("Root is needed.")
+            debug.phase == DebugPhase.Off ->
+                HoldAction(label = "Hold to turn on", confirmLabel = "Turn on debuggable mode", onConfirm = actions.onEnableDebug)
+            debug.phase == DebugPhase.Active ->
+                RiflingOffer("Turn off debuggable mode", OfferLabels("Turn off"), actions.onDisableDebug)
+            else -> {
+                Hint("Restart the phone to apply this. Anything unsaved on the phone is lost. Hold to restart now.")
+                HoldAction(label = "Hold to restart", confirmLabel = "Restart the phone", onConfirm = actions.onRebootDebug)
+                if (debug.phase == DebugPhase.EnablePending) {
+                    RiflingOffer("Cancel: turn off debuggable mode", OfferLabels("Cancel"), actions.onDisableDebug)
+                }
             }
         }
     }

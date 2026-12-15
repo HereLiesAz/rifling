@@ -3,6 +3,7 @@ package com.azzahid.jezail
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import com.azzahid.jezail.core.services.DebugModeNotifier
 import com.azzahid.jezail.core.services.RootFSService
 import com.topjohnwu.superuser.Shell
 
@@ -22,6 +23,9 @@ class JezailApp : Application() {
         Shell.setDefaultBuilder(
             Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).setTimeout(10)
         )
+
+        // Show or clear the debuggable-mode reminder for the state the system is in now.
+        Thread { runCatching { DebugModeNotifier.sync(this) } }.start()
 
         Shell.getShell { shell ->
             if (shell.isRoot) {

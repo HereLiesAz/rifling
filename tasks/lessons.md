@@ -28,4 +28,5 @@ Patterns that cost time once. Review at session start.
 - A library declared in `libs.versions.toml` is not a dependency until `app/build.gradle.kts` applies it (material-icons-extended was declared and unused).
 - apksig re-aligns stored `.so` entries to its own page size unless told otherwise: after aligning an archive yourself, sign with `setAlignmentPreserved(true)` and `setLibraryPageAlignmentBytes(16384)`, then check with `zipalign -c -P 16 -v 4`. A passing `zipalign -c 4` hides 16 KiB misalignment.
 - ARSCLib's `AndroidManifestBlock.empty()` leaves a placeholder root element; build test manifests from `AndroidManifestBlock()` plus `getOrCreateElement("manifest")`, and give the base a launcher activity or `ApkBundle.mergeModules` fails with "Base manifest not initialized".
+- An `<intent-filter>` that carries `<data android:scheme="package">` never matches an action that has no data. BOOT_COMPLETED sat in such a filter, so `BootReceiver` never ran at boot; keep package-scheme actions in their own filter.
 

@@ -20,6 +20,12 @@ data class AdbUi(val running: Boolean, val port: Int, val busy: Boolean = false,
 /** Frida's server, read-only here: it starts and stops through the API and stops with the bridge. */
 data class FridaUi(val running: Boolean, val port: Int?, val version: String)
 
+/** Where debuggable device mode stands; the two pending phases mean the change is made and a restart is owed. */
+enum class DebugPhase { Off, EnablePending, Active, DisablePending }
+
+/** Debuggable device mode (ro.debuggable=1 through a root-manager module). [busy] while a change or a restart request is running. */
+data class DebugModeUi(val phase: DebugPhase = DebugPhase.Off, val busy: Boolean = false)
+
 /** Everything the Bridge screen draws. Immutable; every change is a new value from the view model. */
 data class BridgeUiState(
     val root: RootState,
@@ -32,4 +38,5 @@ data class BridgeUiState(
     val pin: String,
     val adb: AdbUi,
     val frida: FridaUi,
+    val debug: DebugModeUi = DebugModeUi(),
 )
