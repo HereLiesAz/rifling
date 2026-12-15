@@ -230,7 +230,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] P6.3 Ordinary-release limitations consolidated into a table in `docs/compatibility.md` ("What an ordinary release build cannot provide"); the stale mapping limitation there now mentions `mappingAssociation`. Documentation only.
 - [ ] P6.4 Device tests: service kill/recovery, resource use, retention, redaction.
 - [ ] P6.5 Post-release smoke: download release APK, `apksigner verify`, install, launch. Needs central-workflow change (D7).
-- [ ] P6.6 Update capability matrix with verified evidence and remaining gaps (addendum, not edit of history).
+- [x] P6.6 Capability matrix restated against the current code as an addendum: `docs/capability-status.md` (the audit itself is unchanged). It says plainly that every row is JVM-verified only; update it when a device run changes a row.
 - **Gate:** every supported capability has reproducible evidence; unsupported combinations documented.
 
 ---

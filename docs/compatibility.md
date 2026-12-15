@@ -1,5 +1,7 @@
 # Compatibility and limitations
 
+See also [capability status](capability-status.md) for the audit matrix against the current code.
+
 This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a physical device or emulator.** Unit tests run in CI on the JVM; instrumented tests are compiled but not executed (see the capability audit's completion protocol).
 
 ## Build configuration
