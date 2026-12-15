@@ -2,10 +2,12 @@ package com.azzahid.jezail.ui.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.azzahid.jezail.ui.design.RiflingPalette
 import com.azzahid.jezail.ui.design.RiflingType
 import compose.conveyance.ConveyWeight
 import compose.conveyance.LocalConveyStyle
@@ -62,8 +64,14 @@ fun RiflingOffer(
         blocked -> ConveyState.Blocked
         else -> ConveyState.Rest
     }
+    // Hierarchy by fill: the main action of a screen or section is the inversion tone; everything below it is a quiet tonal surface.
+    val main = weight == ConveyWeight.Heroic || weight == ConveyWeight.Primary
+    // A blocked offer leans toward its gate; a full-width one needs room on the right or the lean clips against the card.
+    val room = if (fullWidth && blocked) Modifier.padding(end = 12.dp) else Modifier
     ConveyOffer(
         purpose = purpose,
+        targetColor = if (main) Color.Unspecified else RiflingPalette.ContainerHighest,
+        targetContentColor = if (main) Color.Unspecified else RiflingPalette.OnSurface,
         phase = phase,
         onInvoke = onInvoke,
         weight = weight,
@@ -71,7 +79,7 @@ fun RiflingOffer(
         onInterrupt = onInterrupt,
         targetShape = shape,
         targetHeight = OfferHeight,
-        modifier = if (fullWidth) modifier.fillMaxWidth() else modifier,
+        modifier = (if (fullWidth) modifier.fillMaxWidth() else modifier).then(room),
         contentDescription = contentDescription,
         state = state,
     ) { p ->

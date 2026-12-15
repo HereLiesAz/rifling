@@ -44,6 +44,7 @@ import compose.conveyance.foundation.ConveySwitch
 fun main() {
     renderPng("design-sheet") { DesignSheet() }
     renderPng("shell") { ShellSheet() }
+    bridgePreviews()
     if (violations.isNotEmpty()) println("VIOLATIONS:\n" + violations.joinToString("\n"))
 }
 

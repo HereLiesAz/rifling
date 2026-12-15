@@ -69,3 +69,9 @@ fun KeyValueRow(label: String, value: String, modifier: Modifier = Modifier, mon
 fun MonoText(text: String, modifier: Modifier = Modifier, style: TextStyle = RiflingType.Mono) {
     Text(text, style = style, modifier = modifier)
 }
+
+/** A title inside a card or disclosure: always the primary content colour, whatever the container sets. */
+@Composable
+fun TitleText(text: String, modifier: Modifier = Modifier, style: TextStyle = RiflingType.Label) {
+    Text(text, style = style, color = RiflingPalette.OnSurface, modifier = modifier)
+}
