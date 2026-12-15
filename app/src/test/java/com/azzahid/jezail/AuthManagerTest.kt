@@ -147,4 +147,37 @@ class AuthManagerTest {
         assertTrue(storedPin.isNotEmpty())
         assertEquals("", storedToken)
     }
+
+    @Test
+    fun `regenerating the pin revokes the token first and then runs the revocation hook once`() {
+        storedToken = "old-token"
+        var tokenWhenHookRan: String? = null
+        var calls = 0
+        val previous = AuthManager.onRevoked
+        AuthManager.onRevoked = { calls++; tokenWhenHookRan = storedToken }
+        try {
+            AuthManager.regeneratePin()
+        } finally {
+            AuthManager.onRevoked = previous
+        }
+        assertEquals(1, calls)
+        assertEquals("", tokenWhenHookRan)
+        assertEquals("", storedToken)
+        assertEquals(6, storedPin.length)
+    }
+
+    @Test
+    fun `pairing and token checks never run the revocation hook`() {
+        var calls = 0
+        val previous = AuthManager.onRevoked
+        AuthManager.onRevoked = { calls++ }
+        try {
+            AuthManager.generatePin()
+            AuthManager.pair("000000")
+            AuthManager.validateToken("nothing")
+        } finally {
+            AuthManager.onRevoked = previous
+        }
+        assertEquals(0, calls)
+    }
 }

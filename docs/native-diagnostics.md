@@ -58,7 +58,7 @@ After each successful export, Rifling keeps a redacted copy of the session in ap
 
 Retention is by count: the newest 20 sessions are kept by default. The session screen's "Archived sessions to keep" field accepts a whole number from 0 to 200 and applies it at once, deleting the oldest sessions beyond it (0 keeps none). The newest five archived sessions are listed with a delete action. The store can also drop sessions older than a given age, but no setting or screen uses that yet. The audit log records `archive.save`, `archive.delete` and `archive.retention` (with the number kept and deleted), never session content.
 
-The export of a new session includes `sessionComparison` against the newest archived session of the same package. Archived sessions are not served over MCP: MCP reads only the one report exported from the current session.
+The export of a new session includes `sessionComparison` against the newest archived session of the same package. Archived sessions are readable, read-only, over the local MCP interface: `rifling_archive_list` lists them (id, package, times, size, digest, never content) and an archived id works as `report_id` in the page and search tools. They are the redacted copies, are checked against their indexed digest on every read, and are served only to a local caller holding the MCP token. The current report is still exported explicitly; an archived session needs no new export.
 
 ## Target logcat (opt-in, root)
 

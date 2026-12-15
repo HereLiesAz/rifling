@@ -13,6 +13,7 @@ import io.ktor.http.HttpStatusCode.Companion.ServiceUnavailable
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -42,58 +43,35 @@ fun Route.fridaRoutes() {
             }
         }
 
-        get("/start", {
-            description = "Start the Frida server"
-            request {
-                queryParameter<Int>("port") {
-                    description = "Port to listen on (defaults to configured port)"
-                    required = false
-                }
-            }
-        }) {
-            fridaRouteMutex.withLock {
-                val raw = call.request.queryParameters["port"]
-                val port = raw?.let { requireNotNull(it.toIntOrNull()) { "port must be an integer" } }
-                FridaManager.start(port)
-                call.respond(Success(data = "Frida server started"))
-            }
+        // State-changing lifecycle calls are POST. GET stays registered only because the pinned web UI release
+        // (jezail_ui v1.0.5, which also drives Refrida) still calls these four paths with GET; GET is still
+        // behind the token, the origin/Host guard and the SameSite=Strict cookie. Remove GET when the UI moves.
+        lifecycle("/start", "Start the Frida server", fridaRouteMutex, withPort = true) {
+            val raw = call.request.queryParameters["port"]
+            val port = raw?.let { requireNotNull(it.toIntOrNull()) { "port must be an integer" } }
+            FridaManager.start(port)
+            call.respond(Success(data = "Frida server started"))
         }
 
-        get("/stop", {
-            description = "Stop the Frida server"
-        }) {
-            fridaRouteMutex.withLock {
-                check(FridaManager.stop()) { "Frida server did not stop" }
-                call.respond(Success(data = "Frida server stopped"))
-            }
+        lifecycle("/stop", "Stop the Frida server", fridaRouteMutex) {
+            check(FridaManager.stop()) { "Frida server did not stop" }
+            call.respond(Success(data = "Frida server stopped"))
         }
 
-
-        get("/install", {
-            description = "Install Frida on the device"
-        }) {
+        lifecycle("/install", "Install the pinned Frida build on the device", fridaRouteMutex) {
             runCatching {
-
-                fridaRouteMutex.withLock {
-                    FridaManager.install(JezailApp.appContext)
-                    call.respond(Success(data = FridaManager.getCurrentVersion()))
-                }
-
+                FridaManager.install(JezailApp.appContext)
+                call.respond(Success(data = FridaManager.getCurrentVersion()))
             }.onFailure {
                 call.respond(
                     status = ServiceUnavailable, Failure(error = it.message ?: "Unknown error")
                 )
             }
-
         }
 
-        get("/update", {
-            description = "Reinstall the pinned Frida build"
-        }) {
-            fridaRouteMutex.withLock {
-                FridaManager.updateToLatest(JezailApp.appContext)
-                call.respond(Success(data = FridaManager.getCurrentVersion()))
-            }
+        lifecycle("/update", "Reinstall the pinned Frida build", fridaRouteMutex) {
+            FridaManager.updateToLatest(JezailApp.appContext)
+            call.respond(Success(data = FridaManager.getCurrentVersion()))
         }
 
         get("/config", {
@@ -126,4 +104,32 @@ fun Route.fridaRoutes() {
             )))
         }
     }
+}
+
+/** Registers a lifecycle action as POST and, for the pinned web UI, as GET; both run the same handler under [mutex]. */
+private fun Route.lifecycle(
+    path: String,
+    summary: String,
+    mutex: Mutex,
+    withPort: Boolean = false,
+    action: suspend RoutingContext.() -> Unit,
+) {
+    post(path, {
+        description = summary
+        if (withPort) request {
+            queryParameter<Int>("port") {
+                description = "Port to listen on (defaults to configured port)"
+                required = false
+            }
+        }
+    }) { mutex.withLock { action() } }
+    get(path, {
+        description = summary
+        if (withPort) request {
+            queryParameter<Int>("port") {
+                description = "Port to listen on (defaults to configured port)"
+                required = false
+            }
+        }
+    }) { mutex.withLock { action() } }
 }

@@ -350,4 +350,23 @@ public class PassiveTraceTest {
         }
         assertEquals(12, all.length);
     }
+
+    @Test public void namedSiteFactoriesCarryTheirCategoryAndValidateLikeTheConstructor() throws Exception {
+        PassiveTrace trace = recorder();
+        PassiveTrace.Site[] sites = {
+            PassiveTrace.Site.intent(1, "example.Intent"), PassiveTrace.Site.broadcast(2, "example.Broadcast"),
+            PassiveTrace.Site.service(3, "example.Service"), PassiveTrace.Site.file(4, "example.File"),
+            PassiveTrace.Site.database(5, "example.Database"), PassiveTrace.Site.network(6, "example.Network")
+        };
+        String[] expected = {"INTENT", "BROADCAST", "SERVICE", "FILE", "DATABASE", "NETWORK"};
+        for (PassiveTrace.Site site : sites) trace.observe(site, 0, () -> null);
+        trace.stop();
+        JsonArray rows = rows(trace);
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], rows.get(i).getAsJsonObject().get("category").getAsString());
+            assertEquals(i + 1, rows.get(i).getAsJsonObject().get("siteId").getAsInt());
+        }
+        try { PassiveTrace.Site.file(-1, "example.File"); fail("negative id accepted"); } catch (IllegalArgumentException expectedFailure) { }
+        try { PassiveTrace.Site.file(1, "not a symbol!"); fail("invalid symbol accepted"); } catch (IllegalArgumentException expectedFailure) { }
+    }
 }

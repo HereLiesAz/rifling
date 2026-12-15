@@ -31,6 +31,7 @@ POST requests. Use smaller pages if a response exceeds the limit.
 - `rifling_report_summary`: identifies the current exported report,
   capability/provenance metadata, source fingerprints and supported sections.
   Returns available=false if no report is eligible.
+- `rifling_archive_list`: no arguments. Lists up to 50 archived sessions, newest first, with `report_id`, package name, start and save times, size and SHA-256. No session content. An archived `report_id` (a canonical lower-case UUID) is accepted by the page and search tools exactly like the current report's id; the archived copy must pass its integrity check and be a completed session, and a malformed id never reaches the archive store.
 - `rifling_report_page`: requires report_id from the summary and a named
   section. Optional offset (default 0) and limit (default 8, maximum 32).
   Returns available, total, items and next_offset. Missing evidence is

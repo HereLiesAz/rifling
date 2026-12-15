@@ -83,6 +83,11 @@ class AllRoutesRequireAuthTest {
         assertTrue("route enumeration found only ${endpoints.size} endpoints", endpoints.size >= 25)
         assertTrue(endpoints.any { it.path.startsWith("/api/frida") })
         assertTrue(endpoints.any { it.path.startsWith("/api/mcp") || it.path.startsWith("/mcp") })
+        // Frida lifecycle actions are POST; GET remains only for the pinned web UI release, which still sends GET.
+        for (action in listOf("start", "stop", "install", "update")) {
+            assertTrue("POST /api/frida/$action", Endpoint(HttpMethod.Post, "/api/frida/$action") in endpoints)
+            assertTrue("GET /api/frida/$action (legacy UI)", Endpoint(HttpMethod.Get, "/api/frida/$action") in endpoints)
+        }
 
         val open = mutableListOf<String>()
         for (endpoint in endpoints) {

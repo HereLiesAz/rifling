@@ -113,10 +113,7 @@ class HttpServerService : Service() {
 
     /** The Frida server has no authentication of its own: it must not outlive the server that gates it. */
     private fun stopFridaOffMainThread() {
-        Thread {
-            runCatching { FridaManager.stop() }
-                .onFailure { Log.w(TAG, "Frida cleanup failed", it) }
-        }.start()
+        FridaManager.stopInBackground()
     }
 
     private fun stopHttpServer() {

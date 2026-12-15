@@ -21,6 +21,12 @@ object AuthManager {
     /** Replaceable in tests. */
     internal var clock: () -> Long = System::currentTimeMillis
 
+    /**
+     * Run after every revocation: the Frida server is not token-gated, so revoking access must also end it. Runs on its
+     * own thread because stopping polls the process. Replaceable in tests.
+     */
+    internal var onRevoked: () -> Unit = { FridaManager.stopInBackground() }
+
     private var pinFailures = 0
     private var lockedUntilMillis = 0L
 
@@ -86,5 +92,6 @@ object AuthManager {
         pinFailures = 0
         lockedUntilMillis = 0L
         Audit.record("auth.revoke", "success", mapOf("reason" to "pin regenerated"))
+        onRevoked()
     }
 }
