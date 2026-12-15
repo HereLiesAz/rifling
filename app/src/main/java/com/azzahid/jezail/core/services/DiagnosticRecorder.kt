@@ -376,48 +376,35 @@ internal class DiagnosticRecorder private constructor(private val application: A
         _exportFailed.value = false
         _importFailed.value = false
         _message.value = ""
+        val environment = object : SamplingEnvironment {
+            override fun active() = generation == currentGeneration && _session.value?.stopped == false
+            override fun notificationAvailable() = DiagnosticRecordingService.notificationAvailable(application)
+            override fun uiObservationLost() = request.captureUi && !_accessibilityConnected.value
+            override fun targetChanged() = installedTarget(packageName) != target
+            override suspend fun queryProcesses() = withContext(Dispatchers.IO) {
+                if (installedTarget(packageName) != target) null
+                else runCatching { MyPackageManager.getDiagnosticProcessSnapshot(packageName, uid) }.getOrNull()
+            }
+            override fun now() = SystemClock.elapsedRealtime()
+            override fun record(sample: DiagnosticSample) {
+                _session.value?.append(sample)?.let { publish(it) }
+            }
+            override suspend fun afterSample(processes: com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot?) {
+                if (logcatCollector == null) return
+                val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
+                if (pids.isEmpty()) return
+                val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
+                val added = logcatCollector.accept(lines, pids.toSet())
+                val current = _session.value
+                val next = current?.withLogcat(added, logcatCollector.truncated)
+                if (next != null && next !== current && generation == currentGeneration) publish(next)
+            }
+            override fun say(message: String) { _message.value = message }
+            override suspend fun pause(millis: Long) = delay(millis)
+        }
         recording = scope.launch {
             try {
-                while (generation == currentGeneration && _session.value?.stopped == false) {
-                    if (!DiagnosticRecordingService.notificationAvailable(application)) {
-                        _message.value = "Recording stopped: notifications unavailable."
-                        break
-                    }
-                    if (request.captureUi && !_accessibilityConnected.value) {
-                        _message.value = "Recording stopped: UI observation unavailable."
-                        break
-                    }
-                    val queryStarted = SystemClock.elapsedRealtime()
-                    val processes = withContext(Dispatchers.IO) {
-                        if (installedTarget(packageName) != target) null
-                        else runCatching {
-                            MyPackageManager.getDiagnosticProcessSnapshot(packageName, uid)
-                        }.getOrNull()
-                    }
-                    if (generation != currentGeneration || _session.value?.stopped != false) break
-                    if (installedTarget(packageName) != target) {
-                        _message.value = "Recording stopped: installed target changed or became unavailable."
-                        break
-                    }
-                    val sample = DiagnosticSample(
-                        SystemClock.elapsedRealtime() - started,
-                        DiagnosticSession.classify(packageName, processes?.processes?.map { it.name }?.toSet()),
-                        SystemClock.elapsedRealtime() - queryStarted,
-                        processSnapshot = processes
-                    )
-                    _session.value?.append(sample)?.let { publish(it) }
-                    if (logcatCollector != null) {
-                        val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
-                        if (pids.isNotEmpty()) {
-                            val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
-                            val added = logcatCollector.accept(lines, pids.toSet())
-                            val current = _session.value
-                            val next = current?.withLogcat(added, logcatCollector.truncated)
-                            if (next != null && next !== current && generation == currentGeneration) publish(next)
-                        }
-                    }
-                    if (_session.value?.stopped == false) delay(1000)
-                }
+                SamplingLoop(packageName, started, environment).run()
             } finally {
                 if (generation == currentGeneration) {
                     _session.value?.takeUnless { it.stopped }?.let { publish(it.copy(stopped = true)) }
