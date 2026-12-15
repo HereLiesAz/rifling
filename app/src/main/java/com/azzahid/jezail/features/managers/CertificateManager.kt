@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import kotlin.io.encoding.Base64
 
 object CertificateManager {
     private const val SYSTEM_CERTS_DIR = "/system/etc/security/cacerts"
@@ -27,8 +28,8 @@ object CertificateManager {
     }
 
     fun encodeToPem(cert: X509Certificate): String {
-        val encoded = java.util.Base64.getMimeEncoder(64, "\n".toByteArray())
-            .encodeToString(cert.encoded)
+        // kotlin.io.encoding, not java.util.Base64: the latter needs API 26 and minSdk is 24.
+        val encoded = Base64.encode(cert.encoded).chunked(64).joinToString("\n")
         return "-----BEGIN CERTIFICATE-----\n$encoded\n-----END CERTIFICATE-----\n"
     }
 
@@ -44,7 +45,7 @@ object CertificateManager {
         return try {
             val bytes = PEM_REGEX.find(content)?.let { match ->
                 val b64 = match.groupValues[1].replace("\\s".toRegex(), "")
-                java.util.Base64.getDecoder().decode(b64)
+                Base64.decode(b64)
             } ?: content.toByteArray()
             val cert = parseCertificate(bytes)
             mapOf(
