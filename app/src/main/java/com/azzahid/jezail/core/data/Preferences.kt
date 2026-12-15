@@ -17,6 +17,8 @@ object Preferences {
     private const val KEY_ARCHIVE_RETENTION = "archive_retention_count"
     private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
     const val DEFAULT_ARCHIVE_RETENTION = 20
+    private const val KEY_DEBUG_MODE = "debug_mode_requested"
+    private const val KEY_DEBUG_MODE_PENDING_OFF = "debug_mode_pending_disable"
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -75,4 +77,14 @@ object Preferences {
     var fridaBinaryName: String
         get() = prefs.getString(KEY_FRIDA_BINARY_NAME, DEFAULT_FRIDA_BINARY_NAME) ?: DEFAULT_FRIDA_BINARY_NAME
         set(value) = prefs.edit().putString(KEY_FRIDA_BINARY_NAME, value).apply()
+
+    /** The user turned debuggable device mode on and has not turned it off. See [com.azzahid.jezail.features.managers.DebugMode]. */
+    var debugModeRequested: Boolean
+        get() = prefs.getBoolean(KEY_DEBUG_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DEBUG_MODE, value).apply()
+
+    /** Debuggable mode was turned off while the property was still on, so a restart is still owed. */
+    var debugModePendingDisable: Boolean
+        get() = prefs.getBoolean(KEY_DEBUG_MODE_PENDING_OFF, false)
+        set(value) = prefs.edit().putBoolean(KEY_DEBUG_MODE_PENDING_OFF, value).apply()
 }

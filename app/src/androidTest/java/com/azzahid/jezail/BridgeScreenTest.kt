@@ -17,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.azzahid.jezail.ui.design.RiflingTheme
 import com.azzahid.jezail.ui.model.AdbUi
 import com.azzahid.jezail.ui.model.BridgeUiState
+import com.azzahid.jezail.ui.model.DebugModeUi
+import com.azzahid.jezail.ui.model.DebugPhase
 import com.azzahid.jezail.ui.model.FridaUi
 import com.azzahid.jezail.ui.model.RootState
 import com.azzahid.jezail.ui.model.ServerPhase
@@ -45,6 +47,9 @@ class BridgeScreenTest {
         var adbStarts = 0
         var adbStops = 0
         var regenerations = 0
+        var debugOn = 0
+        var debugOff = 0
+        var debugReboot = 0
         val copies = mutableListOf<Pair<String, String>>()
         val exposure = mutableListOf<Boolean>()
         val boot = mutableListOf<Boolean>()
@@ -63,6 +68,9 @@ class BridgeScreenTest {
             onStopAdb = { adbStops++ },
             onSavePort = { ports += it },
             onSaveAdbPort = { adbPorts += it },
+            onEnableDebug = { debugOn++ },
+            onDisableDebug = { debugOff++ },
+            onRebootDebug = { debugReboot++ },
         )
     }
 
@@ -73,7 +81,8 @@ class BridgeScreenTest {
         port: Int = 8080,
         exposed: Boolean = false,
         adb: AdbUi = AdbUi(false, 5555),
-    ) = BridgeUiState(root, server, address, port, exposed, false, "123456", adb, FridaUi(false, null, "17.31.1"))
+        debug: DebugModeUi = DebugModeUi(),
+    ) = BridgeUiState(root, server, address, port, exposed, false, "123456", adb, FridaUi(false, null, "17.31.1"), debug)
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent { RiflingTheme(strict = true, onViolation = { violations += it }, content = content) }
@@ -215,5 +224,55 @@ class BridgeScreenTest {
         compose.onNodeWithText("Save port").performClick()
         compose.runOnIdle { assertEquals(listOf(9090), calls.ports) }
         assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun debuggableModeIsOffByDefaultAndTurningItOnIsAHold() {
+        val calls = Calls()
+        show { BridgeScreen(state(), calls.actions()) }
+        reveal("Hold to turn on")
+        compose.onNodeWithText("Off").assertExists()
+        compose.onNodeWithText("Hold to turn on").performClick()
+        compose.runOnIdle { assertEquals(1, calls.debugOn) }
+    }
+
+    @Test fun debuggableModeNeedsRoot() {
+        val calls = Calls()
+        show { BridgeScreen(state(root = RootState.Missing), calls.actions()) }
+        reveal("Debuggable device mode")
+        compose.onNodeWithText("Hold to turn on").assertDoesNotExist()
+        assertEquals(0, calls.debugOn)
+    }
+
+    @Test fun anActiveDebuggableModeIsTurnedOffWithOneTap() {
+        val calls = Calls()
+        show { BridgeScreen(state(debug = DebugModeUi(DebugPhase.Active)), calls.actions()) }
+        reveal("Turn off debuggable mode")
+        compose.onNodeWithText("On: every app is debuggable").assertExists()
+        compose.onNodeWithText("Turn off").performClick()
+        compose.runOnIdle { assertEquals(1, calls.debugOff) }
+    }
+
+    @Test fun aPendingChangeOffersARestartAndAPendingTurnOnCanBeCancelled() {
+        val calls = Calls()
+        show { BridgeScreen(state(debug = DebugModeUi(DebugPhase.EnablePending)), calls.actions()) }
+        reveal("Hold to restart")
+        compose.onNodeWithText("Hold to restart").performClick()
+        compose.runOnIdle { assertEquals(1, calls.debugReboot) }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(1, calls.debugOff) }
+    }
+
+    @Test fun aPendingTurnOffOffersARestartButNoCancel() {
+        val calls = Calls()
+        show { BridgeScreen(state(debug = DebugModeUi(DebugPhase.DisablePending)), calls.actions()) }
+        reveal("Hold to restart")
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+    }
+
+    @Test fun whileDebuggableModeWorksNoActionIsOffered() {
+        val calls = Calls()
+        show { BridgeScreen(state(debug = DebugModeUi(DebugPhase.Off, busy = true)), calls.actions()) }
+        reveal("Debuggable device mode")
+        compose.onNodeWithText("Hold to turn on").assertDoesNotExist()
     }
 }

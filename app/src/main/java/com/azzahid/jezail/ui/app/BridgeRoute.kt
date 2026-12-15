@@ -7,11 +7,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.azzahid.jezail.ui.model.DebugPhase
 import com.azzahid.jezail.ui.model.StatusChip
 import com.azzahid.jezail.ui.model.UiMessage
 import com.azzahid.jezail.ui.screens.bridge.BridgeActions
 import com.azzahid.jezail.ui.screens.bridge.BridgeScreen
 import com.azzahid.jezail.ui.viewmodels.BridgeViewModel
+import com.azzahid.jezail.ui.viewmodels.DebugModeViewModel
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * Bridge, wired to the device: the stateless screen, its state from [BridgeViewModel], and every action implemented here. Messages
@@ -23,7 +26,10 @@ import com.azzahid.jezail.ui.viewmodels.BridgeViewModel
 fun BridgeRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val vm: BridgeViewModel = viewModel()
     val model by vm.model.collectAsState()
-    val state = remember(model) { model.ui() }
+    val debugVm: DebugModeViewModel = viewModel()
+    val debug by debugVm.state.collectAsState()
+    LaunchedEffect(Unit) { debugVm.refresh() }
+    val state = remember(model, debug) { model.ui().copy(debug = debug) }
     val context = LocalContext.current
     val notice = rememberTransientNotice()
 
@@ -45,6 +51,21 @@ fun BridgeRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
             val problem = vm.saveAdbPort(port)
             if (problem == null) notice.done("ADB port saved: ADB will start on $port.") else notice.problem(problem)
         },
+        onEnableDebug = {
+            debugVm.enable { problem ->
+                if (problem == null) notice.done("Debuggable mode is set. Restart the phone to apply it.") else notice.problem(problem)
+            }
+        },
+        onDisableDebug = {
+            debugVm.disable { problem ->
+                when {
+                    problem != null -> notice.problem(problem)
+                    debugVm.state.value.phase == DebugPhase.DisablePending -> notice.done("Debuggable mode is off. Restart the phone to finish.")
+                    else -> notice.done("Debuggable mode is off.")
+                }
+            }
+        },
+        onRebootDebug = { debugVm.reboot { problem -> if (problem != null) notice.problem(problem) } },
     )
 
     PublishMessage(
