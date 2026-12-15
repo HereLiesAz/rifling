@@ -84,6 +84,12 @@ object DiagnosticExport {
                 document.add("foldedProfileResolvedHotspots", gson.toJsonTree(DiagnosticProfileLabels.resolve(it, mapping)))
             }
         }
+        snapshot.staticMapping?.let { mapping ->
+            snapshot.traceReport?.let { report ->
+                val rows = DiagnosticRetrace.of(report, mapping)
+                if (rows.isNotEmpty()) document.add("retracedFrames", gson.toJsonTree(rows))
+            }
+        }
         MappingAssociation.check(snapshot.staticMapping, snapshot.staticArtifact)?.let {
             document.add("mappingAssociation", gson.toJsonTree(it))
         }
