@@ -19,3 +19,14 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Patch workspace: the Smali assembler (ANTLR-generated lexer/parser, dexlib2 writers) is reflective enough that
+# shrinking it is not worth the risk; it is only reached from the smaliClass patch operation.
+-keep class com.android.tools.smali.** { *; }
+-keep class org.antlr.** { *; }
+-dontwarn org.antlr.**
+-dontwarn org.stringtemplate.**
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn com.google.j2objc.annotations.**
+-dontwarn com.beust.jcommander.**

@@ -114,6 +114,106 @@ internal object AxmlEditor {
         return Edited(write(chunks), null, inserted = true)
     }
 
+    /** The framework resource id of `android:name`. */
+    const val NAME_ID = 0x01010003
+    private const val PERMISSION_ELEMENT = "uses-permission"
+    private const val START_ELEMENT_BYTES = 56
+    private const val END_ELEMENT_BYTES = 24
+
+    /**
+     * Declare ([present] true) or drop (false) `<uses-permission android:name="[name]"/>`. A new element goes right before
+     * `<application>`; only strings that are missing are appended to the pool (nothing is renumbered). The manifest must
+     * already use `android:name` (any manifest with an activity or application name does), because the attribute's pool
+     * entry and resource id are reused. Declaring a permission that is already declared, or dropping one that is not,
+     * is refused. Dropping removes only an empty `<uses-permission>`; its strings stay in the pool, unused.
+     */
+    fun setPermission(manifest: ByteArray, name: String, present: Boolean): ByteArray {
+        require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it == '_' || it == '.') }) { "Unsupported permission name" }
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val chunks = readChunks(manifest)
+        val poolChunk = chunks.firstOrNull { it.type == POOL } ?: throw IllegalArgumentException("No string pool")
+        val pool = readPool(poolChunk.bytes)
+        val mapChunk = chunks.firstOrNull { it.type == RESOURCE_MAP }
+        val ids = mapChunk?.let { readMap(it.bytes) } ?: mutableListOf()
+        val uri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+            ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
+        val nameIndex = (0 until minOf(ids.size, pool.strings.size)).firstOrNull { ids[it] == NAME_ID && pool.text(it) == "name" }
+            ?: throw IllegalArgumentException("The manifest has no android:name attribute to reuse; refusing to add a permission")
+
+        fun isElement(chunk: Chunk, element: String) =
+            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
+
+        val existing = chunks.indices.filter { i ->
+            isElement(chunks[i], PERMISSION_ELEMENT) && declaredName(chunks[i].bytes, uri, nameIndex, pool) == name
+        }
+        if (!present) {
+            require(existing.isNotEmpty()) { "The manifest does not declare $name" }
+            for (i in existing.sortedDescending()) {
+                require(i + 1 < chunks.size && chunks[i + 1].type == END_ELEMENT) {
+                    "The <uses-permission> for $name is not an empty element; refusing to remove it"
+                }
+                chunks.removeAt(i + 1)
+                chunks.removeAt(i)
+            }
+            return write(chunks)
+        }
+        require(existing.isEmpty()) { "The manifest already declares $name" }
+        val application = chunks.indexOfFirst { isElement(it, "application") }
+        require(application >= 0) { "No <application> element" }
+
+        var poolChanged = false
+        fun stringIndex(text: String): Int {
+            (0 until pool.strings.size).firstOrNull { pool.text(it) == text }?.let { return it }
+            require(pool.strings.size < MAX_STRINGS) { "String pool too large" }
+            pool.strings.add(encode(text, pool.utf8))
+            poolChanged = true
+            return pool.strings.size - 1
+        }
+        val element = stringIndex(PERMISSION_ELEMENT)
+        val value = stringIndex(name)
+        chunks.add(application, Chunk(START_ELEMENT, permissionStart(element, uri, nameIndex, value)))
+        chunks.add(application + 1, Chunk(END_ELEMENT, permissionEnd(element)))
+        if (poolChanged) poolChunk.bytes = writePool(pool)
+        return write(chunks)
+    }
+
+    /** The string value of the element's `android:name`, or null. */
+    private fun declaredName(element: ByteArray, uri: Int, nameIndex: Int, pool: Pool): String? {
+        val b = buffer(element)
+        require(element.size >= 36 && (b.getShort(2).toInt() and 0xffff) == 16) { "Unexpected element header" }
+        val start = 16 + attributeStart(element)
+        val size = b.getShort(26).toInt() and 0xffff
+        val count = b.getShort(28).toInt() and 0xffff
+        require(size == ATTRIBUTE_BYTES && start + count * size <= element.size) { "Unexpected attribute layout" }
+        for (i in 0 until count) {
+            val at = start + i * size
+            if (b.getInt(at) != uri || b.getInt(at + 4) != nameIndex) continue
+            val stringIndex = if (element[at + 15].toInt() and 255 == TYPE_STRING) b.getInt(at + 16) else b.getInt(at + 8)
+            return pool.text(stringIndex)
+        }
+        return null
+    }
+
+    private fun permissionStart(element: Int, uri: Int, nameIndex: Int, value: Int): ByteArray {
+        val out = ByteArray(START_ELEMENT_BYTES)
+        val b = buffer(out)
+        b.putShort(0, START_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, out.size); b.putInt(8, 0); b.putInt(12, NONE)
+        b.putInt(16, NONE); b.putInt(20, element)
+        b.putShort(24, 20); b.putShort(26, ATTRIBUTE_BYTES.toShort()); b.putShort(28, 1)
+        val a = 36
+        b.putInt(a, uri); b.putInt(a + 4, nameIndex); b.putInt(a + 8, value)
+        b.putShort(a + 12, 8); out[a + 14] = 0; out[a + 15] = TYPE_STRING.toByte(); b.putInt(a + 16, value)
+        return out
+    }
+
+    private fun permissionEnd(element: Int): ByteArray {
+        val out = ByteArray(END_ELEMENT_BYTES)
+        val b = buffer(out)
+        b.putShort(0, END_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, out.size); b.putInt(8, 0); b.putInt(12, NONE)
+        b.putInt(16, NONE); b.putInt(20, element)
+        return out
+    }
+
     // --- reading ---
 
     private fun buffer(bytes: ByteArray): ByteBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)

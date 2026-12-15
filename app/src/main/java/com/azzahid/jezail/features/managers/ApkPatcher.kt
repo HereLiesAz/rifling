@@ -212,16 +212,45 @@ internal object ApkPatcher {
                                 details.joinToString("; ") + ", DEX checksum and signature updated"
                             )
                         }
-                        is PatchOp.SetManifestBoolean -> {
+                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestPermission -> {
                             val original = readBounded(zip, entry)
                             val before = sha256(original)
-                            require(before == op.expectedOriginalSha256) { "Unexpected content: ${op.path}" }
-                            val edited = AxmlEditor.setBoolean(original, op.element, op.attribute, op.value)
-                            write(zos, counting, entry.name, edited.bytes, entry.method)
+                            var current = original
+                            val details = ArrayList<String>()
+                            for (m in opsByPath.getValue(entry.name)) {
+                                when (m) {
+                                    is PatchOp.SetManifestBoolean -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setBoolean(current, m.element, m.attribute, m.value)
+                                        current = edited.bytes
+                                        details += "<${m.element}> android:${m.attribute} = ${m.value}" +
+                                            if (edited.inserted) " (added)" else " (was ${edited.before})"
+                                    }
+                                    is PatchOp.SetManifestPermission -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        current = AxmlEditor.setPermission(current, m.name, m.present)
+                                        details += "<uses-permission ${m.name}> " + if (m.present) "added" else "removed"
+                                    }
+                                    else -> error("unreachable")
+                                }
+                            }
+                            write(zos, counting, entry.name, current, entry.method)
+                            applied += AppliedPatch("manifest", op.path, before, sha256(current), details.joinToString("; "))
+                        }
+                        is PatchOp.SmaliClassPatch -> {
+                            val original = readBounded(zip, entry)
+                            val before = sha256(original)
+                            val group = opsByPath.getValue(entry.name).filterIsInstance<PatchOp.SmaliClassPatch>()
+                            require(before == group.first().expectedOriginalSha256) { "Unexpected content: ${op.path}" }
+                            val result = DexSmali.apply(original, group)
+                            write(zos, counting, entry.name, result.bytes, entry.method)
                             applied += AppliedPatch(
-                                "manifest", op.path, before, sha256(edited.bytes),
-                                "<${op.element}> android:${op.attribute} = ${op.value}" +
-                                    if (edited.inserted) " (added)" else " (was ${edited.before})"
+                                "dex-smali", op.path, before, sha256(result.bytes),
+                                buildList {
+                                    if (result.replaced.isNotEmpty()) add("replaced ${result.replaced.joinToString(", ")}")
+                                    if (result.added.isNotEmpty()) add("added ${result.added.joinToString(", ")}")
+                                    add("DEX reassembled from Smali")
+                                }.joinToString("; ")
                             )
                         }
                         is PatchOp.AddEntry -> error("unreachable")

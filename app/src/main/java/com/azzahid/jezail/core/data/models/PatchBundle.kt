@@ -20,7 +20,9 @@ class PatchBundle(val patchSet: PatchSet, val contents: Map<String, ByteArray>)
  *  "ops":[{"type":"bytes","path":"classes.dex","offset":120,"expected":"01020304","replacement":"09090909"},
  *         {"type":"replace","path":"AndroidManifest.xml","expectedSha256":"<64 hex>","content":"<base64>"},
  *         {"type":"add","path":"assets/probe.json","content":"<base64>"},
- *         {"type":"remove","path":"assets/old.txt","expectedSha256":"<64 hex>"}]}
+ *         {"type":"remove","path":"assets/old.txt","expectedSha256":"<64 hex>"},
+ *         {"type":"manifestPermission","path":"AndroidManifest.xml","expectedSha256":"<64 hex>","name":"android.permission.INTERNET","present":true},
+ *         {"type":"smaliClass","path":"classes.dex","expectedSha256":"<64 hex>","mode":"replace","class":"Lcom/example/A;","smali":".class ..."}]}
  * ```
  */
 @OptIn(ExperimentalEncodingApi::class)
@@ -84,6 +86,24 @@ object PatchBundleReader {
                 PatchOp.SetManifestBoolean(
                     requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["element"])),
                     requireNotNull(text(o["attribute"])), value == "true"
+                )
+            }
+            "manifestPermission" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "name", "present")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                val present = (o["present"] as? JsonPrimitive)?.takeIf { !it.isString }?.content
+                require(present == "true" || present == "false") { "Operation $index needs a true or false present" }
+                PatchOp.SetManifestPermission(
+                    requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["name"])), present == "true"
+                )
+            }
+            "smaliClass" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "mode", "class", "smali")) { "Operation $index has unexpected fields" }
+                val mode = text(o["mode"])
+                require(mode == "replace" || mode == "add") { "Operation $index needs mode replace or add" }
+                PatchOp.SmaliClassPatch(
+                    path, requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["class"])),
+                    mode == "replace", requireNotNull(text(o["smali"])) { "Operation $index needs smali text" }
                 )
             }
             "replace" -> {
