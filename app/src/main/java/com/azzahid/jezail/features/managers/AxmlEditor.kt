@@ -47,53 +47,50 @@ internal object AxmlEditor {
     /** [before] is the previous value when the attribute existed and was a boolean; [inserted] is true when it was added. */
     class Edited(val bytes: ByteArray, val before: Boolean?, val inserted: Boolean)
 
+    /** [before] describes the previous value when the attribute existed ("12", "App"); [inserted] is true when it was added. */
+    class EditedValue(val bytes: ByteArray, val before: String?, val inserted: Boolean)
+
+    /** Integer attributes by element: the elements and framework resource ids this editor may set. */
+    val INTEGER_ATTRIBUTES: Map<String, Map<String, Int>> = mapOf(
+        "uses-sdk" to mapOf("minSdkVersion" to 0x0101020c, "targetSdkVersion" to 0x01010270, "maxSdkVersion" to 0x01010271),
+        "manifest" to mapOf("versionCode" to 0x0101021b),
+    )
+
+    /** String attributes by element: the elements and framework resource ids this editor may set. */
+    val STRING_ATTRIBUTES: Map<String, Map<String, Int>> = mapOf(
+        "application" to mapOf("label" to 0x01010001),
+        "manifest" to mapOf("versionName" to 0x0101021c),
+    )
+
     private class Chunk(val type: Int, var bytes: ByteArray)
 
     private class Pool(var strings: MutableList<ByteArray>, val utf8: Boolean, val header: ByteArray) {
         fun text(index: Int): String? = strings.getOrNull(index)?.let { decode(it, utf8) }
     }
 
-    fun setBoolean(manifest: ByteArray, element: String, attribute: String, value: Boolean): Edited {
-        val resourceId = requireNotNull(BOOLEAN_ATTRIBUTES[attribute]) { "Attribute not allowed: $attribute" }
-        require(element in ELEMENTS) { "Element not allowed: $element" }
-        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+    private const val TYPE_INT_DEC = 0x10
+    private const val MAX_STRING_VALUE = 200
+
+    private class Raw(val bytes: ByteArray, val beforeType: Int?, val beforeData: Int, val beforeText: String?, val inserted: Boolean)
+
+    private class Document(manifest: ByteArray) {
         val chunks = readChunks(manifest)
         val poolChunk = chunks.firstOrNull { it.type == POOL } ?: throw IllegalArgumentException("No string pool")
         val pool = readPool(poolChunk.bytes)
         val mapChunk = chunks.firstOrNull { it.type == RESOURCE_MAP }
         val ids = mapChunk?.let { readMap(it.bytes) } ?: mutableListOf()
-        val uri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+        private var poolChanged = false
+
+        fun uri(): Int = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
             ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
 
-        val target = chunks.indexOfFirst { chunk ->
-            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
-        }
-        require(target >= 0) { "No <$element> element" }
-
-        fun nameIndexOf(): Int? = (0 until minOf(ids.size, pool.strings.size)).firstOrNull {
+        fun nameIndexOf(resourceId: Int, attribute: String): Int? = (0 until minOf(ids.size, pool.strings.size)).firstOrNull {
             ids[it] == resourceId && pool.text(it) == attribute
         }
 
-        // Existing attribute: change only its typed value.
-        val existing = findAttribute(chunks[target].bytes, uri, resourceId, ids, pool, attribute)
-        if (existing != null) {
-            val copy = chunks[target].bytes.copyOf()
-            val at = 16 + attributeStart(copy) + existing * ATTRIBUTE_BYTES
-            val b = buffer(copy)
-            val previous = if (copy[at + 15].toInt() and 255 == TYPE_BOOLEAN) b.getInt(at + 16) != 0 else null
-            b.putInt(at + 8, NONE)               // no raw text: the typed value is authoritative
-            b.putShort(at + 12, 8)               // Res_value size
-            copy[at + 14] = 0                    // res0
-            copy[at + 15] = TYPE_BOOLEAN.toByte()
-            b.putInt(at + 16, if (value) -1 else 0)
-            chunks[target].bytes = copy
-            return Edited(write(chunks), previous, inserted = false)
-        }
-
-        // New attribute: make sure its name is in the pool and resource map, renumbering what follows if it is not.
-        var nameIndex = nameIndexOf()
-        val poolChanged = nameIndex == null
-        if (nameIndex == null) {
+        /** The pool index of an attribute name, adding it (and its resource id) and renumbering what follows when absent. */
+        fun ensureAttributeName(resourceId: Int, attribute: String): Int {
+            nameIndexOf(resourceId, attribute)?.let { return it }
             require(mapChunk != null) { "The manifest has no resource map; refusing to add an attribute name" }
             require(pool.strings.size < MAX_STRINGS) { "String pool too large" }
             val at = ids.size
@@ -103,15 +100,263 @@ internal object AxmlEditor {
             for (chunk in chunks) {
                 if (chunk.type in START_NAMESPACE..CDATA) chunk.bytes = renumber(chunk.bytes, at)
             }
-            nameIndex = at
+            poolChanged = true
+            return at
         }
-        val newUri = (0 until pool.strings.size).first { pool.text(it) == ANDROID_NS }
-        chunks[target].bytes = insertAttribute(chunks[target].bytes, newUri, nameIndex, resourceId, value, ids, pool)
-        if (poolChanged) {
-            poolChunk.bytes = writePool(pool)
-            mapChunk?.bytes = writeMap(ids)
+
+        /** The pool index of a string value, appending it when absent (nothing is renumbered). */
+        fun stringIndex(text: String): Int {
+            (0 until pool.strings.size).firstOrNull { pool.text(it) == text }?.let { return it }
+            require(pool.strings.size < MAX_STRINGS) { "String pool too large" }
+            pool.strings.add(encode(text, pool.utf8))
+            poolChanged = true
+            return pool.strings.size - 1
         }
-        return Edited(write(chunks), null, inserted = true)
+
+        /** The edited document; the pool and map are rewritten only when a string was added. */
+        fun toBytes(): ByteArray {
+            if (poolChanged) {
+                poolChunk.bytes = writePool(pool)
+                mapChunk?.bytes = writeMap(ids)
+            }
+            return write(chunks)
+        }
+    }
+
+    fun setBoolean(manifest: ByteArray, element: String, attribute: String, value: Boolean): Edited {
+        val resourceId = requireNotNull(BOOLEAN_ATTRIBUTES[attribute]) { "Attribute not allowed: $attribute" }
+        require(element in ELEMENTS) { "Element not allowed: $element" }
+        val raw = setTyped(manifest, element, attribute, resourceId, TYPE_BOOLEAN, if (value) -1 else 0, null)
+        return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
+    }
+
+    /** Set an allowlisted integer attribute ([INTEGER_ATTRIBUTES]), adding it when absent. */
+    fun setInt(manifest: ByteArray, element: String, attribute: String, value: Int): EditedValue {
+        val resourceId = requireNotNull(INTEGER_ATTRIBUTES[element]?.get(attribute)) { "Attribute not allowed: $element $attribute" }
+        require(value >= 0) { "Negative integer" }
+        val raw = setTyped(manifest, element, attribute, resourceId, TYPE_INT_DEC, value, null)
+        return EditedValue(raw.bytes, if (raw.beforeType == TYPE_INT_DEC) raw.beforeData.toString() else raw.beforeType?.let { "type 0x%02x".format(it) }, raw.inserted)
+    }
+
+    /** Set an allowlisted string attribute ([STRING_ATTRIBUTES]), adding it when absent. */
+    fun setString(manifest: ByteArray, element: String, attribute: String, value: String): EditedValue {
+        val resourceId = requireNotNull(STRING_ATTRIBUTES[element]?.get(attribute)) { "Attribute not allowed: $element $attribute" }
+        require(value.length in 1..MAX_STRING_VALUE && value.all { it.code in 32..126 }) { "Unsupported string value" }
+        val raw = setTyped(manifest, element, attribute, resourceId, TYPE_STRING, 0, value)
+        return EditedValue(raw.bytes, if (raw.beforeType == TYPE_STRING) raw.beforeText else raw.beforeType?.let { "type 0x%02x".format(it) }, raw.inserted)
+    }
+
+    private fun setTyped(manifest: ByteArray, element: String, attribute: String, resourceId: Int, type: Int, data: Int, text: String?): Raw {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val chunks = doc.chunks
+        val pool = doc.pool
+        val ids = doc.ids
+        val uri = doc.uri()
+
+        val target = chunks.indexOfFirst { chunk ->
+            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
+        }
+        require(target >= 0) { "No <$element> element" }
+
+        // Existing attribute: change only its typed value.
+        val existing = findAttribute(chunks[target].bytes, uri, resourceId, ids, pool, attribute)
+        if (existing != null) {
+            val copy = chunks[target].bytes.copyOf()
+            val at = 16 + attributeStart(copy) + existing * ATTRIBUTE_BYTES
+            val b = buffer(copy)
+            val beforeType = copy[at + 15].toInt() and 255
+            val beforeData = b.getInt(at + 16)
+            val beforeText = if (beforeType == TYPE_STRING) pool.text(beforeData) else null
+            val valueIndex = if (text != null) doc.stringIndex(text) else NONE
+            b.putInt(at + 8, if (text != null) valueIndex else NONE)  // a string keeps its raw index; other types have no raw text
+            b.putShort(at + 12, 8)               // Res_value size
+            copy[at + 14] = 0                    // res0
+            copy[at + 15] = type.toByte()
+            b.putInt(at + 16, if (text != null) valueIndex else data)
+            chunks[target].bytes = copy
+            return Raw(doc.toBytes(), beforeType, beforeData, beforeText, inserted = false)
+        }
+
+        // New attribute: make sure its name is in the pool and resource map, renumbering what follows if it is not.
+        val nameIndex = doc.ensureAttributeName(resourceId, attribute)
+        val newUri = doc.uri()
+        val valueIndex = if (text != null) doc.stringIndex(text) else NONE
+        chunks[target].bytes = insertAttribute(
+            chunks[target].bytes, newUri, nameIndex, resourceId, type, if (text != null) valueIndex else NONE,
+            if (text != null) valueIndex else data, ids
+        )
+        return Raw(doc.toBytes(), null, 0, null, inserted = true)
+    }
+
+    /** The framework resource id of `android:name`. */
+    const val NAME_ID = 0x01010003
+    private const val PERMISSION_ELEMENT = "uses-permission"
+    private const val START_ELEMENT_BYTES = 56
+    private const val END_ELEMENT_BYTES = 24
+
+    /**
+     * Declare ([present] true) or drop (false) `<uses-permission android:name="[name]"/>`. A new element goes right before
+     * `<application>`; only strings that are missing are appended to the pool (nothing is renumbered). The manifest must
+     * already use `android:name` (any manifest with an activity or application name does), because the attribute's pool
+     * entry and resource id are reused. Declaring a permission that is already declared, or dropping one that is not,
+     * is refused. Dropping removes only an empty `<uses-permission>`; its strings stay in the pool, unused.
+     */
+    fun setPermission(manifest: ByteArray, name: String, present: Boolean): ByteArray {
+        require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it == '_' || it == '.') }) { "Unsupported permission name" }
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val chunks = readChunks(manifest)
+        val poolChunk = chunks.firstOrNull { it.type == POOL } ?: throw IllegalArgumentException("No string pool")
+        val pool = readPool(poolChunk.bytes)
+        val mapChunk = chunks.firstOrNull { it.type == RESOURCE_MAP }
+        val ids = mapChunk?.let { readMap(it.bytes) } ?: mutableListOf()
+        val uri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+            ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
+        val nameIndex = (0 until minOf(ids.size, pool.strings.size)).firstOrNull { ids[it] == NAME_ID && pool.text(it) == "name" }
+            ?: throw IllegalArgumentException("The manifest has no android:name attribute to reuse; refusing to add a permission")
+
+        fun isElement(chunk: Chunk, element: String) =
+            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
+
+        val existing = chunks.indices.filter { i ->
+            isElement(chunks[i], PERMISSION_ELEMENT) && declaredName(chunks[i].bytes, uri, nameIndex, pool) == name
+        }
+        if (!present) {
+            require(existing.isNotEmpty()) { "The manifest does not declare $name" }
+            for (i in existing.sortedDescending()) {
+                require(i + 1 < chunks.size && chunks[i + 1].type == END_ELEMENT) {
+                    "The <uses-permission> for $name is not an empty element; refusing to remove it"
+                }
+                chunks.removeAt(i + 1)
+                chunks.removeAt(i)
+            }
+            return write(chunks)
+        }
+        require(existing.isEmpty()) { "The manifest already declares $name" }
+        val application = chunks.indexOfFirst { isElement(it, "application") }
+        require(application >= 0) { "No <application> element" }
+
+        var poolChanged = false
+        fun stringIndex(text: String): Int {
+            (0 until pool.strings.size).firstOrNull { pool.text(it) == text }?.let { return it }
+            require(pool.strings.size < MAX_STRINGS) { "String pool too large" }
+            pool.strings.add(encode(text, pool.utf8))
+            poolChanged = true
+            return pool.strings.size - 1
+        }
+        val element = stringIndex(PERMISSION_ELEMENT)
+        val value = stringIndex(name)
+        chunks.add(application, Chunk(START_ELEMENT, permissionStart(element, uri, nameIndex, value)))
+        chunks.add(application + 1, Chunk(END_ELEMENT, permissionEnd(element)))
+        if (poolChanged) poolChunk.bytes = writePool(pool)
+        return write(chunks)
+    }
+
+    /** The framework resource id of `android:value`. */
+    const val VALUE_ID = 0x01010024
+    private const val META_DATA_ELEMENT = "meta-data"
+
+    /**
+     * Declare, change or drop `<meta-data android:name="[name]" android:value="...">` inside `<application>`. With a
+     * [value]: when no such element exists one is added just before `</application>`; when one exists with a string
+     * `android:value` it is changed (the same value is refused); with `android:resource` or another type it is refused.
+     * With a null [value] the element is removed (it must exist and be empty). Only strings that are missing are added.
+     */
+    fun setMetaData(manifest: ByteArray, name: String, value: String?): ByteArray {
+        require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it in "_.:-") }) { "Unsupported meta-data name" }
+        require(value == null || (value.length in 1..MAX_STRING_VALUE && value.all { it.code in 32..126 })) { "Unsupported meta-data value" }
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val chunks = doc.chunks
+        val pool = doc.pool
+        val uri = doc.uri()
+        val nameIndex = doc.nameIndexOf(NAME_ID, "name")
+        val valueIndex = doc.nameIndexOf(VALUE_ID, "value")
+
+        fun isElement(chunk: Chunk, element: String) = chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
+        val existing = if (nameIndex == null) emptyList() else chunks.indices.filter { i ->
+            isElement(chunks[i], META_DATA_ELEMENT) && declaredName(chunks[i].bytes, uri, nameIndex, pool) == name
+        }
+        if (value == null) {
+            require(existing.isNotEmpty()) { "The manifest has no meta-data named $name" }
+            for (i in existing.sortedDescending()) {
+                require(i + 1 < chunks.size && chunks[i + 1].type == END_ELEMENT) { "The <meta-data> $name is not an empty element; refusing to remove it" }
+                chunks.removeAt(i + 1)
+                chunks.removeAt(i)
+            }
+            return doc.toBytes()
+        }
+        if (existing.isNotEmpty()) {
+            require(existing.size == 1) { "The manifest has several meta-data named $name; refusing to guess" }
+            val element = chunks[existing.single()].bytes.copyOf()
+            val attribute = valueIndex?.let { findAttribute(element, uri, VALUE_ID, doc.ids, pool, "value") }
+            require(attribute != null) { "The meta-data $name has no android:value to change" }
+            val at = 16 + attributeStart(element) + attribute * ATTRIBUTE_BYTES
+            val b = buffer(element)
+            require(element[at + 15].toInt() and 255 == TYPE_STRING) { "The meta-data $name does not hold a string; refusing to change it" }
+            require(pool.text(b.getInt(at + 16)) != value) { "The meta-data $name already has this value" }
+            val index = doc.stringIndex(value)
+            b.putInt(at + 8, index); b.putInt(at + 16, index)
+            chunks[existing.single()].bytes = element
+            return doc.toBytes()
+        }
+        val applicationStart = chunks.indexOfFirst { isElement(it, "application") }
+        require(applicationStart >= 0) { "No <application> element" }
+        val applicationEnd = (applicationStart + 1 until chunks.size).firstOrNull { i ->
+            chunks[i].type == END_ELEMENT && pool.text(buffer(chunks[i].bytes).getInt(20)) == "application"
+        } ?: throw IllegalArgumentException("<application> is not closed")
+        val nameAttribute = doc.ensureAttributeName(NAME_ID, "name")
+        val valueAttribute = doc.ensureAttributeName(VALUE_ID, "value")
+        val newUri = doc.uri()
+        val element = doc.stringIndex(META_DATA_ELEMENT)
+        val nameString = doc.stringIndex(name)
+        val valueString = doc.stringIndex(value)
+        chunks.add(applicationEnd, Chunk(START_ELEMENT, stringElementStart(element, newUri, listOf(nameAttribute to nameString, valueAttribute to valueString))))
+        chunks.add(applicationEnd + 1, Chunk(END_ELEMENT, permissionEnd(element)))
+        return doc.toBytes()
+    }
+
+    /** The string value of the element's `android:name`, or null. */
+    private fun declaredName(element: ByteArray, uri: Int, nameIndex: Int, pool: Pool): String? {
+        val b = buffer(element)
+        require(element.size >= 36 && (b.getShort(2).toInt() and 0xffff) == 16) { "Unexpected element header" }
+        val start = 16 + attributeStart(element)
+        val size = b.getShort(26).toInt() and 0xffff
+        val count = b.getShort(28).toInt() and 0xffff
+        require(size == ATTRIBUTE_BYTES && start + count * size <= element.size) { "Unexpected attribute layout" }
+        for (i in 0 until count) {
+            val at = start + i * size
+            if (b.getInt(at) != uri || b.getInt(at + 4) != nameIndex) continue
+            val stringIndex = if (element[at + 15].toInt() and 255 == TYPE_STRING) b.getInt(at + 16) else b.getInt(at + 8)
+            return pool.text(stringIndex)
+        }
+        return null
+    }
+
+    /** A `START_ELEMENT` chunk with only string attributes in the android namespace: (name index, value index) pairs. */
+    private fun stringElementStart(element: Int, uri: Int, attributes: List<Pair<Int, Int>>): ByteArray {
+        val out = ByteArray(36 + ATTRIBUTE_BYTES * attributes.size)
+        val b = buffer(out)
+        b.putShort(0, START_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, out.size); b.putInt(8, 0); b.putInt(12, NONE)
+        b.putInt(16, NONE); b.putInt(20, element)
+        b.putShort(24, 20); b.putShort(26, ATTRIBUTE_BYTES.toShort()); b.putShort(28, attributes.size.toShort())
+        attributes.forEachIndexed { i, (name, value) ->
+            val a = 36 + i * ATTRIBUTE_BYTES
+            b.putInt(a, uri); b.putInt(a + 4, name); b.putInt(a + 8, value)
+            b.putShort(a + 12, 8); out[a + 14] = 0; out[a + 15] = TYPE_STRING.toByte(); b.putInt(a + 16, value)
+        }
+        return out
+    }
+
+    private fun permissionStart(element: Int, uri: Int, nameIndex: Int, value: Int): ByteArray =
+        stringElementStart(element, uri, listOf(nameIndex to value))
+
+    private fun permissionEnd(element: Int): ByteArray {
+        val out = ByteArray(END_ELEMENT_BYTES)
+        val b = buffer(out)
+        b.putShort(0, END_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, out.size); b.putInt(8, 0); b.putInt(12, NONE)
+        b.putInt(16, NONE); b.putInt(20, element)
+        return out
     }
 
     // --- reading ---
@@ -229,7 +474,7 @@ internal object AxmlEditor {
     }
 
     private fun insertAttribute(
-        element: ByteArray, uri: Int, nameIndex: Int, resourceId: Int, value: Boolean, ids: List<Int>, pool: Pool,
+        element: ByteArray, uri: Int, nameIndex: Int, resourceId: Int, type: Int, raw: Int, data: Int, ids: List<Int>,
     ): ByteArray {
         val b = buffer(element)
         val start = 16 + attributeStart(element)
@@ -248,9 +493,10 @@ internal object AxmlEditor {
         System.arraycopy(element, 0, out, 0, insertAt)
         System.arraycopy(element, insertAt, out, insertAt + ATTRIBUTE_BYTES, element.size - insertAt)
         val o = buffer(out)
-        o.putInt(insertAt, uri); o.putInt(insertAt + 4, nameIndex); o.putInt(insertAt + 8, NONE)
-        o.putShort(insertAt + 12, 8); out[insertAt + 14] = 0; out[insertAt + 15] = TYPE_BOOLEAN.toByte()
-        o.putInt(insertAt + 16, if (value) -1 else 0)
+        o.putInt(insertAt, uri); o.putInt(insertAt + 4, nameIndex)
+        o.putInt(insertAt + 8, raw)
+        o.putShort(insertAt + 12, 8); out[insertAt + 14] = 0; out[insertAt + 15] = type.toByte()
+        o.putInt(insertAt + 16, data)
         o.putInt(4, out.size)
         o.putShort(28, (count + 1).toShort())
         // idIndex, classIndex and styleIndex are 1-based positions among the attributes.

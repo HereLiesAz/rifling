@@ -33,7 +33,6 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.TimeUnit
 
 
 object DeviceManager {
@@ -612,7 +611,8 @@ object DeviceManager {
         return try {
             val process = ProcessBuilder("su", "-c", "screencap -p").start()
             val bytes = process.inputStream.readBytes()
-            process.waitFor(5, TimeUnit.SECONDS)
+            // readBytes() returned at EOF, so the process has finished; the timed waitFor needs API 26.
+            process.waitFor()
             process.destroy()
             if (bytes.isEmpty()) return null
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

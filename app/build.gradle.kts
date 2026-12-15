@@ -143,6 +143,9 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     implementation(libs.gson)
     implementation(libs.apksig)
+    // Smali assembler/disassembler for the patch workspace (smaliClass operation); Google-hosted, Apache-2.0.
+    implementation(libs.smali)
+    implementation(libs.smali.baksmali)
     // Azphalt reference verifier uses a provider instance, not a global registration.
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
