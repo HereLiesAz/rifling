@@ -28,7 +28,13 @@ data class StaticSymbol(
  * in its dynamic symbol table ([imports], at most 256, sorted): names only. Which library would satisfy an import is not
  * resolved, and an undefined name is not evidence the function is called. [imports] is null when none were read.
  */
-data class NativeLibraryNeeds(val container: String, val needed: List<String>, val imports: List<String>? = null)
+data class NativeLibraryNeeds(
+    val container: String,
+    val needed: List<String>,
+    val imports: List<String>? = null,
+    /** Defined global or weak symbol names in the dynamic symbol table (at most 256, sorted); null when none were read. */
+    val exports: List<String>? = null,
+)
 
 /** A class definition read from a DEX file: names, hierarchy and member counts, not code. */
 data class DexClassInfo(
@@ -164,8 +170,9 @@ internal object StaticArtifactReader {
                 if (!isDex) {
                     val needed = runCatching { elfNeeded(content) }.getOrNull().orEmpty()
                     val imports = runCatching { elfImports(content) }.getOrNull().orEmpty()
-                    if (needed.isNotEmpty() || imports.isNotEmpty()) {
-                        needsList += NativeLibraryNeeds(name, needed, imports.takeIf { it.isNotEmpty() })
+                    val exports = runCatching { elfExports(content) }.getOrNull().orEmpty()
+                    if (needed.isNotEmpty() || imports.isNotEmpty() || exports.isNotEmpty()) {
+                        needsList += NativeLibraryNeeds(name, needed, imports.takeIf { it.isNotEmpty() }, exports.takeIf { it.isNotEmpty() })
                     }
                 }
                 try {
@@ -511,7 +518,15 @@ internal object StaticArtifactReader {
      * Undefined global or weak symbols in `.dynsym` (what the library expects another object to provide), as plain
      * names, sorted and distinct, at most [MAX_ELF_IMPORTS]. An ELF without a dynamic symbol table yields an empty list.
      */
-    internal fun elfImports(data: ByteArray): List<String> {
+    internal fun elfImports(data: ByteArray): List<String> = dynamicSymbolNames(data, defined = false)
+
+    /**
+     * Defined global or weak function and data symbols in `.dynsym`: what the library offers other objects, as plain
+     * names, sorted and distinct, at most [MAX_ELF_IMPORTS]. Section-less and special-index symbols are not listed.
+     */
+    internal fun elfExports(data: ByteArray): List<String> = dynamicSymbolNames(data, defined = true)
+
+    private fun dynamicSymbolNames(data: ByteArray, defined: Boolean): List<String> {
         val b = Binary(data)
         require(data.size >= 52 && b.u8(0) == 127 && String(data, 1, 3, Charsets.US_ASCII) == "ELF")
         val wide = when (b.u8(4)) { 1 -> false; 2 -> true; else -> throw IllegalArgumentException("ELF class") }
@@ -548,7 +563,8 @@ internal object StaticArtifactReader {
                 val shndx = b.u16(item + if (wide) 6L else 14L)
                 val binding = info shr 4
                 val type = info and 15
-                if (shndx != 0 || binding !in 1..2 || type !in 0..2) continue
+                val matchesSide = if (defined) shndx in 1 until 0xff00 && type in 1..2 else shndx == 0 && type in 0..2
+                if (!matchesSide || binding !in 1..2) continue
                 val nameOffset = b.u32(item)
                 if (nameOffset == 0L || nameOffset >= stringSize) continue
                 val name = b.ascii(stringOffset + nameOffset, stringOffset + stringSize) ?: continue

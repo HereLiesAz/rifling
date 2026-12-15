@@ -116,4 +116,55 @@ class ElfImportsTest {
     fun `a library without imports keeps the previous shape`() {
         assertNull(NativeLibraryNeeds("lib/x.so", listOf("libc.so")).imports)
     }
+
+    private val weakObject = 0x21 // WEAK, OBJECT
+    private val globalNotype = 0x10
+
+    @Test
+    fun `defined global and weak functions and objects are the exports`() {
+        val exports = StaticArtifactReader.elfExports(elf(listOf(
+            Sym("api_init", globalFunc, 1),
+            Sym("table", weakObject, 1),
+            Sym("api_init", globalFunc, 1),
+            Sym("hidden_helper", localFunc, 1),
+            Sym("no_type", globalNotype, 1),
+            Sym("absolute", globalFunc, 0xfff1),
+            Sym("malloc", globalFunc, 0),
+            Sym(null, globalFunc, 1),
+        )))
+        assertEquals(listOf("api_init", "table"), exports)
+    }
+
+    @Test
+    fun `imports and exports of one library do not overlap`() {
+        val symbols = listOf(Sym("malloc", globalFunc, 0), Sym("api_init", globalFunc, 1))
+        assertEquals(listOf("malloc"), StaticArtifactReader.elfImports(elf(symbols)))
+        assertEquals(listOf("api_init"), StaticArtifactReader.elfExports(elf(symbols)))
+    }
+
+    @Test
+    fun `exports are bounded and an elf without a symbol table has none`() {
+        val many = (0 until 400).map { Sym("fn%04d".format(it), globalFunc, 1) }
+        assertEquals(StaticArtifactReader.MAX_ELF_IMPORTS, StaticArtifactReader.elfExports(elf(many)).size)
+        val none = elf(listOf(Sym("x", globalFunc, 1)))
+        ByteBuffer.wrap(none).order(ByteOrder.LITTLE_ENDIAN).putShort(60, 0)
+        assertTrue(StaticArtifactReader.elfExports(none).isEmpty())
+    }
+
+    @Test
+    fun `the inventory of an apk records exports next to imports`() {
+        val file = File.createTempFile("exports", ".apk")
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("lib/arm64-v8a/libx.so"))
+                zip.write(elf(listOf(Sym("malloc", globalFunc, 0), Sym("api_init", globalFunc, 1)))); zip.closeEntry()
+            }
+            assertEquals(
+                listOf(NativeLibraryNeeds("lib/arm64-v8a/libx.so", emptyList(), listOf("malloc"), listOf("api_init"))),
+                StaticArtifactReader.read(file).nativeNeeds
+            )
+        } finally {
+            file.delete()
+        }
+    }
 }
