@@ -26,6 +26,8 @@ import com.azzahid.jezail.core.data.models.DiagnosticClockAlignment
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticProfileSource
 import com.azzahid.jezail.core.data.models.ProfileBuildClaim
+import com.azzahid.jezail.core.data.models.DiagnosticFlameGraph
+import com.azzahid.jezail.core.data.models.FlameGraphText
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import compose.conveyance.ConveyWeight
@@ -521,6 +523,7 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                 recorded.foldedProfile?.let { profile ->
                     var profileQuery by rememberSaveable(profile.sha256) { mutableStateOf("") }
                     val hotspots = remember(profile) { profile.hotspots() }
+                    var showFlame by rememberSaveable(profile.sha256) { mutableStateOf(false) }
                     val perfetto = profile.source == DiagnosticProfileSource.PERFETTO_SAMPLE_COUNTS
                     Text((if (perfetto) "Perfetto SQL sample profile" else "Simpleperf folded profile") +
                         " · Package/build association unverified")
@@ -560,6 +563,17 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     val stacks = profile.stacks.filter { stack ->
                         stack.frames.any { it.contains(profileQuery, ignoreCase = true) }
                     }.sortedByDescending { it.weight }
+                    ConveyOffer(
+                        purpose = if (showFlame) "Hide the flame-graph outline" else "Show the flame-graph outline of the imported profile",
+                        phase = ConveyOfferPhase.Invite,
+                        weight = ConveyWeight.Supporting,
+                        outcome = ConveyOutcome.StateChange("Show or hide a text outline of the heaviest frames; weights are the import's units, not time"),
+                        onInvoke = { showFlame = !showFlame }
+                    ) { Text(if (showFlame) "Hide flame-graph outline" else "Show flame-graph outline") }
+                    if (showFlame) {
+                        val outline = remember(profile) { FlameGraphText.lines(DiagnosticFlameGraph.build(profile)) }
+                        outline.forEach { Text(it) }
+                    }
                     Text("Heaviest matching stacks · Root to leaf")
                     stacks.take(4).forEach { stack ->
                         Text("Weight ${stack.weight}")

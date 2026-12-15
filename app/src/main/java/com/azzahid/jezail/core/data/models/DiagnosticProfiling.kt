@@ -101,3 +101,32 @@ object DiagnosticProfileLabels {
             ResolvedHotspot(h.label, h.inclusiveWeight, h.selfWeight, originals, originals.size > 1)
         }
 }
+
+/**
+ * A plain-text rendering of a [FlameNode] tree for the screen: one line per frame, indented by depth, heaviest children
+ * first, with each frame's share of the root. Depth, children per frame and the smallest share shown are bounded so a
+ * large profile stays readable; a line says how many lighter frames were left out. Weights are the import's units.
+ */
+object FlameGraphText {
+    const val MAX_LINES = 200
+
+    fun lines(root: FlameNode, maxDepth: Int = 4, maxChildren: Int = 5, minPercent: Double = 1.0): List<String> {
+        require(maxDepth in 1..16 && maxChildren in 1..50 && minPercent in 0.0..100.0)
+        val total = root.totalWeight.coerceAtLeast(1)
+        val out = ArrayList<String>()
+        fun percent(weight: Long) = String.format(java.util.Locale.US, "%.1f%%", weight * 100.0 / total)
+        fun walk(node: FlameNode, depth: Int) {
+            if (out.size >= MAX_LINES) return
+            out += "  ".repeat(depth) + node.label + " · " + node.totalWeight + " (" + percent(node.totalWeight) + ")" +
+                if (node.selfWeight > 0) " · self " + node.selfWeight else ""
+            if (depth >= maxDepth) return
+            val shown = node.children.sortedWith(compareByDescending<FlameNode> { it.totalWeight }.thenBy { it.label })
+                .filter { it.totalWeight * 100.0 / total >= minPercent }.take(maxChildren)
+            shown.forEach { walk(it, depth + 1) }
+            val hidden = node.children.size - shown.size
+            if (hidden > 0 && out.size < MAX_LINES) out += "  ".repeat(depth + 1) + "… $hidden lighter frames not shown"
+        }
+        walk(root, 0)
+        return out
+    }
+}
