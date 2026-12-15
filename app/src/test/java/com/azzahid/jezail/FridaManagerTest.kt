@@ -180,4 +180,28 @@ class FridaManagerTest {
         FridaManager.stopInBackground().join()
         assertTrue(commands.any { it.startsWith("pkill") })
     }
+
+    @Test fun `start restricts the install directory before it verifies and launches`() {
+        FridaManager.shell = installed()
+        FridaManager.start()
+        val restrict = commands.indexOfFirst { it.startsWith("chmod 700") }
+        val verify = commands.indexOfFirst { it.startsWith("sha256sum") }
+        val launch = commands.indexOfFirst { it.startsWith("nohup") }
+        assertTrue(restrict in 0 until verify && verify < launch)
+        assertTrue(commands[restrict].contains("'/data/local/tmp/.jezail'") && commands[restrict].contains("'/data/local/tmp/.jezail/frida'"))
+    }
+
+    @Test fun `a failing permission change does not stop a verified start`() {
+        FridaManager.shell = fakeShell { cmd ->
+            when {
+                cmd.startsWith("chmod 700") -> fail
+                cmd.startsWith("getprop") -> ShellResult(true, listOf("arm64-v8a"), emptyList(), 0)
+                cmd.startsWith("sha256sum") -> ShellResult(true, listOf("${FridaPin.builds["arm64"]!!.binarySha256}  $binary"), emptyList(), 0)
+                cmd.startsWith("pgrep") -> fail
+                else -> ok
+            }
+        }
+        FridaManager.start()
+        assertTrue(commands.any { it.startsWith("nohup") })
+    }
 }

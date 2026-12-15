@@ -94,6 +94,8 @@ object FridaManager {
         require(binaryExists(binary)) { "Frida server is not installed" }
         val chosenPort = FridaCommands.requireValidPort(port ?: Preferences.fridaPort)
         check(!isRunning()) { "Frida server is already running" }
+        // Best effort: a failure leaves the digest check as the control, and is not a reason to refuse to start.
+        runCatching { shell.run(FridaCommands.restrictInstallDirCommand(binary.absolutePath)) }
         verifyInstalledBinary(binary)
         val result = shell.run(
             "chmod +x ${FridaCommands.quote(binary.absolutePath)}",

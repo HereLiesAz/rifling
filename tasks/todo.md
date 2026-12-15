@@ -62,8 +62,8 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] b. Auth always on; first run generates PIN/token. Migrate stored `auth_enabled=false`.
 - [x] c. Bypass narrowed from `startsWith` to exact `/pair` (GET/POST) and `/api/status`; decide swagger/json (default: require auth).
 - [ ] d. `AuthManager`: PIN attempt throttling + lockout, `MessageDigest.isEqual`, token expiry, revocation; `/pair` no longer silently kills the existing session. **Token expiry: decided no (2026-12-14).** Throttling, constant-time compare and revocation are done and verified (CI 871e6cb); `/pair` still replaces the stored token.
-- [ ] e. Cookie `SameSite=Strict`, `HttpOnly`; `Secure` where TLS.
-- [ ] f. Map `SecurityException`/`IllegalAccessException` to 401/403 (`HttpServer.kt:283-299`), not 400.
+- [x] e. Cookie `SameSite=Strict` and `HttpOnly` (set at `/pair`). `Secure` does not apply: the server speaks plain HTTP on loopback or the LAN; there is no TLS to be secure about.
+- [x] f. `SecurityException` and `IllegalAccessException` map to 403 (`configureServer`, pinned by `ServerErrorResponsesTest`, green in CI at bd71178).
 - ~~g. Scope: route-level guard binding privileged routes (adb, frida, files, package, appdata, intent, certificate) to the active session id + target package. **Needs a read of `DiagnosticSession` and each route group first; split into one sub-PR per route group.**~~ **Decided not to do (2026-12-14): single-token scope is accepted as is.**
 - ~~h. Model on `McpAccess`/`authorizeMcp` (`routes/mcp.kt:25-55`), already fail-closed.~~ **Decided not to do (2026-12-14): single-token scope is accepted as is.**
 - Done when: every `/api` route returns 401 unauthenticated; wrong-target requests return 403; lockout verified.
@@ -92,7 +92,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [x] a. (D3: pin) Bundled resource: pinned version **17.31.1** + SHA-256 per supported ABI (arm64-v8a, x86_64). Digests computed from the downloaded assets and cross-checked against the release's published digest (asset list was not loadable from the release page when queried; verify asset names first). Document that the host `frida` client must match the pinned server's major version.
 - [x] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
 - [x] c. Size cap in `NetworkUtils.downloadFile`; refuse any version other than the pinned one; `/update` and `/info` `latestVersion` no longer track "latest" (updates ship as a new pin in an app release).
-- [ ] d. Review install at `/data/local/tmp` (world-writable parent): tighten location/permissions.
+- [x] d. (CI pending) `start` now runs `chmod 700` on `/data/local/tmp/.jezail` and `/data/local/tmp/.jezail/frida` before verifying and launching (best effort: a failure leaves the SHA-256 check as the control). The location itself is unchanged (moving it would orphan existing installs). Never run on a device; whether another shell-user process can still reach the directory depends on the ROM.
 - [x] e. Re-verify an existing install before start.
 - [x] f. (CI log at 63f90e5 shows `:app:downloadWebAssets`, `:app:verifyWebAssets`, `:app:downloadRefrida`, `:app:verifyRefrida` run in a successful build; a wrong digest was never tried, so the failure path is untested) `app/build.gradle.kts` now downloads jezail_ui v1.0.5 and refrida v1.0.0 by exact tag and a `Verify` task fails the build unless the SHA-256 matches (digests computed 2026-12-14 from the downloaded assets; not cross-checked independently; the assets were extracted and looked sane, nothing more). Original text: Pin web UI + Refrida build-time downloads (`app/build.gradle.kts:161-207`) by tag + checksum.
 - [x] g. Tests: mismatch rejected without writing; non-pinned version refused; ABI-to-digest table complete for every supported ABI.

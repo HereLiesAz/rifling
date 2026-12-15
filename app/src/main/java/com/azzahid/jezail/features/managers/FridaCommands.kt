@@ -39,6 +39,18 @@ internal object FridaCommands {
         return "nohup ${quote(binaryPath)} -l $host:${requireValidPort(port)} &"
     }
 
+    /**
+     * Owner-only permissions on the install directory and its parent, so another shell-user process cannot swap the
+     * binary between verification and launch. [binaryPath] must be a validated path; only its two parents are touched.
+     */
+    fun restrictInstallDirCommand(binaryPath: String): String {
+        require(".." !in binaryPath.split('/')) { "Unexpected install location" }
+        val dir = binaryPath.substringBeforeLast('/')
+        val parent = dir.substringBeforeLast('/')
+        require(dir.startsWith("/data/local/tmp/") && parent.startsWith("/data/local/tmp/")) { "Unexpected install location" }
+        return "chmod 700 ${quote(parent)} ${quote(dir)}"
+    }
+
     /** Extended-regex matching only a process running exactly [binaryPath] (any arguments). */
     fun processPattern(binaryPath: String): String =
         "^" + binaryPath.replace(Regex("[^A-Za-z0-9/_-]")) { "\\" + it.value } + "( |$)"
