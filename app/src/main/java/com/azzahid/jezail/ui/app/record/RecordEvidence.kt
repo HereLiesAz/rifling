@@ -56,6 +56,7 @@ object RecordEvidence {
             safe("processes", "Processes") { processes(session) },
             safe("ui", "UI events") { uiEvents(session) },
             safe("logcat", "Logcat") { logcat(session) },
+            safe("calls", "Captured calls") { calls(session) },
             safe("timeline", "Timeline highlights") { timeline(session) },
             safe("apkset", "Installed APK set") { apkSet(session) },
             safe("build", "Build APK") { build(session) },
@@ -228,6 +229,23 @@ object RecordEvidence {
         return section(
             "logcat", "Logcat",
             RecordFormat.count(entries.size, "line") + if (s.logcatTruncated) " · stopped at the limit of 5000" else "",
+            lines,
+        )
+    }
+
+    private fun calls(s: DiagnosticSession): EvidenceSectionUi? {
+        val entries = s.calls ?: return null
+        val lines = mutableListOf<String>()
+        val names = mapOf("JAVA" to "Java methods", "HTTP" to "HTTP requests", "NET" to "connections", "DNS" to "name lookups")
+        entries.groupingBy { it.kind.name }.eachCount().entries.sortedByDescending { it.value }.forEach {
+            lines += "${names[it.key] ?: it.key.lowercase()} · ${it.value}"
+        }
+        if (s.callsDropped > 0) lines += "${s.callsDropped} more were dropped by the capture's rate limit"
+        s.callNotes.orEmpty().forEach { lines += it }
+        lines += "The call text stays out of this view. The export has it, redacted."
+        return section(
+            "calls", "Captured calls",
+            RecordFormat.count(entries.size, "call") + if (s.callsTruncated) " · stopped at the limit of 5000" else "",
             lines,
         )
     }

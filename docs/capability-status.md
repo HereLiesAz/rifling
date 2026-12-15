@@ -20,7 +20,7 @@
 | Stack traces | Partial | Partial | JVM stacks and imported CPU profiles; frames can be retraced through an operator-supplied mapping. |
 | Execution timing | Partial | Partial | Cooperating instrumentation and process sampling. |
 | Automatic attachment | Missing | Missing | No live Simpleperf or Perfetto backend and no integrated instrumentation lifecycle. |
-| Searchable event timeline | Partial | Implemented in the export | One merged timeline (samples, UI events, logcat, aligned trace events) and an MCP search with `source`, `from_ms` and `to_ms` filters. No timeline screen. |
+| Searchable event timeline | Partial | Implemented in the export | One merged timeline (samples, UI events, logcat, captured calls, aligned trace events) and an MCP search with `source`, `from_ms` and `to_ms` filters. No timeline screen. |
 | Event filtering | Partial | Partial | MCP search filters; the screen filters profile labels only. |
 | JSON export | Implemented | Implemented | Schema-pinned by a test; includes evidence coverage, capabilities, redaction report, SBOM, comparisons. |
 | Sensitive-data protection | Partial | Partial | Redaction before anything is saved or exported (best effort, not guaranteed), an audit log, an authenticated server. |

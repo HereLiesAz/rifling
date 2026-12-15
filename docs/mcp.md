@@ -58,8 +58,8 @@ events and stacks, static symbols, DEX files, native libraries, skipped
 entries, mapping candidates, baseline and candidate entry fingerprints and
 security metadata, build differences, profile stacks and hotspots, site
 profiles, supplied call edges, behavior groups, temporal UI associations,
-native symbol candidates, and a merged chronological `timeline` (process samples,
-UI events and trace events whose clock claim is consistent with the session) with a
+native symbol candidates, `logcat` and `calls` (opt-in captures, redacted), and a merged chronological `timeline` (process samples,
+UI events, logcat, captured calls and trace events whose clock claim is consistent with the session) with a
 `timeline_unaligned` list of trace events that could not be placed. Derived sections reuse Rifling's existing
 analysis, not a second recording backend. All evidence retains its original
 limitations: an imported trace is not independently authenticated, sampled

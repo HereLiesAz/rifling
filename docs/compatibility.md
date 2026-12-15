@@ -32,7 +32,8 @@ Rifling reports this per session as `capabilities` in the export (see `Diagnosti
 | Static analysis of a supplied APK | Yes | Yes | Yes | Yes |
 | Target logcat (opt-in, root) | Yes | Yes | Yes | Yes |
 | Live Simpleperf / Perfetto capture | Not implemented | Not implemented | Not implemented | Not implemented |
-| Frida server (pinned 17.31.1) | Root and arm64 or x86_64 only; Rifling does not consume Frida events | same | same | same |
+| Frida server (pinned 17.31.1) | Root and arm64 or x86_64 only; started by the bridge, not used by call capture | same | same | same |
+| Call capture (opt-in, root, pinned frida-inject, on the device) | Root and arm64 or x86_64; not run on a device | same | same | same |
 
 A profileable release build is classified from the public `isProfileableByShell` flag (API 31+); on older Android versions it is reported as unknown, not false.
 

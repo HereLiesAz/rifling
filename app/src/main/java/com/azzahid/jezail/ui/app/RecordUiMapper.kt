@@ -9,6 +9,7 @@ import com.azzahid.jezail.core.services.ImportFailure
 import com.azzahid.jezail.core.services.ImportKind
 import com.azzahid.jezail.ui.app.record.ImportContext
 import com.azzahid.jezail.ui.app.record.NoticeFacts
+import com.azzahid.jezail.ui.app.record.RecordCommands
 import com.azzahid.jezail.ui.app.record.RecordEvidence
 import com.azzahid.jezail.ui.app.record.RecordFormat
 import com.azzahid.jezail.ui.app.record.RecordImports
@@ -19,6 +20,8 @@ import com.azzahid.jezail.ui.model.CheckpointUi
 import com.azzahid.jezail.ui.model.EvidenceSectionUi
 import com.azzahid.jezail.ui.model.HistoryEntryUi
 import com.azzahid.jezail.ui.model.ImportSourceUi
+import com.azzahid.jezail.ui.model.CallOptionsUi
+import com.azzahid.jezail.ui.model.InjectorUi
 import com.azzahid.jezail.ui.model.RecordOptionsUi
 import com.azzahid.jezail.ui.model.RecordPhase
 import com.azzahid.jezail.ui.model.RecordUiState
@@ -53,6 +56,10 @@ data class RecordInputs(
     val selectedPackage: String? = null,
     val captureLogcat: Boolean = false,
     val captureUi: Boolean = false,
+    val captureCalls: Boolean = false,
+    val callTargets: String = "",
+    val callNetwork: Boolean = true,
+    val injector: InjectorUi = InjectorUi.Unknown,
     val archived: List<ArchiveEntry> = emptyList(),
     /** `recorder.message`: blank when there is none. */
     val message: String = "",
@@ -114,6 +121,13 @@ object RecordUiMapper {
                 accessibilityConnected = i.accessibilityConnected,
                 rootGranted = i.rootGranted,
                 selectedIsDebuggable = selected?.buildKind == DiagnosticBuildKind.DEBUGGABLE,
+                calls = CallOptionsUi(
+                    on = i.captureCalls && i.rootGranted,
+                    injector = i.injector,
+                    targets = i.callTargets,
+                    network = i.callNetwork,
+                    problem = RecordCommands.callConfig(i.callTargets, i.callNetwork).problem().takeIf { i.captureCalls && i.rootGranted },
+                ),
             ),
             recording = if (phase == RecordPhase.Recording && session != null) recording(session, i.apps) else null,
             sources = if (reviewing) importContext(i)?.let { RecordImports.rows(it) }.orEmpty() else emptyList(),
