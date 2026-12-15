@@ -38,7 +38,7 @@
 
 ## Not done
 
-- Anything on a device or emulator: the API and ABI matrix, fixture apps, service kill and recovery, resource use, post-release smoke test (P6, P5.1, P2.7).
+- Anything on a device or emulator: the API and ABI matrix, fixture apps, service kill and recovery, resource use (P6, P5.1, P2.7). The post-release smoke test has run once: the published 2.0.10 release APK installed on an x86_64 emulator, launched and was still running 15 seconds later (central run 49473892140 on the `workflow-outcomes` branch). That shows it starts, not that anything works.
 - Live Simpleperf or Perfetto capture; allocation, lock-contention and ANR analysis; a call graph.
 - The CI changes in the central workflows repository, and a lint and emulator job (yours, D7).
 - A flame-graph screen; the export carries the data.
