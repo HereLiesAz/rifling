@@ -27,19 +27,22 @@ class RecordCommandsTest {
 
     // ---- Record ---------------------------------------------------------------------------------------------------------------
 
+    private fun start(pkg: String?, captureUi: Boolean, captureLogcat: Boolean, accessibility: Boolean = true, root: Boolean = true) =
+        RecordCommands.planStart(apps, pkg, captureUi, captureLogcat, accessibility, root)
+
     @Test fun `recording with no app chosen asks for one`() {
-        val plan = RecordCommands.planStart(apps, null, false, false) as StartPlan.Refuse
+        val plan = start(null, false, false) as StartPlan.Refuse
         assertEquals(UiMessage.Kind.Attention, plan.notice.kind)
         assertEquals("Choose an app to record first.", plan.notice.text)
     }
 
     @Test fun `an app that left the list is refused with a way to refresh`() {
-        val plan = RecordCommands.planStart(apps, "gone.app", false, false) as StartPlan.Refuse
+        val plan = start("gone.app", false, false) as StartPlan.Refuse
         assertEquals(NoticeAction.RefreshApps, plan.notice.action)
     }
 
     @Test fun `an app whose build could not be read is refused before the recorder is asked`() {
-        val plan = RecordCommands.planStart(apps, "broken.app", true, true) as StartPlan.Refuse
+        val plan = start("broken.app", true, true) as StartPlan.Refuse
         assertEquals(UiMessage.Kind.Problem, plan.notice.kind)
         assertTrue(plan.notice.text.startsWith("The build of Broken could not be read"))
         assertEquals(NoticeAction.RefreshApps, plan.notice.action)
@@ -48,13 +51,19 @@ class RecordCommandsTest {
     @Test fun `UI events are asked of the recorder only for a debuggable build, logcat for any`() {
         assertEquals(
             StartPlan.Start("debug.app", captureUi = true, captureLogcat = true),
-            RecordCommands.planStart(apps, "debug.app", captureUi = true, captureLogcat = true),
+            start("debug.app", captureUi = true, captureLogcat = true),
         )
         // The opt-in is remembered, but a release build is never asked for UI events: no refusal for a choice the user made elsewhere.
         assertEquals(
             StartPlan.Start("release.app", captureUi = false, captureLogcat = true),
-            RecordCommands.planStart(apps, "release.app", captureUi = true, captureLogcat = true),
+            start("release.app", captureUi = true, captureLogcat = true),
         )
+    }
+
+    @Test fun `an opt-in that cannot work is not passed on, so what is recorded is what the switches showed`() {
+        assertEquals(StartPlan.Start("debug.app", captureUi = false, captureLogcat = true), start("debug.app", true, true, accessibility = false))
+        assertEquals(StartPlan.Start("debug.app", captureUi = true, captureLogcat = false), start("debug.app", true, true, root = false))
+        assertEquals(StartPlan.Start("debug.app", captureUi = false, captureLogcat = false), start("debug.app", false, false))
     }
 
     // ---- Opt-ins --------------------------------------------------------------------------------------------------------------

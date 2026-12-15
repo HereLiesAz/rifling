@@ -40,7 +40,18 @@ object RecordCommands {
 
     private fun attention(text: String, action: NoticeAction? = null) = RecordNotice(UiMessage.Kind.Attention, text, action)
 
-    fun planStart(apps: List<DiagnosticTarget>, selectedPackage: String?, captureUi: Boolean, captureLogcat: Boolean): StartPlan {
+    /**
+     * The opt-ins are passed on only when they can work: UI events for a debuggable build with the accessibility service connected,
+     * logcat with root. That is exactly what the screen shows as on, so what is recorded is what the switches said.
+     */
+    fun planStart(
+        apps: List<DiagnosticTarget>,
+        selectedPackage: String?,
+        captureUi: Boolean,
+        captureLogcat: Boolean,
+        accessibilityConnected: Boolean,
+        rootGranted: Boolean,
+    ): StartPlan {
         if (selectedPackage == null) return StartPlan.Refuse(attention("Choose an app to record first."))
         val target = apps.firstOrNull { it.app.packageName == selectedPackage }
             ?: return StartPlan.Refuse(attention("That app is not in the list any more. Refresh the list and choose it again.", NoticeAction.RefreshApps))
@@ -53,7 +64,11 @@ object RecordCommands {
                 )
             )
         }
-        return StartPlan.Start(selectedPackage, captureUi && target.buildKind == DiagnosticBuildKind.DEBUGGABLE, captureLogcat)
+        return StartPlan.Start(
+            selectedPackage,
+            captureUi && target.buildKind == DiagnosticBuildKind.DEBUGGABLE && accessibilityConnected,
+            captureLogcat && rootGranted,
+        )
     }
 
     fun planLogcat(on: Boolean, rootGranted: Boolean): TogglePlan = when {

@@ -66,7 +66,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     val captureUi: StateFlow<Boolean> = saved.getStateFlow(KEY_UI, false)
     private val dismissedKey: StateFlow<String?> = saved.getStateFlow<String?>(KEY_DISMISSED, null)
     private val exportedName = MutableStateFlow<String?>(null)
-    private val rootGranted = MutableStateFlow(rootNow())
+    /** Bumped to make the screen read root again (it is not a flow: the shell is cached by libsu). */
+    private val rootCheck = MutableStateFlow(0)
 
     /** The refusal of the last tap, until the next action or the next recorder message replaces it. */
     private val local = MutableStateFlow<RecordNotice?>(null)
@@ -85,7 +86,6 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         val kind: ImportKind?,
         val failure: com.azzahid.jezail.core.services.ImportFailure?,
         val accessibility: Boolean,
-        val root: Boolean,
     )
     private data class Content(
         val apps: List<com.azzahid.jezail.core.data.models.DiagnosticTarget>,
@@ -99,7 +99,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     private val inputs: Flow<RecordInputs> = combine(
         combine(recorder.restoring, recorder.restoreFailed, recorder.starting, recorder.serviceActive, recorder.saving) { a, b, c, d, e -> Busy(a, b, c, d, e) },
         combine(recorder.checkpointFailed, recorder.exporting, recorder.exported, recorder.exportFailed, recorder.exportError) { a, b, c, d, e -> ExportState(a, b, c, d, e) },
-        combine(recorder.importing, recorder.importKind, recorder.importFailure, recorder.accessibilityConnected, rootGranted) { a, b, c, d, e -> ImportState(a, b, c, d, e) },
+        combine(recorder.importing, recorder.importKind, recorder.importFailure, recorder.accessibilityConnected, rootCheck) { a, b, c, d, _ -> ImportState(a, b, c, d) },
         combine(recorder.apps, recorder.loading, recorder.session, recorder.archived, recorder.message) { a, b, c, d, e -> Content(a, b, c, d, e) },
         combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
     ) { busy, ex, im, content, choices ->
@@ -121,7 +121,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             importKind = im.kind,
             importFailure = im.failure,
             accessibilityConnected = im.accessibility,
-            rootGranted = im.root,
+            rootGranted = rootNow(),
             selectedPackage = choices.selected,
             captureLogcat = choices.logcat,
             captureUi = choices.ui,
@@ -164,7 +164,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         importKind = recorder.importKind.value,
         importFailure = recorder.importFailure.value,
         accessibilityConnected = recorder.accessibilityConnected.value,
-        rootGranted = rootGranted.value,
+        rootGranted = rootNow(),
         selectedPackage = selectedPackage.value,
         captureLogcat = captureLogcat.value,
         captureUi = captureUi.value,
@@ -176,7 +176,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     private fun rootNow(): Boolean = runCatching { Shell.getCachedShell()?.isRoot == true }.getOrDefault(false)
 
     private fun refreshRoot() {
-        rootGranted.value = rootNow()
+        rootCheck.value += 1
     }
 
     /** Load the app list the first time, and refresh the archive and root state each time the screen is entered. */
@@ -198,7 +198,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
 
     fun setLogcat(on: Boolean) {
         refreshRoot()
-        when (val plan = RecordCommands.planLogcat(on, rootGranted.value)) {
+        when (val plan = RecordCommands.planLogcat(on, rootNow())) {
             is TogglePlan.Apply -> { local.value = null; saved[KEY_LOGCAT] = plan.value }
             is TogglePlan.Refuse -> local.value = plan.notice
         }
@@ -221,7 +221,10 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         if (recorder.starting.value) return
         refreshRoot()
         local.value = null
-        when (val plan = RecordCommands.planStart(recorder.apps.value, selectedPackage.value, captureUi.value, captureLogcat.value)) {
+        when (val plan = RecordCommands.planStart(
+            recorder.apps.value, selectedPackage.value, captureUi.value, captureLogcat.value,
+            accessibilityConnected = recorder.accessibilityConnected.value, rootGranted = rootNow(),
+        )) {
             is StartPlan.Refuse -> local.value = plan.notice
             is StartPlan.Start -> {
                 recorder.start(plan.packageName, plan.captureUi, plan.captureLogcat)
