@@ -266,8 +266,9 @@ class BridgeRepositoryTest {
             )
             val callerThread = Thread.currentThread().name
             runBlocking { withTimeout(5_000) { repo.model.first { it.root != RootState.Checking } } }
-            assertEquals("fake-io", device.detectThread)
-            assertEquals("fake-io", provisionThread)
+            // With assertions on, kotlinx.coroutines appends " @coroutine#N" to the name of the thread a coroutine runs on.
+            assertTrue(device.detectThread.orEmpty().startsWith("fake-io"))
+            assertTrue(provisionThread.orEmpty().startsWith("fake-io"))
             assertNotEquals(callerThread, device.detectThread)
         } finally {
             scope.cancel()
