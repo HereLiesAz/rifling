@@ -88,4 +88,55 @@ internal object AxmlFixtures {
         val all = body.toByteArray()
         return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
     }
+
+    const val VERSION_CODE_ID = 0x0101021b
+    const val MIN_SDK_ID = 0x0101020c
+
+    /**
+     * `<manifest package="example.app" android:versionCode=7><uses-sdk android:minSdkVersion=24/><application android:label="App"/>`.
+     * Strings 0-2 carry resource ids (label, versionCode, minSdkVersion); string 10 is `uses-sdk`. [withSdk] false drops `<uses-sdk>`.
+     */
+    fun manifestWithSdk(withSdk: Boolean = true): ByteArray {
+        val strings = listOf("label", "versionCode", "minSdkVersion", "android", ns, "manifest", "application", "package", "example.app", "App", "uses-sdk")
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(LABEL_ID, VERSION_CODE_ID, MIN_SDK_ID)))
+        body.bytes(node(0x100) { u32(3); u32(4) })
+        body.bytes(startElement(5, attr(4, 1, -1, 0x10, 7), attr(-1, 7, 8, 3, 8)))
+        if (withSdk) {
+            body.bytes(startElement(10, attr(4, 2, -1, 0x10, 24)))
+            body.bytes(endElement(10))
+        }
+        body.bytes(startElement(6, attr(4, 0, 9, 3, 9)))
+        body.bytes(endElement(6)); body.bytes(endElement(5))
+        body.bytes(node(0x101) { u32(3); u32(4) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
+    const val VALUE_ID = 0x01010024
+
+    /**
+     * `<manifest package=...><application android:label="App">` with one `<meta-data android:name=.. android:value=..>`
+     * child per entry. Strings 0-2 carry resource ids (label, name, value); string 10 is `meta-data`, then names and values.
+     */
+    fun manifestWithMetaData(entries: List<Pair<String, String>>): ByteArray {
+        val strings = listOf("label", "name", "value", "android", ns, "manifest", "application", "package", "example.app", "App", "meta-data") +
+            entries.flatMap { listOf(it.first, it.second) }
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(LABEL_ID, AxmlEditor.NAME_ID, VALUE_ID)))
+        body.bytes(node(0x100) { u32(3); u32(4) })
+        body.bytes(startElement(5, attr(-1, 7, 8, 3, 8)))
+        body.bytes(startElement(6, attr(4, 0, 9, 3, 9)))
+        entries.forEachIndexed { i, _ ->
+            val n = 11 + 2 * i
+            body.bytes(startElement(10, attr(4, 1, n, 3, n), attr(4, 2, n + 1, 3, n + 1)))
+            body.bytes(endElement(10))
+        }
+        body.bytes(endElement(6)); body.bytes(endElement(5))
+        body.bytes(node(0x101) { u32(3); u32(4) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
 }

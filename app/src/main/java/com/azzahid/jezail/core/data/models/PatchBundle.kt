@@ -88,6 +88,30 @@ object PatchBundleReader {
                     requireNotNull(text(o["attribute"])), value == "true"
                 )
             }
+            "manifestInt" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "element", "attribute", "value")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                val value = requireNotNull(number(o["value"])) { "Operation $index needs an integer value" }
+                require(value in 0..PatchSet.MAX_MANIFEST_INT.toLong()) { "Operation $index has an integer out of range" }
+                PatchOp.SetManifestInt(
+                    requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["element"])), requireNotNull(text(o["attribute"])), value.toInt()
+                )
+            }
+            "manifestString" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "element", "attribute", "value")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                PatchOp.SetManifestString(
+                    requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["element"])), requireNotNull(text(o["attribute"])),
+                    requireNotNull(text(o["value"])) { "Operation $index needs a string value" }
+                )
+            }
+            "manifestMetaData" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "name", "value")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                val raw = o["value"]
+                val value = if (raw is kotlinx.serialization.json.JsonNull) null else requireNotNull(text(raw)) { "Operation $index needs a string value or null" }
+                PatchOp.SetManifestMetaData(requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["name"])), value)
+            }
             "manifestPermission" -> {
                 require(o.keys == setOf("type", "path", "expectedSha256", "name", "present")) { "Operation $index has unexpected fields" }
                 require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }

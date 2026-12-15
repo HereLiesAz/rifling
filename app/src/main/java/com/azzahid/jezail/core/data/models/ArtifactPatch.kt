@@ -43,6 +43,39 @@ sealed class PatchOp {
     }
 
     /**
+     * Set one integer attribute of the compiled manifest ([com.azzahid.jezail.features.managers.AxmlEditor.INTEGER_ATTRIBUTES]:
+     * `minSdkVersion`, `targetSdkVersion`, `maxSdkVersion` on `uses-sdk`, `versionCode` on `manifest`), adding it when absent.
+     * The manifest must be the exact one named by [expectedOriginalSha256]. Changing these changes how Android treats the
+     * app; use it on an artifact you own.
+     */
+    data class SetManifestInt(
+        val expectedOriginalSha256: String, val element: String, val attribute: String, val value: Int,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
+    /**
+     * Set one string attribute of the compiled manifest ([com.azzahid.jezail.features.managers.AxmlEditor.STRING_ATTRIBUTES]:
+     * `label` on `application`, `versionName` on `manifest`), adding it when absent. Printable ASCII, up to 200 characters.
+     */
+    data class SetManifestString(
+        val expectedOriginalSha256: String, val element: String, val attribute: String, val value: String,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
+    /**
+     * Declare, change or drop one `<meta-data android:name=[name] android:value=...>` inside `<application>`: a non-null
+     * [value] adds the element or changes the string value of the existing one (the same value is refused); null removes
+     * it (it must exist). The manifest must be the exact one named by [expectedOriginalSha256].
+     */
+    data class SetManifestMetaData(
+        val expectedOriginalSha256: String, val name: String, val value: String?,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
+    /**
      * Declare ([present] true) or drop (false) one `<uses-permission android:name="...">` in the compiled manifest. The
      * change must be a real one: declaring a permission that is already declared, or dropping one that is not, is
      * refused. The manifest must be the exact one named by [expectedOriginalSha256]. Several manifest operations may
@@ -80,11 +113,11 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
         ops.groupBy { it.path }.forEach { (path, onPath) ->
             require(
                 onPath.size == 1 || onPath.all { it is PatchOp.DexMethodPatch } || onPath.all { it is PatchOp.SmaliClassPatch } ||
-                    onPath.all { it is PatchOp.SetManifestBoolean || it is PatchOp.SetManifestPermission }
+                    onPath.all { manifestSha(it) != null }
             ) {
                 "Each entry may be changed by one operation only (several method patches, Smali classes or manifest changes may share one entry of their kind): $path"
             }
-            val manifestShas = onPath.mapNotNull { (it as? PatchOp.SetManifestBoolean)?.expectedOriginalSha256 ?: (it as? PatchOp.SetManifestPermission)?.expectedOriginalSha256 }
+            val manifestShas = onPath.mapNotNull { manifestSha(it) }
             require(manifestShas.distinct().size <= 1) { "Manifest operations must all name the same original manifest" }
             val smali = onPath.filterIsInstance<PatchOp.SmaliClassPatch>()
             require(smali.map { it.expectedOriginalSha256 }.distinct().size <= 1) { "Smali operations on one DEX must name the same original hash" }
@@ -107,6 +140,21 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
                     require(op.expectedHex.length == op.replacementHex.length) { "Method patches must keep the length" }
                     require(op.expectedHex.length / 2 <= MAX_PATCH_BYTES) { "Method patch too large" }
                     require(op.expectedHex != op.replacementHex) { "Method patch changes nothing" }
+                }
+                is PatchOp.SetManifestInt -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(com.azzahid.jezail.features.managers.AxmlEditor.INTEGER_ATTRIBUTES[op.element]?.containsKey(op.attribute) == true) { "Unsupported manifest attribute" }
+                    require(op.value in 0..MAX_MANIFEST_INT) { "Invalid integer value" }
+                }
+                is PatchOp.SetManifestString -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(com.azzahid.jezail.features.managers.AxmlEditor.STRING_ATTRIBUTES[op.element]?.containsKey(op.attribute) == true) { "Unsupported manifest attribute" }
+                    require(op.value.length in 1..200 && op.value.all { it.code in 32..126 }) { "Invalid string value" }
+                }
+                is PatchOp.SetManifestMetaData -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(op.name.length <= 127 && META_NAME.matches(op.name)) { "Invalid meta-data name" }
+                    require(op.value == null || (op.value.length in 1..200 && op.value.all { it.code in 32..126 })) { "Invalid meta-data value" }
                 }
                 is PatchOp.SetManifestPermission -> {
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
@@ -141,6 +189,18 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
         const val MAX_PATCH_BYTES = 4096
         const val MAX_UNIT_OFFSET = 200_000L
         const val MAX_SMALI_CHARS = 1_000_000
+        const val MAX_MANIFEST_INT = 2_147_483_647
+
+        /** The original-manifest hash a manifest operation names, or null for any other operation. */
+        private fun manifestSha(op: PatchOp): String? = when (op) {
+            is PatchOp.SetManifestBoolean -> op.expectedOriginalSha256
+            is PatchOp.SetManifestInt -> op.expectedOriginalSha256
+            is PatchOp.SetManifestString -> op.expectedOriginalSha256
+            is PatchOp.SetManifestPermission -> op.expectedOriginalSha256
+            is PatchOp.SetManifestMetaData -> op.expectedOriginalSha256
+            else -> null
+        }
+        private val META_NAME = Regex("[A-Za-z0-9_.:-]+")
         private val PERMISSION = Regex("[A-Za-z0-9_.]+")
         private val CLASS_DESCRIPTOR = Regex("L[A-Za-z0-9_$/]{1,200};")
         private val METHOD = Regex("[A-Za-z0-9_.$<>]+")

@@ -42,5 +42,5 @@
 - Live Simpleperf or Perfetto capture; allocation, lock-contention and ANR analysis; a call graph.
 - The CI changes in the central workflows repository, and a lint and emulator job (yours, D7).
 - A flame-graph screen; the export carries the data.
-- Installing a patched APK on a device, and any manifest edit beyond one boolean attribute of `<application>` and `<uses-permission>` declarations.
+- Installing a patched APK on a device, and manifest edits beyond the allowlisted flags, integers and strings, `<uses-permission>` and `<meta-data>` (no activities, services or intent filters).
 - Vulnerability data for the SBOM: no advisory feed is bundled and none is guessed.

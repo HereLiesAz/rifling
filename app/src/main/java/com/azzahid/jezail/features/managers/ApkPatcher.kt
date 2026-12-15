@@ -212,7 +212,7 @@ internal object ApkPatcher {
                                 details.joinToString("; ") + ", DEX checksum and signature updated"
                             )
                         }
-                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestPermission -> {
+                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission -> {
                             val original = readBounded(zip, entry)
                             val before = sha256(original)
                             var current = original
@@ -225,6 +225,25 @@ internal object ApkPatcher {
                                         current = edited.bytes
                                         details += "<${m.element}> android:${m.attribute} = ${m.value}" +
                                             if (edited.inserted) " (added)" else " (was ${edited.before})"
+                                    }
+                                    is PatchOp.SetManifestInt -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setInt(current, m.element, m.attribute, m.value)
+                                        current = edited.bytes
+                                        details += "<${m.element}> android:${m.attribute} = ${m.value}" +
+                                            if (edited.inserted) " (added)" else " (was ${edited.before})"
+                                    }
+                                    is PatchOp.SetManifestString -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setString(current, m.element, m.attribute, m.value)
+                                        current = edited.bytes
+                                        details += "<${m.element}> android:${m.attribute} = \"${m.value}\"" +
+                                            if (edited.inserted) " (added)" else " (was ${edited.before})"
+                                    }
+                                    is PatchOp.SetManifestMetaData -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        current = AxmlEditor.setMetaData(current, m.name, m.value)
+                                        details += "<meta-data ${m.name}> " + if (m.value == null) "removed" else "= \"${m.value}\""
                                     }
                                     is PatchOp.SetManifestPermission -> {
                                         require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
