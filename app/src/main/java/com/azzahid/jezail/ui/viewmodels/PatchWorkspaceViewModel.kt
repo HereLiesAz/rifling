@@ -11,6 +11,7 @@ import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.features.managers.KeystoreSigner
 import com.azzahid.jezail.features.managers.PatchBuild
 import com.azzahid.jezail.features.managers.PatchWorkspace
+import com.azzahid.jezail.features.managers.SplitApkMerger
 import com.azzahid.jezail.ui.app.DocumentTooLargeException
 import com.azzahid.jezail.ui.app.PatchMessages
 import com.azzahid.jezail.ui.app.PatchNotice
@@ -142,13 +143,44 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         return true
     }
 
-    fun chooseApk(uri: Uri): Boolean = run("Could not use that APK") {
+    fun chooseApk(uri: Uri): Boolean = chooseApks(listOf(uri))
+
+    /**
+     * Use one APK, a base APK with its split APKs, or a bundle (`.apks`, `.xapk`, `.apkm`). Several APKs are merged into one
+     * ([SplitApkMerger]); a single plain APK is only copied. The merged APK is what the patch set binds to, so its manifest hash,
+     * not the originals', is what an authored patch set records.
+     */
+    fun chooseApks(uris: List<Uri>): Boolean = run("Could not use that APK") {
+        require(uris.isNotEmpty()) { "Choose an APK, a base APK with its splits, or a bundle (.apks, .xapk, .apkm)." }
+        require(uris.size <= SplitApkMerger.MAX_FILES) { "Choose at most ${SplitApkMerger.MAX_FILES} files." }
         scratch.mkdirs()
+        val inputs = File(scratch, "inputs").apply { deleteRecursively(); mkdirs() }
+        val names = ArrayList<String>()
+        var total = 0L
+        uris.forEachIndexed { i, uri ->
+            val name = displayName(uri)
+            names += name
+            val copy = File(inputs, "$i-${name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)}")
+            checkNotNull(resolver().openInputStream(uri)).use { copyBounded(it, copy, SplitApkMerger.MAX_FILE_BYTES) }
+            total += copy.length()
+            if (total > SplitApkMerger.MAX_TOTAL_BYTES) throw DocumentTooLargeException(SplitApkMerger.MAX_TOTAL_BYTES)
+        }
         val target = File(scratch, "input.apk")
-        checkNotNull(resolver().openInputStream(uri)).use { copyBounded(it, target, StaticArtifactReader.MAX_ARCHIVE_BYTES) }
+        val merged = try {
+            SplitApkMerger.merge(inputs.listFiles()!!.sortedBy { it.name.substringBefore('-').toInt() }, target, File(scratch, "merge"))
+        } catch (_: OutOfMemoryError) {
+            throw IllegalStateException("The device ran out of memory merging these APKs. Merge them on a computer with tools/apk-tool and choose the result.")
+        } finally {
+            inputs.deleteRecursively()
+        }
+        if (target.length() > StaticArtifactReader.MAX_ARCHIVE_BYTES) {
+            target.delete()
+            throw DocumentTooLargeException(StaticArtifactReader.MAX_ARCHIVE_BYTES)
+        }
         apk = target
         discardBuild()
-        _state.update { it.copy(apkName = displayName(uri)) }
+        val label = if (merged.merged) "${names.first()} (${merged.summary()})" else names.first()
+        _state.update { it.copy(apkName = label) }
     }
 
     fun chooseBundle(uri: Uri): Boolean = run("Could not read the patch set") {
