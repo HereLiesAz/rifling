@@ -34,6 +34,18 @@ Rifling reports this per session as `capabilities` in the export (see `Diagnosti
 
 A profileable release build is classified from the public `isProfileableByShell` flag (API 31+); on older Android versions it is reported as unknown, not false.
 
+## What an ordinary release build cannot provide
+
+An ordinary (non-debuggable, non-profileable) release build is analysed from the outside only:
+
+| Not available | Why | What remains |
+|---|---|---|
+| UI event metadata | Needs an authorised debuggable target | Process-name samples |
+| Cooperating-app traces | The producer refuses a non-debuggable app | Importing a profile or static analysis of the APK |
+| Live Simpleperf or Perfetto capture | Not implemented for any build type; shell profiling needs a debuggable or profileable target | Import of an operator-produced folded or Perfetto SQL profile |
+| Method-level names in obfuscated code | The release is shrunk and renamed | An operator-supplied mapping (checked for plausible overlap, not proven) |
+| Anything that needs protection to be bypassed | Rifling attempts no hidden API or protection bypass | Declared manifest flags, DEX class and method names, native `DT_NEEDED` and imports, declared dependencies |
+
 ## Known limitations
 
 - Imported traces, profiles and artifacts are operator-supplied and not independently authenticated.
@@ -42,6 +54,6 @@ A profileable release build is classified from the public `isProfileableByShell`
 - Process observations show a process name was present, not that the app was used or tested.
 - Free-form text is redacted on a best-effort basis before it is saved or exported; trace symbol names and static symbols are not rewritten.
 - Logcat is collected only when the operator opts in, with root, for the target's own processes; busy apps can lose lines between polls (rotation), the text is redacted best-effort, and the path has not been run on a device.
-- Obfuscated builds need an operator-supplied mapping; lookup is by name and does not verify that the mapping belongs to the artifact.
+- Obfuscated builds need an operator-supplied mapping; lookup is by name. The export's `mappingAssociation` reports how many of the APK's DEX class names appear in the mapping, which makes a mismatched mapping visible but does not prove the mapping belongs to that build.
 - A supplied APK is analysed on its own. The installed base and split APKs of the recorded package can be analysed together (root required): each keeps its own name, role, digest and inventory and the set has a combined digest. Operator-supplied split documents, cross-artifact comparison and per-artifact build fingerprints are not implemented. Package identity of a set is a claim that its APKs share one install directory and that the base matches the package name; it is not a signature check.
 - The Frida pin supports `arm64` and `x86_64` only. The pinned digests were computed from the official release assets and not cross-checked against an independent source.
