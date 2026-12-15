@@ -288,3 +288,7 @@ Written 2026-12-14, mid-implementation. Status is by evidence, not by effort.
 **Nothing in this plan has been verified on a device or emulator.** The exit gates for P0-P6 require that.
 
 **Open decisions:** D1 (LAN opt-in, default applied), D2 (auth-off removed, default applied), D6 (trace v5), D7 (CI matrix and central-workflow ownership), D4 sub-question (what "build" means on-device), token expiry, and the scope model for P0.2 g.
+
+## UI redesign
+
+Separate plan, awaiting approval: `tasks/ui-redesign.md`.
