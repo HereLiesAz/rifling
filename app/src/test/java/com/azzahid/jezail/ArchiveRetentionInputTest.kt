@@ -19,4 +19,14 @@ class ArchiveRetentionInputTest {
             assertNull("'$bad'", ArchiveRetentionInput.parse(bad))
         }
     }
+
+    @Test fun `the age limit accepts whole days up to ten years and zero means none`() {
+        assertEquals(0, ArchiveRetentionInput.parseDays("0"))
+        assertEquals(30, ArchiveRetentionInput.parseDays(" 30 "))
+        assertEquals(3650, ArchiveRetentionInput.parseDays("3650"))
+        for (bad in listOf("", "3651", "-1", "1.5", "ten", "12345", " ")) assertNull("'$bad'", ArchiveRetentionInput.parseDays(bad))
+        assertNull(ArchiveRetentionInput.ageMillis(0))
+        assertEquals(86_400_000L, ArchiveRetentionInput.ageMillis(1))
+        assertEquals(3650L * 86_400_000L, ArchiveRetentionInput.ageMillis(3650))
+    }
 }

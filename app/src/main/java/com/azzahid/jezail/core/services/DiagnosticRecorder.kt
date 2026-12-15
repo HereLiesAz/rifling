@@ -188,7 +188,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val outcome = try {
             withContext(Dispatchers.IO) {
                 archive.save(redacted(snapshot).session)
-                archive.enforceRetention(Preferences.archiveRetentionCount)
+                archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays))
             }
             "success"
         } catch (e: CancellationException) {
@@ -267,6 +267,24 @@ internal class DiagnosticRecorder private constructor(private val application: A
             }
             Audit.record("archive.retention", if (deleted == null) "failure" else "success",
                 mapOf("keep" to count.toString(), "deleted" to (deleted ?: 0).toString()))
+            refreshArchive()
+        }
+        return true
+    }
+
+    /**
+     * Set the age limit in days (0 = none) and apply it now: archived sessions older than that are deleted and the audit
+     * log records how many. Returns false, changing nothing, when [text] is not a whole number from 0 to 3650.
+     */
+    fun setArchiveMaxAgeDays(text: String): Boolean {
+        val days = ArchiveRetentionInput.parseDays(text) ?: return false
+        Preferences.archiveMaxAgeDays = days
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching { archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(days)).size }.getOrNull()
+            }
+            Audit.record("archive.retention", if (deleted == null) "failure" else "success",
+                mapOf("max_age_days" to days.toString(), "deleted" to (deleted ?: 0).toString()))
             refreshArchive()
         }
         return true

@@ -15,6 +15,7 @@ object Preferences {
     private const val KEY_START_ON_BOOT = "start_on_boot"
     private const val KEY_REDACTION_PATTERNS = "redaction_patterns"
     private const val KEY_ARCHIVE_RETENTION = "archive_retention_count"
+    private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
     const val DEFAULT_ARCHIVE_RETENTION = 20
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
@@ -48,6 +49,11 @@ object Preferences {
     var archiveRetentionCount: Int
         get() = prefs.getInt(KEY_ARCHIVE_RETENTION, DEFAULT_ARCHIVE_RETENTION).coerceAtLeast(0)
         set(value) = prefs.edit().putInt(KEY_ARCHIVE_RETENTION, value.coerceAtLeast(0)).apply()
+
+    /** Archived sessions older than this many days are deleted when retention is applied; 0 means no age limit. */
+    var archiveMaxAgeDays: Int
+        get() = prefs.getInt(KEY_ARCHIVE_MAX_AGE_DAYS, 0).coerceIn(0, ArchiveRetentionInput.MAX_DAYS)
+        set(value) = prefs.edit().putInt(KEY_ARCHIVE_MAX_AGE_DAYS, value.coerceIn(0, ArchiveRetentionInput.MAX_DAYS)).apply()
 
     /** Start the HTTP server at boot. Off by default: the server starts only on explicit request. */
     var serverStartOnBoot: Boolean

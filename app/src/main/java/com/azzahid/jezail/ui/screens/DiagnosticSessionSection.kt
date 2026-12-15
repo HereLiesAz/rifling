@@ -183,6 +183,20 @@ fun DiagnosticSessionSection(model: DiagnosticSessionViewModel = viewModel()) {
                     onInvoke = { retentionRejected = !model.setArchiveRetention(retention) }
                 ) { Text("Apply retention limit") }
                 if (retentionRejected) Text("Enter a whole number from 0 to 200")
+                var ageDays by rememberSaveable { mutableStateOf(model.archiveMaxAgeDays.toString()) }
+                var ageRejected by rememberSaveable { mutableStateOf(false) }
+                ConveyField(
+                    value = ageDays, onValueChange = { ageDays = it.take(4); ageRejected = false },
+                    label = "Delete archived sessions older than this many days (0 = never)", modifier = Modifier.fillMaxWidth()
+                )
+                ConveyOffer(
+                    purpose = "Set the age limit for archived sessions",
+                    phase = ConveyOfferPhase.Invite,
+                    weight = ConveyWeight.Supporting,
+                    outcome = ConveyOutcome.StateChange("Delete archived sessions older than this number of days now and whenever a session is archived"),
+                    onInvoke = { ageRejected = !model.setArchiveMaxAgeDays(ageDays) }
+                ) { Text("Apply age limit") }
+                if (ageRejected) Text("Enter a whole number from 0 to 3650")
             }
             ConveyField(
                 value = query,
