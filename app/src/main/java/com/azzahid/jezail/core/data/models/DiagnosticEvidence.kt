@@ -134,7 +134,10 @@ object DiagnosticExport {
         document.add("coverage", gson.toJsonTree(DiagnosticCoverage.of(snapshot)))
         document.add("timeline", gson.toJsonTree(DiagnosticTimeline.build(snapshot)))
         redaction?.let { document.add("redaction", gson.toJsonTree(it)) }
-        previous?.let { document.add("sessionComparison", gson.toJsonTree(DiagnosticSessionComparison.compare(it, snapshot))) }
+        previous?.let {
+            document.add("sessionComparison", gson.toJsonTree(DiagnosticSessionComparison.compare(it, snapshot)))
+            document.remove("previousComparison") // the same comparison, already carried under its documented key
+        }
         return document
     }
 }

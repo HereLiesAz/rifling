@@ -69,6 +69,13 @@ object PatchBundleReader {
                     requireNotNull(text(o["expected"])), requireNotNull(text(o["replacement"]))
                 )
             }
+            "dexMethod" -> {
+                require(o.keys == setOf("type", "path", "method", "unitOffset", "expected", "replacement")) { "Operation $index has unexpected fields" }
+                PatchOp.DexMethodPatch(
+                    path, requireNotNull(text(o["method"])), requireNotNull(number(o["unitOffset"])) { "Operation $index needs an integer unitOffset" },
+                    requireNotNull(text(o["expected"])), requireNotNull(text(o["replacement"]))
+                )
+            }
             "manifestBoolean" -> {
                 require(o.keys == setOf("type", "path", "expectedSha256", "element", "attribute", "value")) { "Operation $index has unexpected fields" }
                 require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }

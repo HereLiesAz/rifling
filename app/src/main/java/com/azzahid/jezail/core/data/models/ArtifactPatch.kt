@@ -21,6 +21,17 @@ sealed class PatchOp {
     data class BytePatch(override val path: String, val offset: Long, val expectedHex: String, val replacementHex: String) : PatchOp()
 
     /**
+     * Replace whole instructions of one method in a DEX file, addressed by name instead of file offset. The method is
+     * `package.Class.method` and must be unique; [unitOffset] counts 16-bit code units from the method's first
+     * instruction; [expectedHex] and [replacementHex] are the code units as little-endian hex and keep their length.
+     * The range must start and end on instruction boundaries. The DEX checksum and signature are recomputed. Several of
+     * these may target the same DEX entry; they apply in order and cannot be mixed with other operations on it.
+     */
+    data class DexMethodPatch(
+        override val path: String, val method: String, val unitOffset: Long, val expectedHex: String, val replacementHex: String,
+    ) : PatchOp()
+
+    /**
      * Set one boolean `android:` attribute of the compiled manifest, adding it when absent. Only the allowlisted
      * attributes on `application` ([com.azzahid.jezail.features.managers.AxmlEditor.BOOLEAN_ATTRIBUTES]) can be set, and
      * the manifest must be the exact one named by [expectedOriginalSha256].
@@ -43,7 +54,11 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
     fun validate() {
         require(id.matches(ID) && description.length <= MAX_DESCRIPTION) { "Invalid patch set identity" }
         require(ops.size in 1..MAX_OPS) { "A patch set needs between 1 and $MAX_OPS operations" }
-        require(ops.map { it.path }.distinct().size == ops.size) { "Each entry may be changed by one operation only" }
+        ops.groupBy { it.path }.forEach { (path, onPath) ->
+            require(onPath.size == 1 || onPath.all { it is PatchOp.DexMethodPatch }) {
+                "Each entry may be changed by one operation only (several method patches may share a DEX entry): $path"
+            }
+        }
         ops.forEach { op ->
             require(validPath(op.path)) { "Unsupported entry path: ${op.path}" }
             when (op) {
@@ -52,6 +67,16 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
                 }
                 is PatchOp.AddEntry -> require(op.contentId.matches(CONTENT_ID)) { "Invalid add operation" }
                 is PatchOp.RemoveEntry -> require(op.expectedOriginalSha256.matches(SHA)) { "Invalid remove operation" }
+                is PatchOp.DexMethodPatch -> {
+                    require(Regex("classes[0-9]*\\.dex").matches(op.path)) { "Method patches apply to classes*.dex" }
+                    require(op.method.length <= 160 && METHOD.matches(op.method)) { "Invalid method name" }
+                    require(op.unitOffset in 0..MAX_UNIT_OFFSET) { "Invalid code unit offset" }
+                    require(op.expectedHex.matches(HEX) && op.replacementHex.matches(HEX)) { "Method patches must be even-length hex" }
+                    require(op.expectedHex.length % 4 == 0) { "Method patches are whole 16-bit code units" }
+                    require(op.expectedHex.length == op.replacementHex.length) { "Method patches must keep the length" }
+                    require(op.expectedHex.length / 2 <= MAX_PATCH_BYTES) { "Method patch too large" }
+                    require(op.expectedHex != op.replacementHex) { "Method patch changes nothing" }
+                }
                 is PatchOp.SetManifestBoolean -> {
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
                     require(op.element in com.azzahid.jezail.features.managers.AxmlEditor.ELEMENTS &&
@@ -72,6 +97,8 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
         const val MAX_OPS = 256
         const val MAX_DESCRIPTION = 500
         const val MAX_PATCH_BYTES = 4096
+        const val MAX_UNIT_OFFSET = 200_000L
+        private val METHOD = Regex("[A-Za-z0-9_.$<>]+")
         private val ID = Regex("[A-Za-z0-9_.-]{1,64}")
         private val CONTENT_ID = Regex("[A-Za-z0-9_.-]{1,64}")
         private val SHA = Regex("[a-f0-9]{64}")

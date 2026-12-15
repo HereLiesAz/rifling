@@ -71,7 +71,12 @@ data class DiagnosticSession(
     /** Operator bookmarks, oldest first; null when none were added. */
     val bookmarks: List<DiagnosticBookmark>? = null,
     /** A scenario the operator attached; it is evaluated against the session when the report is exported. */
-    val scenario: ScenarioSpec? = null
+    val scenario: ScenarioSpec? = null,
+    /**
+     * How this session compares with the previous archived session of the same package, computed once when the session
+     * is exported (both sides redacted); null when there was none. Read-only evidence, served as `comparison_*` sections.
+     */
+    val previousComparison: SessionComparison? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {

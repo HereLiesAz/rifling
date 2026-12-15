@@ -109,7 +109,13 @@ internal class DiagnosticCheckpointStore(private val file: File) {
             }
             artifact.nativeNeeds?.let { needs ->
                 require(needs.size <= 256 && needs.all { it.container.length <= 256 && it.needed.size <= 64 && it.needed.all { n -> n.length in 1..160 } &&
-                    (it.imports == null || (it.imports.size <= StaticArtifactReader.MAX_ELF_IMPORTS && it.imports.all { n -> n.length in 1..160 })) })
+                    (it.imports == null || (it.imports.size <= StaticArtifactReader.MAX_ELF_IMPORTS && it.imports.all { n -> n.length in 1..160 })) &&
+                    (it.exports == null || (it.exports.size <= StaticArtifactReader.MAX_ELF_IMPORTS && it.exports.all { n -> n.length in 1..160 })) })
+            }
+            artifact.dexCalls?.let { calls ->
+                require(calls.size <= StaticArtifactReader.MAX_DEX_CALLS && calls.all {
+                    it.caller.length in 1..160 && it.callee.length in 1..160 && it.dexFile.length <= 256 && it.count in 1..10_000_000
+                })
             }
             artifact.dexMethods?.let { methods ->
                 require(methods.size <= StaticArtifactReader.MAX_DEX_METHODS && methods.all {
@@ -165,6 +171,11 @@ internal class DiagnosticCheckpointStore(private val file: File) {
         session.foldedProfile?.let { profile ->
             require(session.stopped)
             profile.validate()
+        }
+        session.previousComparison?.let { c ->
+            require(session.stopped && c.metrics.size <= 32 && c.coverageDifferences.size <= 16 && c.siteDeltas.size <= 4096 &&
+                c.hotspotShareDeltas.size <= 8192 && c.notes.size <= 16 && c.notes.all { it.length <= 400 })
+            require(c.metrics.all { it.name.length in 1..80 } && c.hotspotShareDeltas.all { it.label.length in 1..160 })
         }
         session.traceReport?.let { report ->
             require(session.stopped && report.schemaVersion in 1..5)
