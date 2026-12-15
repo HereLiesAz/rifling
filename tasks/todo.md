@@ -215,11 +215,11 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] P5.3 Session/artifact baseline comparison with tolerances and coverage diff (needs P1.4); golden JSON.
 - [ ] P5.4 Per-capability unit, integration, device, and negative-authorization tests (tracked in each task above).
 - [ ] P5.5 CI:
-  - [ ] a. Pin `ci-report@main` to a SHA (now).
-  - [ ] b. Add `:app:lintDebug`, `:app:assembleRelease`.
-  - [ ] c. Emulator job running `connectedDebugAndroidTest` (D7).
-  - [ ] d. Upload `**/build/reports/**`, `**/build/test-results/**`.
-  - [ ] e. README note: Local = real execution; Central = tracker only.
+  - [x] a. `ci-report` pinned to `HereLiesAz/workflows` commit `9cba8f6` (HEAD of its main on 2026-12-14; the registry only requires the action path in `uses:`).
+  - [ ] b. (code written, CI pending) `lint-and-release-build` job runs `:app:lintDebug :app:assembleRelease` apart from the test job. Not ticked until it passes; lint findings, if any, get fixed, not suppressed.
+  - [ ] c. (code written, CI pending) `emulator-test` job runs `:app:connectedDebugAndroidTest` on an x86_64 emulator (API 34; the full API matrix on a manual run). Allowed by the workflow policy as target-local CI. The tests have never run, so the first result is the first evidence.
+  - [x] d. Unit-test, lint and emulator reports are uploaded as artifacts (`actions/upload-artifact` pinned to the SHA the central workflows use).
+  - [x] e. `.github/workflows/README.md` explains Local vs Central, the smoke test and the emulator matrix below the generated table.
 - **Gate:** one fixture shows expected observations and a deliberate regression caught.
 
 ## P6 — Compatibility and release
@@ -229,7 +229,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 - [ ] P6.2 Run fixtures across debug and profileable (`src/profileable/AndroidManifest.xml` or build type).
 - [x] P6.3 Ordinary-release limitations consolidated into a table in `docs/compatibility.md` ("What an ordinary release build cannot provide"); the stale mapping limitation there now mentions `mappingAssociation`. Documentation only.
 - [ ] P6.4 Device tests: service kill/recovery, resource use, retention, redaction.
-- [ ] P6.5 Post-release smoke: download release APK, `apksigner verify`, install, launch. Needs central-workflow change (D7).
+- [x] P6.5 Post-release smoke: done by the project owner in `HereLiesAz/workflows` (PR #303, commit `9cba8f6`): `android-apk-smoke-test.yml` downloads the published APK, compares its SHA-256 with the built one, runs `apksigner verify`, installs and launches it on an x86_64 emulator and fails if the process is gone or crashed; `android-github-release.yml` calls it when the purpose profile sets `smoke_test: true` (only this repository). Not yet seen running: no release has been made since it landed, and the first release run is its first evidence.
 - [x] P6.6 Capability matrix restated against the current code as an addendum: `docs/capability-status.md` (the audit itself is unchanged). It says plainly that every row is JVM-verified only; update it when a device run changes a row.
 - **Gate:** every supported capability has reproducible evidence; unsupported combinations documented.
 
