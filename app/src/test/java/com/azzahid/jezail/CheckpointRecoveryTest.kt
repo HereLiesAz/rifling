@@ -15,7 +15,7 @@ class CheckpointRecoveryTest {
     private val samples = listOf(DiagnosticSample(0, ProcessObservation.RUNNING), DiagnosticSample(1000, ProcessObservation.NOT_OBSERVED))
 
     @Test fun `an unfinished recording is recovered as stopped and interrupted with its evidence intact`() {
-        val checkpoint = DiagnosticCheckpoint(DiagnosticSession("example.app", 1L, samples = samples, stopped = false), exported = true)
+        val checkpoint = DiagnosticCheckpoint(session = DiagnosticSession("example.app", 1L, samples = samples, stopped = false), exported = true)
         val recovered = checkpoint.recovered()
         assertTrue(recovered.session.stopped)
         assertTrue(recovered.session.interrupted)
@@ -25,14 +25,14 @@ class CheckpointRecoveryTest {
 
     @Test fun `a completed session is returned unchanged including its exported flag`() {
         for (exported in listOf(false, true)) {
-            val checkpoint = DiagnosticCheckpoint(DiagnosticSession("example.app", 1L, samples = samples, stopped = true), exported)
+            val checkpoint = DiagnosticCheckpoint(session = DiagnosticSession("example.app", 1L, samples = samples, stopped = true), exported = exported)
             assertSame(checkpoint, checkpoint.recovered())
             assertFalse(checkpoint.recovered().session.interrupted)
         }
     }
 
     @Test fun `recovery is idempotent`() {
-        val once = DiagnosticCheckpoint(DiagnosticSession("example.app", 1L, stopped = false), exported = false).recovered()
+        val once = DiagnosticCheckpoint(session = DiagnosticSession("example.app", 1L, stopped = false), exported = false).recovered()
         assertSame(once, once.recovered())
     }
 }
