@@ -37,6 +37,7 @@ import com.azzahid.jezail.features.managers.FridaCommands
 import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.DiagnosticExport
+import com.azzahid.jezail.core.data.models.DiagnosticSessionComparison
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
 import com.google.gson.Gson
 import com.topjohnwu.superuser.Shell
@@ -650,18 +651,24 @@ internal class DiagnosticRecorder private constructor(private val application: A
         _exportFailed.value = false
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val exportedSession = withContext(Dispatchers.IO) {
                     val resolver = application.contentResolver
+                    // Both sides of the comparison are redacted, so labels agree and the stored comparison is safe to keep.
+                    val result = redacted(snapshot)
+                    val previous = previousArchived(snapshot)
+                    val comparison = previous?.let { DiagnosticSessionComparison.compare(it, result.session) }
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
-                            val result = redacted(snapshot)
-                            val previous = previousArchived(snapshot)
-                            Gson().toJson(DiagnosticExport.toJson(result.session, redaction = result.report, previous = previous), writer)
+                            Gson().toJson(
+                                DiagnosticExport.toJson(result.session.copy(previousComparison = comparison), redaction = result.report, previous = previous),
+                                writer
+                            )
                         }
                     }
+                    snapshot.copy(previousComparison = comparison)
                 }
-                publish(snapshot, exported = true)
-                archiveQuietly(snapshot)
+                publish(exportedSession, exported = true)
+                archiveQuietly(exportedSession)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

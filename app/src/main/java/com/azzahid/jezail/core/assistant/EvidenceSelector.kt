@@ -26,6 +26,8 @@ internal object EvidenceSelector {
     private const val OVERHEAD = 48
     /** Changed baseline-to-candidate entries offered to the model; UNCHANGED and UNKNOWN entries are never offered. */
     const val MAX_BUILD_CHANGES = 4
+    /** Rows offered from each comparison section. */
+    const val MAX_COMPARISON_ROWS = 3
     private val CHANGED = setOf(BuildEntryChangeKind.ADDED, BuildEntryChangeKind.REMOVED, BuildEntryChangeKind.MODIFIED)
 
     fun select(session: DiagnosticSession, budgetChars: Int): List<EvidenceItem> {
@@ -40,6 +42,14 @@ internal object EvidenceSelector {
             ?.let { candidates += "process_samples" to it }
         if (session.samples.isNotEmpty()) candidates += "process_samples" to session.samples.lastIndex
         if (session.foldedProfile != null) (0..2).forEach { candidates += "profile_hotspots" to it }
+        // Session-to-session comparison: metrics outside tolerance first, then where the evidence itself differs.
+        session.previousComparison?.let { c ->
+            c.metrics.withIndex().filter { it.value.withinTolerance == false }.take(MAX_COMPARISON_ROWS)
+                .forEach { candidates += "comparison_metrics" to it.index }
+            c.coverageDifferences.indices.take(MAX_COMPARISON_ROWS).forEach { candidates += "comparison_coverage" to it }
+            c.siteDeltas.indices.take(MAX_COMPARISON_ROWS).forEach { candidates += "comparison_sites" to it }
+            c.hotspotShareDeltas.indices.take(MAX_COMPARISON_ROWS).forEach { candidates += "comparison_hotspots" to it }
+        }
         candidates += "build_security_changes" to 0
         McpDiagnosticProtocol.buildComparison(session)?.entries?.withIndex()
             ?.filter { it.value.kind in CHANGED }?.take(MAX_BUILD_CHANGES)

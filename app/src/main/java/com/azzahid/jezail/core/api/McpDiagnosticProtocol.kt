@@ -29,7 +29,8 @@ internal object McpDiagnosticProtocol {
         "native_libraries", "skipped_entries", "mapping_candidates", "baseline_entries",
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
-        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks", "dex_classes", "native_needs", "dex_methods"
+        "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "correlation_groups", "bookmarks", "dex_classes", "native_needs", "dex_methods",
+        "comparison_metrics", "comparison_coverage", "comparison_sites", "comparison_hotspots"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -294,6 +295,10 @@ internal object McpDiagnosticProtocol {
             "dex_classes" -> baseline?.dexClasses
             "native_needs" -> baseline?.nativeNeeds
             "dex_methods" -> baseline?.dexMethods
+            "comparison_metrics" -> report.previousComparison?.metrics
+            "comparison_coverage" -> report.previousComparison?.coverageDifferences
+            "comparison_sites" -> report.previousComparison?.siteDeltas
+            "comparison_hotspots" -> report.previousComparison?.hotspotShareDeltas
             "native_libraries" -> baseline?.nativeLibraries
             "skipped_entries" -> baseline?.skippedEntries
             "mapping_candidates" -> report.staticMapping?.candidates
