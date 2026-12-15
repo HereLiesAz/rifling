@@ -30,3 +30,8 @@
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn com.google.j2objc.annotations.**
 -dontwarn com.beust.jcommander.**
+
+# ARSCLib reads and rewrites binary manifests and resource tables chunk by chunk; it is only reached from
+# the split-APK merge in the patch workspace, so shrinking it is not worth the risk.
+-keep class com.reandroid.** { *; }
+-dontwarn com.reandroid.**

@@ -1,0 +1,27 @@
+// Standalone: not part of the app build. Resolves ARSCLib, apksig and the Kotlin compiler so MakeDebuggable can be compiled and run
+// with the same SplitApkMerger and ApkArchive sources the app uses. See README.md.
+plugins { id 'java' }
+
+repositories {
+    mavenCentral()
+    google()
+}
+
+configurations { compiler }
+
+def kotlinVersion = '2.4.21'
+
+dependencies {
+    implementation 'io.github.reandroid:ARSCLib:1.4.0'
+    implementation 'com.android.tools.build:apksig:9.4.1'
+    compiler "org.jetbrains.kotlin:kotlin-compiler-embeddable:${kotlinVersion}"
+    compiler "org.jetbrains.kotlin:kotlin-stdlib:${kotlinVersion}"
+    compiler "org.jetbrains.kotlin:kotlin-script-runtime:${kotlinVersion}"
+    compiler 'org.jetbrains.kotlin:kotlin-reflect:1.6.10'
+    compiler "org.jetbrains.kotlin:kotlin-daemon-embeddable:${kotlinVersion}"
+    compiler 'org.jetbrains.intellij.deps:trove4j:1.0.20200330'
+    compiler 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0'
+}
+
+tasks.register('copyLibs', Copy) { from configurations.runtimeClasspath; into layout.buildDirectory.dir('libs') }
+tasks.register('copyCompiler', Copy) { from configurations.compiler; into layout.buildDirectory.dir('compiler') }

@@ -147,6 +147,8 @@ dependencies {
     // Smali assembler/disassembler for the patch workspace (smaliClass operation); Google-hosted, Apache-2.0.
     implementation(libs.smali)
     implementation(libs.smali.baksmali)
+    // Merges split APKs (and .apks/.xapk/.apkm bundles) into one APK for the patch workspace; Maven Central, Apache-2.0, no java.nio.file.
+    implementation(libs.arsclib)
     // Azphalt reference verifier uses a provider instance, not a global registration.
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 

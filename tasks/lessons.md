@@ -26,3 +26,6 @@ Patterns that cost time once. Review at session start.
 - kotlinx-coroutines-test: `advanceUntilIdle` does not run work launched in `backgroundScope`; use `runCurrent` and `advanceTimeBy` for it.
 - Convey draws no fill on offers, chips or cards unless `ConveyStyle.tone` is `ConveyTone.Accent`, and a card is filled with the tone whenever its colour equals the palette `surfaceContainer`. Render a screen (tools/ui-preview) before judging it; a build that "looks like plain text" is usually this.
 - A library declared in `libs.versions.toml` is not a dependency until `app/build.gradle.kts` applies it (material-icons-extended was declared and unused).
+- apksig re-aligns stored `.so` entries to its own page size unless told otherwise: after aligning an archive yourself, sign with `setAlignmentPreserved(true)` and `setLibraryPageAlignmentBytes(16384)`, then check with `zipalign -c -P 16 -v 4`. A passing `zipalign -c 4` hides 16 KiB misalignment.
+- ARSCLib's `AndroidManifestBlock.empty()` leaves a placeholder root element; build test manifests from `AndroidManifestBlock()` plus `getOrCreateElement("manifest")`, and give the base a launcher activity or `ApkBundle.mergeModules` fails with "Base manifest not initialized".
+

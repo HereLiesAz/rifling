@@ -19,6 +19,7 @@ lifecycleRuntimeKtxVersion = "2.9.2"
 materialIconsExtended = "1.7.8"
 service = "6.0.0"
 smali = "3.0.10"
+arsclib = "1.4.0"
 xz = "1.10"
 
 [libraries]
@@ -61,6 +62,7 @@ libsu-nio = { module = "com.github.topjohnwu.libsu:nio", version.ref = "core" }
 service = { module = "com.github.topjohnwu.libsu:service", version.ref = "service" }
 smali = { module = "com.android.tools.smali:smali", version.ref = "smali" }
 smali-baksmali = { module = "com.android.tools.smali:smali-baksmali", version.ref = "smali" }
+arsclib = { module = "io.github.reandroid:ARSCLib", version.ref = "arsclib" }
 xz = { module = "org.tukaani:xz", version.ref = "xz" }
 
 [plugins]

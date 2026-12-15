@@ -15,7 +15,7 @@ import com.azzahid.jezail.ui.screens.patch.PatchActions
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
 import com.azzahid.jezail.ui.viewmodels.PatchWorkspaceViewModel
 
-private val ApkTypes = arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip")
+private val ApkTypes = arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip", "application/x-zip-compressed")
 private val AnyType = arrayOf("*/*")
 
 /**
@@ -36,7 +36,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
         if (!accepted) report(UiMessage(UiMessage.Kind.Attention, PatchMessages.BUSY))
     }
 
-    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseApk(uri)) }
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) started(model.chooseApks(uris)) }
     val bundlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseBundle(uri)) }
     val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
     val apkSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
