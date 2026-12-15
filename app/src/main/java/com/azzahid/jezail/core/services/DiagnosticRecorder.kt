@@ -245,6 +245,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private fun queueCheckpoint() {
         val session = _session.value
         if (session == null && !clearPending) return
+        // A snapshot written after a discard replaces the pending deletion in the conflated channel, so nothing is left to delete.
+        if (session != null) clearPending = false
         val revision = ++checkpointRevision
         _saving.value = true
         val queued = checkpoints.trySend(

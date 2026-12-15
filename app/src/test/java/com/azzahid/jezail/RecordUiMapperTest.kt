@@ -118,6 +118,23 @@ class RecordUiMapperTest {
         assertTrue(map(chosen.copy(selectedPackage = "example.app")).options.uiEvents)
     }
 
+    @Test fun `losing the accessibility service or root switches the option off on screen without forgetting it`() {
+        val chosen = quiet.copy(apps = apps, selectedPackage = "example.app", captureUi = true, captureLogcat = true)
+        val lost = map(chosen.copy(accessibilityConnected = false, rootGranted = false)).options
+        assertFalse(lost.uiEvents)
+        assertFalse(lost.logcat)
+        val back = map(chosen.copy(accessibilityConnected = true, rootGranted = true)).options
+        assertTrue(back.uiEvents)
+        assertTrue(back.logcat)
+    }
+
+    @Test fun `every installed app is listed, with no cap`() {
+        val many = (1..790).map { app("pkg.n$it", "App $it") }
+        val state = map(quiet.copy(apps = many))
+        assertEquals(790, state.apps.size)
+        assertEquals("pkg.n790", state.apps.last().packageName)
+    }
+
     @Test fun `logcat does not depend on which app is chosen`() {
         val chosen = quiet.copy(apps = apps, captureLogcat = true, rootGranted = true)
         for (pkg in listOf("example.app", "release.app", "prof.app", "broken.app", null)) {

@@ -106,9 +106,10 @@ object RecordUiMapper {
             appsLoading = i.appsLoading,
             selectedPackage = selected?.app?.packageName,
             options = RecordOptionsUi(
-                logcat = i.captureLogcat,
-                // Chosen for the next recording, but only meaningful for a debuggable build: another app lifts it without forgetting it.
-                uiEvents = i.captureUi && selected?.buildKind == DiagnosticBuildKind.DEBUGGABLE,
+                // What the next recording will capture. The choices are kept: choosing another app, or losing root or the accessibility
+                // service, only switches them off on screen, and they come back when the cause does.
+                logcat = i.captureLogcat && i.rootGranted,
+                uiEvents = i.captureUi && selected?.buildKind == DiagnosticBuildKind.DEBUGGABLE && i.accessibilityConnected,
                 accessibilityConnected = i.accessibilityConnected,
                 rootGranted = i.rootGranted,
                 selectedIsDebuggable = selected?.buildKind == DiagnosticBuildKind.DEBUGGABLE,
