@@ -178,11 +178,12 @@ fun Application.configureRouting() {
                 call.respond(BadRequest, Failure(error = "Missing pin"))
                 return@post
             }
-            if (AuthManager.isLockedOut()) {
+            val peer = call.request.origin.remoteHost
+            if (AuthManager.isLockedOut(peer)) {
                 call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts; try again later"))
                 return@post
             }
-            val token = AuthManager.pair(pin)
+            val token = AuthManager.pair(pin, peer)
             if (token != null) {
                 call.response.cookies.append(
                     Cookie("jezail_token", token, path = "/", httpOnly = true, extensions = mapOf("SameSite" to "Strict"))

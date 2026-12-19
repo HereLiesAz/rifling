@@ -162,13 +162,18 @@ private fun NetworkSection(state: BridgeUiState, actions: BridgeActions) {
     val running = state.server == ServerPhase.Running
     RiflingCard {
         SectionHeader("Network")
-        SwitchRow(
-            title = "Reachable from other devices",
-            hint = if (state.exposed) "Any device on this network can reach the bridge; the PIN and token still protect it."
-            else "Only this device can reach the bridge.",
-            checked = state.exposed,
-            onCheckedChange = actions.onToggleExposure,
-        )
+        if (state.exposed) {
+            SwitchRow(
+                title = "Reachable from other devices",
+                hint = "Any device on this network can reach the bridge. The connection is plain HTTP: the PIN, the token and everything the API returns can be read by anyone on the network. Use only a network you trust.",
+                checked = true,
+                onCheckedChange = actions.onToggleExposure,
+            )
+        } else {
+            TitleText("Reachable from other devices")
+            Hint("Only this device can reach the bridge. Allowing other devices uses plain HTTP: the PIN, the token and everything the API returns can be read by anyone on the network. Hold to allow it on a network you trust.")
+            HoldAction(label = "Hold to allow other devices", confirmLabel = "Allow other devices to reach the bridge", onConfirm = { actions.onToggleExposure(true) }, destructive = false)
+        }
         if (running) {
             KeyValueRow("Port", state.port.toString(), mono = true)
             Hint("A change to this setting applies when the bridge restarts.")

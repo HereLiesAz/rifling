@@ -50,7 +50,8 @@ class LogcatCollector(private val sessionStartEpochMillis: Long, private val max
 
     private val kept = ArrayList<LogcatEntry>()
     private var lastEpoch = Long.MIN_VALUE
-    private val seenAtLastEpoch = HashSet<String>()
+    /** How many lines of each kind were already kept at [lastEpoch], so a repeated dump adds only what is new and real repeats stay. */
+    private val seenAtLastEpoch = HashMap<String, Int>()
 
     /** True once [maxEntries] was reached and later lines were discarded. */
     var truncated: Boolean = false
@@ -64,15 +65,20 @@ class LogcatCollector(private val sessionStartEpochMillis: Long, private val max
         val candidates = LogcatParser.parse(rawLines)
             .filter { it.pid in targetPids && it.epochMillis >= sessionStartEpochMillis }
             .sortedBy { it.epochMillis }
+        // Two identical lines in one millisecond are two lines: within one dump they are counted, not collapsed.
+        val inThisDump = HashMap<String, Int>()
         for (p in candidates) {
             if (p.epochMillis < lastEpoch) continue
             val key = "${p.epochMillis}|${p.pid}|${p.tid}|${p.priority}|${p.tag}|${p.message}"
-            if (p.epochMillis == lastEpoch && key in seenAtLastEpoch) continue
             if (p.epochMillis > lastEpoch) {
                 lastEpoch = p.epochMillis
                 seenAtLastEpoch.clear()
+                inThisDump.clear()
             }
-            seenAtLastEpoch += key
+            val nth = (inThisDump[key] ?: 0) + 1
+            inThisDump[key] = nth
+            if (nth <= (seenAtLastEpoch[key] ?: 0)) continue
+            seenAtLastEpoch[key] = nth
             if (kept.size >= maxEntries) {
                 truncated = true
                 continue
