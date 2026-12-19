@@ -159,6 +159,10 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 throw e
             } catch (e: Exception) {
                 problem(if (building) PatchMessages.build(e) else PatchMessages.failure(subject, e))
+            } catch (e: OutOfMemoryError) {
+                problem("The device ran out of memory. Use a smaller APK, or do this step on a computer.")
+            } catch (e: LinkageError) {
+                problem("A library needed for this step could not be loaded (${e.javaClass.simpleName}).")
             } finally {
                 if (visible) _state.update { it.copy(busy = false, building = false, task = null) }
                 running.set(false)
@@ -308,7 +312,10 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             }
         }
         // If another operation was running the block never started: the passphrase must still not linger.
-        if (!started) passphrase.fill('\u0000')
+        if (!started) {
+            passphrase.fill('\u0000')
+            _state.update { it.copy(notice = notice(UiMessage.Kind.Attention, PatchMessages.BUSY)) }
+        }
     }
 
     fun saveApk(uri: Uri): Boolean = run("Could not save the patched APK", task = PatchTaskKind.Save) {

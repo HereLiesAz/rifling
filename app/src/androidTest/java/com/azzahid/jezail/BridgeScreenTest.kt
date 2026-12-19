@@ -2,6 +2,7 @@ package com.azzahid.jezail
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -86,6 +87,16 @@ class BridgeScreenTest {
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent { RiflingTheme(strict = true, onViolation = { violations += it }, content = content) }
+    }
+
+    /**
+     * A hold is not a tap: a plain click must do nothing (see the regenerate test), and the confirmation is the control's accessibility
+     * action, which is how a screen-reader user, and this test, confirm it.
+     */
+    private fun confirmHold(text: String, actionLabel: String) {
+        val actions = compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val action = actions.first { it.label == actionLabel }
+        compose.runOnUiThread { action.action() }
     }
 
     /** The screen is a lazy list: bring a control into composition before asserting on it. */
@@ -231,7 +242,7 @@ class BridgeScreenTest {
         show { BridgeScreen(state(), calls.actions()) }
         reveal("Hold to turn on")
         compose.onNodeWithText("Off").assertExists()
-        compose.onNodeWithText("Hold to turn on").performClick()
+        confirmHold("Hold to turn on", "Turn on debuggable mode")
         compose.runOnIdle { assertEquals(1, calls.debugOn) }
     }
 
@@ -256,7 +267,7 @@ class BridgeScreenTest {
         val calls = Calls()
         show { BridgeScreen(state(debug = DebugModeUi(DebugPhase.EnablePending)), calls.actions()) }
         reveal("Hold to restart")
-        compose.onNodeWithText("Hold to restart").performClick()
+        confirmHold("Hold to restart", "Restart the phone")
         compose.runOnIdle { assertEquals(1, calls.debugReboot) }
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(1, calls.debugOff) }

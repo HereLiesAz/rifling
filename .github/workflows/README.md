@@ -17,7 +17,7 @@ A grey unknown badge means no recorded outcome. No logs are stored in this READM
 
 ## How to read the table
 
-- **Local** means the workflow runs in this repository and the badge reports a real execution (Android CI: JVM tests, a debug build, an instrumented-test APK build, lint with an unsigned release-configuration build, and instrumented tests on an x86_64 emulator).
+- **Local** means the workflow runs in this repository and the badge reports a real execution (Android CI: JVM tests, a debug build, an instrumented-test APK build, lint with an unsigned release-configuration build). The instrumented tests on an x86_64 emulator run only when that job is started by hand.
 - **Central** means the workflow is bound to the controller in `HereLiesAz/workflows`: runs here are trackers of work done there, and the real log is on the `workflow-outcomes` branch. The release also runs a post-release APK smoke test (download, SHA-256 check, `apksigner verify`, install and launch on an emulator) defined in `HereLiesAz/workflows`.
 - A manual run of Android CI can set `emulator_matrix` to repeat the emulator tests on API 24, 29, 31, 34 and 36. Emulators on the runners are x86_64 only; arm64 devices are not covered by CI.
 - The `ci-report` action is pinned to a commit of `HereLiesAz/workflows`; bump it deliberately.

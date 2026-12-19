@@ -74,7 +74,7 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
         },
         onCopy = { label, text -> copyAndNotify(context, notice, label, text) },
         onToggleUpdateChecks = updates::setEnabled,
-        onCheckUpdates = { updates.checkNow { text -> if (text.startsWith("Could not")) notice.problem(text) else notice.done(text) } },
+        onCheckUpdates = { updates.checkNow { problem, text -> if (problem) notice.problem(text) else notice.done(text) } },
     )
 
     PublishMessage(

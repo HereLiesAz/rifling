@@ -10,13 +10,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /** A dotted numeric version such as 2.2.0.17. Compared part by part, a missing part counting as 0. */
-data class AppVersion(val parts: List<Int>) : Comparable<AppVersion> {
+data class AppVersion(val parts: List<Int>, val preRelease: Boolean = false) : Comparable<AppVersion> {
     override fun compareTo(other: AppVersion): Int {
         for (i in 0 until maxOf(parts.size, other.parts.size)) {
             val c = (parts.getOrElse(i) { 0 }).compareTo(other.parts.getOrElse(i) { 0 })
             if (c != 0) return c
         }
-        return 0
+        // 2.3.0-beta comes before 2.3.0.
+        return other.preRelease.compareTo(preRelease)
     }
 
     override fun toString() = parts.joinToString(".")
@@ -26,7 +27,7 @@ data class AppVersion(val parts: List<Int>) : Comparable<AppVersion> {
 
         /** The leading dotted number of [text] (so `2.2.0.17-debug` reads as 2.2.0.17), or null when there is none. */
         fun parse(text: String?): AppVersion? =
-            text?.trim()?.let { leading.find(it) }?.value?.split('.')?.map { it.toInt() }?.let(::AppVersion)
+            text?.trim()?.let { t -> leading.find(t)?.let { m -> m.value.split('.').map { it.toInt() }.let { p -> AppVersion(p, t.length > m.value.length && t[m.value.length] == '-') } } }
     }
 }
 
@@ -61,7 +62,7 @@ object UpdateCheck {
     const val INTERVAL_MILLIS = 12L * 60 * 60 * 1000
     const val MAX_NOTES = 1200
 
-    private val asset = Regex("^Rifling-(\\d+(?:\\.\\d+){1,5})-release\\.apk$")
+    private val asset = Regex("^Rifling-(\\d{1,6}(?:\\.\\d{1,6}){1,5})-release\\.apk$")
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Every usable published build in [body], an array of GitHub release objects. A malformed body gives an empty list, never a guess. */

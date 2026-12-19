@@ -239,7 +239,7 @@ class ApkPatcherTest {
             p += 46 + nameLen + extraLen + commentLen
         }
         assertEquals(0L, offsets.getValue("resources.arsc") % 4)
-        assertEquals(0L, offsets.getValue("lib/arm64-v8a/libx.so") % 4096)
+        assertEquals(0L, offsets.getValue("lib/arm64-v8a/libx.so") % 16384)
     }
 
     @Test

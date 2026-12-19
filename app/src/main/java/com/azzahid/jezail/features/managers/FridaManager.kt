@@ -1,7 +1,6 @@
 package com.azzahid.jezail.features.managers
 
 import android.content.Context
-import com.azzahid.jezail.core.api.serverBindHost
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.services.withRootFS
@@ -29,16 +28,17 @@ object FridaManager {
         FridaPin.abiFor(shell.run("getprop ro.product.cpu.abi").out.joinToString(" "))
             ?: error("No pinned Frida build for this device's ABI")
 
-    fun getCurrentVersion(): String? {
-        return runCatching {
-            val result = shell.run("${FridaCommands.quote(fridaBinaryPath.absolutePath)} --version")
-            if (result.isSuccess) {
-                result.out.firstOrNull()?.trim()
-            } else {
-                null
-            }
-        }.getOrNull()
-    }
+    /**
+     * The installed server's version, read without running it: a binary whose SHA-256 is the pinned digest is the pinned version, and
+     * anything else is reported as unverified. A status poll must never execute a file that has not been checked.
+     */
+    fun getCurrentVersion(): String? = runCatching {
+        val expected = FridaPin.builds[abi()]?.binarySha256 ?: return@runCatching null
+        val result = shell.run("sha256sum ${FridaCommands.quote(fridaBinaryPath.absolutePath)}")
+        if (!result.isSuccess) return@runCatching null
+        val actual = FridaPin.parseSha256Sum(result.out.joinToString(" ")) ?: return@runCatching null
+        if (FridaPin.matches(actual, expected)) FridaPin.VERSION else "unverified"
+    }.getOrNull()
 
     private suspend fun downloadAndInstall(context: Context) {
         val pinnedAbi = abi()
@@ -100,11 +100,11 @@ object FridaManager {
         verifyInstalledBinary(binary)
         val result = shell.run(
             "chmod +x ${FridaCommands.quote(binary.absolutePath)}",
-            FridaCommands.startCommand(binary.absolutePath, chosenPort, serverBindHost(Preferences.exposeLan))
+            FridaCommands.startCommand(binary.absolutePath, chosenPort, FridaCommands.LOOPBACK)
         )
         Audit.record(
             "frida.start", if (result.isSuccess) "success" else "failure",
-            mapOf("port" to chosenPort.toString(), "host" to serverBindHost(Preferences.exposeLan))
+            mapOf("port" to chosenPort.toString(), "host" to FridaCommands.LOOPBACK)
         )
         if (result.isSuccess) {
             // `nohup ... &` returns at once; wait briefly for the process to appear so its id can be tracked.

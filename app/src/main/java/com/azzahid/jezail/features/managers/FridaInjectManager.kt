@@ -24,6 +24,8 @@ object FridaInjectManager {
 
     /** The installed binary's SHA-256 matches the pin for this device. */
     fun isInstalledAndVerified(): Boolean = runCatching {
+        // Root-own and close the directory before the digest is read, so the file cannot be swapped between the check and the run.
+        runCatching { shell.run(FridaCommands.restrictInstallDirCommand(binaryPath.absolutePath)) }
         val expected = FridaPin.injectBuilds[abi()]?.binarySha256 ?: return@runCatching false
         val result = shell.run("sha256sum ${FridaCommands.quote(binaryPath.absolutePath)}")
         result.isSuccess && FridaPin.parseSha256Sum(result.out.joinToString(" "))?.let { FridaPin.matches(it, expected) } == true

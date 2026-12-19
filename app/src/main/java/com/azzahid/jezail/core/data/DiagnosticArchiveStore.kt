@@ -67,7 +67,9 @@ class DiagnosticArchiveStore(
         require(isValidId(sessionId)) { "Invalid session identifier" }
         val entries = readIndex()
         val existed = entries.any { it.sessionId == sessionId }
-        fileFor(sessionId).delete()
+        val file = fileFor(sessionId)
+        // A file that cannot be removed keeps its index entry, so what the archive lists is what it holds.
+        if (file.exists() && !file.delete()) throw java.io.IOException("The archived session could not be deleted")
         if (existed) writeIndex(entries.filterNot { it.sessionId == sessionId })
         return existed
     }

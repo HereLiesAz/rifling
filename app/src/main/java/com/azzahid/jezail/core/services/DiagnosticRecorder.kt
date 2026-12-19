@@ -67,6 +67,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     companion object {
         private const val MAX_LOG_PIDS = 8
+        private const val MAX_ATTACH_POLLS = 60
         private const val MAX_LOG_LINES_PER_POLL = 2000
         @Volatile private var instance: DiagnosticRecorder? = null
         fun get(application: Application): DiagnosticRecorder =
@@ -412,6 +413,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val capture = request.captureCalls?.let { FridaCaptureHub.get(application) }
         activeCapture = capture
         var captureAttempted = false
+        var attachPolls = 0
         publish(DiagnosticSession(
             packageName, startedEpoch,
             startedAtElapsedRealtimeMillis = started,
@@ -452,11 +454,16 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 if (capture != null && request.captureCalls != null) {
                     if (!captureAttempted) {
                         // Attach to the app's main process (the one named for the package) once it is running.
-                        val main = processes?.processes?.let { list -> list.firstOrNull { it.name == packageName } ?: list.firstOrNull() }
+                        // Only the process named for the package is attached; wait for it for up to a minute of samples.
+                        val main = processes?.processes?.firstOrNull { it.name == packageName }
+                        attachPolls++
                         if (main != null) {
                             captureAttempted = true
                             val refusal = withContext(Dispatchers.IO) { capture.start(main.pid, request.captureCalls, startedEpoch) { } }
                             if (refusal != null) _message.value = "Call capture did not start: $refusal"
+                        } else if (attachPolls >= MAX_ATTACH_POLLS) {
+                            captureAttempted = true
+                            _message.value = "Call capture did not start: the app's main process was not seen."
                         }
                     }
                     val (entries, truncated, dropped) = capture.collected()
@@ -481,7 +488,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 SamplingLoop(packageName, started, environment).run()
             } finally {
                 if (generation == currentGeneration) {
-                    _session.value?.takeUnless { it.stopped }?.let { publish(finishCalls(it).copy(stopped = true)) }
+                    // The sampling limit stops the session itself: the capture must still be ended and its last calls kept.
+                    _session.value?.let { s ->
+                        val finished = finishCalls(s)
+                        if (!s.stopped) publish(finished.copy(stopped = true)) else if (finished !== s) publish(finished)
+                    }
                 }
             }
         }
@@ -559,7 +570,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val (entries, truncated, dropped) = capture.collected()
         val notes = callNotes(capture)
         scope.launch(Dispatchers.IO) { runCatching { capture.stop() } }
-        return session.withCalls(entries, truncated, dropped, notes)
+        // A session the sampling limit already stopped still takes the capture's final view.
+        return if (session.stopped) {
+            if (session.calls == null) session else session.copy(calls = entries, callsTruncated = truncated, callsDropped = dropped, callNotes = notes)
+        } else session.withCalls(entries, truncated, dropped, notes)
     }
 
     /**
@@ -753,7 +767,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
                             )
                         }
                     }
-                    snapshot.copy(previousComparison = comparison)
+                    // What is served afterwards (MCP, the assistant) must be the redacted session, not the in-memory original.
+                    result.session.copy(previousComparison = comparison)
                 }
                 publish(exportedSession, exported = true)
                 archiveQuietly(exportedSession)

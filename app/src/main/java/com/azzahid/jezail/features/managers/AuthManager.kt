@@ -34,7 +34,7 @@ object AuthManager {
         MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
 
     fun generatePin(): String {
-        val pin = Random.nextInt(100000, 999999).toString()
+        val pin = (100000 + java.security.SecureRandom().nextInt(900000)).toString()
         Preferences.authPin = pin
         return pin
     }

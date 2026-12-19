@@ -12,7 +12,7 @@ The Jezail UI is a separate Flutter web project embedded within the APK during t
 ### Development Workflow
 1. Clone [`jezail_ui`](https://github.com/zahidaz/jezail_ui)
 2. Build using `flutter build web --release`
-3. Copy output files into `jezail/app/src/main/assets/web/`
+3. Copy output files into `app/src/main/assets/web/` (the build normally downloads the pinned web assets itself; do this only to test a local build of the web UI)
 4. Rebuild Jezail APK to embed updated UI
 
 Access the UI by navigating to:  

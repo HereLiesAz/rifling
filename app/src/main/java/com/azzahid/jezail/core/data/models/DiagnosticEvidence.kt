@@ -61,6 +61,8 @@ object DiagnosticCoverage {
             )
         } ?: EvidenceCoverage(EvidenceSource.LOGCAT, EvidenceStatus.UNAVAILABLE, note = "logcat capture not enabled"),
         session.calls?.let {
+            val failure = session.callNotes.orEmpty().firstOrNull { n -> n.startsWith("Capture failed") }
+            if (it.isEmpty() && failure != null) return@let EvidenceCoverage(EvidenceSource.CALLS, EvidenceStatus.UNAVAILABLE, note = failure)
             EvidenceCoverage(
                 EvidenceSource.CALLS, EvidenceStatus.COLLECTED, it.size,
                 "attached to the target's main process; Java methods you chose and network metadata only (no bodies); text redacted before saving" +

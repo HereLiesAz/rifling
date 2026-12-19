@@ -88,11 +88,13 @@ internal object ApkPatcher {
         val inputSha = sha256(input)
         val applied = ArrayList<AppliedPatch>()
         val staged = File.createTempFile("rifling-patch-", ".apk", output.absoluteFile.parentFile)
+        val existed = output.exists()
         try {
             ZipFile(input).use { zip -> rewrite(zip, patch, contents, staged, applied) }
             if (signing != null) sign(staged, output, signing, minSdk) else staged.copyTo(output, overwrite = true)
         } catch (e: Throwable) {
-            output.delete()
+            // A failed build removes only a partial file it started: an earlier good output is left alone.
+            if (!existed) output.delete()
             throw e
         } finally {
             staged.delete()
@@ -309,7 +311,7 @@ internal object ApkPatcher {
 
     private fun alignmentFor(name: String, method: Int) = when {
         method != ZipEntry.STORED -> 0
-        name.endsWith(".so") -> 4096
+        name.endsWith(".so") -> 16384
         else -> 4
     }
 

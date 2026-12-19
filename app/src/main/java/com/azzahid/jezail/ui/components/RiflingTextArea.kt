@@ -42,7 +42,7 @@ fun RiflingTextArea(
         ) {
             BasicTextField(
                 value = value,
-                onValueChange = { if (it.length <= maxLength) onValueChange(it) },
+                onValueChange = { onValueChange(it.take(maxLength)) },
                 textStyle = RiflingType.Body.copy(color = RiflingPalette.OnSurface),
                 cursorBrush = SolidColor(RiflingPalette.OnSurface),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },

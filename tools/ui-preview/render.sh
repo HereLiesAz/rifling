@@ -25,6 +25,6 @@ while IFS= read -r f; do sources+=("$f"); done < <(find src -name '*.kt')
 
 rm -rf build/classes && mkdir -p build/classes build/png
 java -cp "$compiler_cp" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect \
-  -Xplugin="$plugin" -cp "$libs" -d build/classes -jvm-target 17 "${sources[@]}" 2>&1 | grep -v "^Picked up" || true
+  -Xplugin="$plugin" -cp "$libs" -d build/classes -jvm-target 17 "${sources[@]}" 2>&1 | grep -v "^Picked up"
 java -Djava.awt.headless=true -cp "build/classes:$libs" "${1:-PreviewKt}" 2>&1 | grep -v "^Picked up"
 echo "PNGs in $here/build/png"

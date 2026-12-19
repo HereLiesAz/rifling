@@ -110,7 +110,10 @@ internal fun isRequestOriginAllowed(origin: String?, host: String?): Boolean {
 
 /** Allowed requests that are audited: every state-changing call and the explicit Frida lifecycle routes. */
 internal fun isAuditedOperation(method: String, path: String): Boolean =
-    path.startsWith("/api/") && (method != "GET" || path in auditedGetPaths)
+    path.startsWith("/api/") && (method != "GET" || path in auditedGetPaths || auditedGetPrefixes.any { path.startsWith(it) })
+
+/** Reads of another app's private data and of the file system are privileged too: they are audited like writes. */
+private val auditedGetPrefixes = listOf("/api/files", "/api/appdata", "/api/keys", "/api/certs", "/api/clipboard")
 
 private val auditedGetPaths = setOf("/api/frida/start", "/api/frida/stop", "/api/frida/install", "/api/frida/update")
 

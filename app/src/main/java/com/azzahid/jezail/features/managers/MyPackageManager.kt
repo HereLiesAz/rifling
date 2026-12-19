@@ -705,6 +705,8 @@ object MyPackageManager {
                 zip.entries().asSequence().forEach { entry ->
                     if (!entry.isDirectory) {
                         val outFile = File(tempDir, entry.name)
+                        // An entry name is the archive's own text: it may not leave the temp directory.
+                        require(outFile.canonicalPath.startsWith(tempDir.canonicalPath + File.separator)) { "Unsafe entry name in XAPK: ${entry.name.take(80)}" }
                         outFile.parentFile?.mkdirs()
                         zip.getInputStream(entry).use { input ->
                             outFile.outputStream().use { output -> input.copyTo(output) }
@@ -726,9 +728,13 @@ object MyPackageManager {
                         val installPath = expansion["install_path"] as? String
                         if (installPath != null) {
                             val src = File(tempDir, file)
+                            require(src.canonicalPath.startsWith(tempDir.canonicalPath + File.separator)) { "Unsafe expansion file in XAPK" }
+                            // The destination is the archive's own text and is copied as root: only an app's OBB or data folder is allowed.
+                            require(XapkPaths.isAllowedInstallPath(installPath, pkg)) { "Refusing expansion install path: ${installPath.take(80)}" }
                             if (src.exists()) {
-                                Shell.cmd("mkdir -p '${File(installPath).parent}'").exec()
-                                Shell.cmd("cp '${src.absolutePath}' '$installPath'").exec()
+                                val q = com.azzahid.jezail.features.managers.FridaCommands::quote
+                                Shell.cmd("mkdir -p ${q(File(installPath).parent!!)}").exec()
+                                Shell.cmd("cp ${q(src.absolutePath)} ${q(installPath)}").exec()
                             }
                         }
                     }

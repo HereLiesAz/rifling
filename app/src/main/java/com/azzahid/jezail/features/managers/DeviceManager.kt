@@ -622,7 +622,9 @@ object DeviceManager {
     }
 
     fun startLogcatProcess(buffer: String = "main", filter: String? = null): Process {
-        val sanitizedBuffer = sanitizeShellArg(buffer)
+        // A log buffer is a short lowercase name; anything else is refused rather than quoted.
+        require(Regex("^[a-z]{1,16}(,[a-z]{1,16}){0,5}$").matches(buffer)) { "Invalid log buffer" }
+        val sanitizedBuffer = buffer
         val cmd = if (filter != null) {
             "logcat -v threadtime -b $sanitizedBuffer | grep '${sanitizeShellArg(filter)}'"
         } else {

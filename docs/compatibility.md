@@ -2,7 +2,7 @@
 
 See also [capability status](capability-status.md) for the audit matrix against the current code.
 
-This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a device or emulator beyond three observations: the published release APK installs, launches and stays up on an x86_64 emulator (post-release smoke test, 2.0.10); the few instrumented tests pass on an API 34 x86_64 emulator; and the owner's screenshots of the app running on a rooted device (2026-12-15) show the main screen rendering with services stopped until root is granted.** Unit tests run in CI on the JVM; instrumented tests run in CI on one x86_64 emulator (API 34) and are few (see the capability audit's completion protocol).
+This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a device or emulator beyond three observations: the published release APK installs, launches and stays up on an x86_64 emulator (post-release smoke test, 2.0.10); the few instrumented tests pass on an API 34 x86_64 emulator; and the owner's screenshots of the app running on a rooted device (2026-12-15) show the Bridge screen rendering with services stopped until root is granted.** Unit tests run in CI on the JVM. Instrumented tests run only when the `emulator-test` job is started by hand (on API 34, or API 24 to 36 with `emulator_matrix`); they do not run on pushes or pull requests, and the current screen tests have never run in CI.
 
 ## Build configuration
 
@@ -10,14 +10,14 @@ This page states what the build configuration and the code support, and what has
 |---|---|---|
 | minSdk / targetSdk / compileSdk | 24 / 36 / 37 | `app/build.gradle.kts` |
 | Native library ABIs (`rifling_llama`) | `arm64-v8a`, `x86_64` | `abiFilters` |
-| Other ABIs (`armeabi-v7a`, `x86`) | App installs; local inference is unavailable; Frida is refused | no native build, no pinned Frida build |
+| Other ABIs (`armeabi-v7a`, `x86`) | Not supported: the APK ships only `arm64-v8a` and `x86_64` native libraries, so Android refuses to install it (INSTALL_FAILED_NO_MATCHING_ABIS) | no native build, no pinned Frida build |
 | Root | Required for the HTTP server controls, ADB, Frida and most inherited tooling | libsu |
 
 ## Supported-matrix status
 
 | Android version | arm64-v8a | x86_64 | Verified |
 |---|---|---|---|
-| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | Green once on `main` (7f908b9): the Android CI `emulator-test` job runs the instrumented tests on an x86_64 emulator (API 34 on pushes and pull requests; API 24, 29, 31, 34 and 36 on a manual run with `emulator_matrix`). The instrumented tests are few, so the pass proves little. arm64 is not covered by CI at all. |
+| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | Not run in CI on pushes or pull requests. The `emulator-test` job is manual (API 34, or API 24, 29, 31, 34 and 36 with `emulator_matrix`); it last passed on `main` at 7f908b9, before the current screens existed. arm64 is not covered by CI at all. |
 
 ## What each target build type can provide
 

@@ -139,7 +139,7 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         operation = viewModelScope.launch {
             try {
                 LocalModelStore.install(getApplication(), asset) { done, total ->
-                    if (total > 0) _state.value = _state.value.copy(installProgress = (done.toFloat() / total).coerceIn(0f, 1f))
+                    if (total > 0) _state.update { it.copy(installProgress = (done.toFloat() / total).coerceIn(0f, 1f)) }
                 }
                 _state.value = _state.value.copy(localReady = true, notice = notice(UiMessage.Kind.Done, "Model weights downloaded and verified."))
             } catch (e: CancellationException) {

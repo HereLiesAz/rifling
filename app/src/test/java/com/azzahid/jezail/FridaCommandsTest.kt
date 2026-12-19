@@ -112,7 +112,7 @@ class FridaCommandsTest {
     }
 
     @Test fun `the install directory restriction touches only the two directories under the tmp root`() {
-        assertEquals("chmod 700 '/data/local/tmp/.jezail' '/data/local/tmp/.jezail/frida'",
+        assertEquals("chown 0:0 '/data/local/tmp/.jezail' '/data/local/tmp/.jezail/frida' && chmod 700 '/data/local/tmp/.jezail' '/data/local/tmp/.jezail/frida'",
             FridaCommands.restrictInstallDirCommand("/data/local/tmp/.jezail/frida/frida-server"))
         for (bad in listOf("/system/bin/frida-server", "/data/local/tmp/frida-server", "/data/local/tmp/../../system/x/y")) {
             org.junit.Assert.assertThrows(bad, IllegalArgumentException::class.java) { FridaCommands.restrictInstallDirCommand(bad) }
