@@ -30,6 +30,7 @@
 | Audit finding | Now | Evidence |
 |---|---|---|
 | HTTP server auto-starts; authentication defaults off | Fixed in code | Starts only on request (or at boot if enabled); loopback unless LAN is turned on; authentication cannot be turned off (`ServerExposureTest`, `NoAuthOffSwitchTest`). |
+| Plain HTTP on the network | Fixed in code | With "Reachable from other devices" on, the bridge serves HTTPS only (`BridgeTls`): a P-256 self-signed certificate made on the device, stored in app-private storage, renewed 30 days before expiry. The fingerprint is shown on the Bridge screen. Not verified with a real browser or on a device; the Flutter web UI's own WebSocket and fetch URLs over HTTPS are untested. |
 | Frida listens on all interfaces | Fixed in code | Always loopback now, whatever the LAN switch says; stop by confirmed process id (`FridaManagerTest`). Loopback is still reachable by any app on the device, since the Frida server has no authentication: call capture uses the on-device injector, which needs no listener. |
 | Frida installation lacks integrity verification | Fixed in code | Pinned 17.31.1 with SHA-256 for arm64 and x86_64, checked before install and before every start. The digests were computed from the official assets, not cross-checked independently. |
 | Broad CORS with credentials | Fixed in code | CORS removed; foreign Origin and non-IP Host refused; `SameSite=Strict` cookie (`AllRoutesRequireAuthTest`). |

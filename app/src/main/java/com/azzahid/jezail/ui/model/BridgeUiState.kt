@@ -39,4 +39,6 @@ data class BridgeUiState(
     val adb: AdbUi,
     val frida: FridaUi,
     val debug: DebugModeUi = DebugModeUi(),
+    /** SHA-256 fingerprint of the bridge's own certificate while it is served over TLS, for the person to check; null otherwise. */
+    val tlsFingerprint: String? = null,
 )

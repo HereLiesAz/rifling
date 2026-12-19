@@ -25,7 +25,8 @@ class ServerAddressTest {
     @Test fun lanBindShowsTheDeviceAddress() {
         assertEquals("192.168.1.20", ServerAddress.reachable(ALL_INTERFACES_HOST, lan))
         assertEquals("192.168.1.20:9000", ServerAddress.notificationText(true, ALL_INTERFACES_HOST, 9000, lan))
-        assertEquals("http://192.168.1.20:9000", ServerAddress.status(true, ALL_INTERFACES_HOST, 9000, lan).url)
+        assertEquals("https://192.168.1.20:9000", ServerAddress.status(true, ALL_INTERFACES_HOST, 9000, lan).url)
+        assertEquals("http://127.0.0.1:9000", ServerAddress.status(true, LOOPBACK_HOST, 9000, never).url)
     }
 
     @Test fun stoppedServerHasNoUrlAndNoReachabilityClaim() {

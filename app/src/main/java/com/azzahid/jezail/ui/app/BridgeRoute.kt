@@ -29,7 +29,7 @@ fun BridgeRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val debugVm: DebugModeViewModel = viewModel()
     val debug by debugVm.state.collectAsState()
     LaunchedEffect(Unit) { debugVm.refresh() }
-    val state = remember(model, debug) { model.ui().copy(debug = debug) }
+    val state = remember(model, debug) { model.ui().copy(debug = debug, tlsFingerprint = com.azzahid.jezail.core.data.Preferences.bridgeTlsSha256.takeIf { model.runningExposed == true && it.isNotEmpty() }) }
     val context = LocalContext.current
     val notice = rememberTransientNotice()
 

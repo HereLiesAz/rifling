@@ -15,11 +15,14 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.azzahid.jezail.MainActivity
+import com.azzahid.jezail.core.api.ALL_INTERFACES_HOST
+import com.azzahid.jezail.core.api.BridgeTls
 import com.azzahid.jezail.core.api.LOOPBACK_HOST
 import com.azzahid.jezail.core.api.buildServer
 import com.azzahid.jezail.core.api.serverBindHost
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.Preferences
+import java.io.File
 import com.azzahid.jezail.core.utils.getLocalIpAddress
 import com.azzahid.jezail.features.managers.AuthManager
 import com.azzahid.jezail.features.managers.FridaManager
@@ -95,7 +98,12 @@ class HttpServerService : Service() {
         val host = serverBindHost(Preferences.exposeLan)
         AuthManager.ensureProvisioned()
         try {
-            httpServer = buildServer(port, host).apply { start() }
+            // Off the device itself the server is HTTPS, with a certificate made on this device for this installation.
+            val tls = if (host == ALL_INTERFACES_HOST) {
+                if (Preferences.bridgeTlsPassword.isEmpty()) Preferences.bridgeTlsPassword = String(BridgeTls.newPassword())
+                BridgeTls.ensure(File(filesDir, "tls"), Preferences.bridgeTlsPassword.toCharArray()).also { Preferences.bridgeTlsSha256 = it.sha256 }
+            } else null
+            httpServer = buildServer(port, host, tls).apply { start() }
             bindHost = host
             Audit.record("server.start", "success", mapOf("host" to host, "port" to port.toString()))
             isServerRunning = true

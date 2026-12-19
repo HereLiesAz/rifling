@@ -130,7 +130,7 @@ adb install -g -r Rifling-<version>-release.apk
 
 Launch the app and start the bridge from the Bridge screen (port **8080**). Nothing starts automatically; "Start at boot" is an explicit opt-in under Startup and tools.
 
-The server listens on **loopback only** by default. Reach it from a computer with `adb forward tcp:8080 tcp:8080` and `http://localhost:8080/`, or turn on "Reachable from other devices" under Network on the Bridge screen (applies on the next server start) to use `http://<device-ip>:8080/`. That address is plain HTTP: the PIN, the token and everything the API returns cross the network unencrypted, so use it only on a network you trust. The MCP endpoint is never reachable from the network. Requests must address the device by IP or `localhost` (a DNS name as Host is refused) and cross-origin requests are refused.
+The server listens on **loopback only** by default. Reach it from a computer with `adb forward tcp:8080 tcp:8080` and `http://localhost:8080/`, or turn on "Reachable from other devices" under Network on the Bridge screen (applies on the next server start) to use `https://<device-ip>:8080/`. Off the device itself the bridge speaks HTTPS only, with a self-signed certificate that is made on the device for this installation (a fresh P-256 key that exists nowhere else). Browsers warn about it the first time: continue only if the SHA-256 fingerprint matches the one the Bridge screen shows, or give curl the certificate with `--pinnedpubkey` or `-k` after checking it. The MCP endpoint is never reachable from the network. Requests must address the device by IP or `localhost` (a DNS name as Host is refused) and cross-origin requests are refused.
 
 ### Access
 
