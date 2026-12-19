@@ -298,7 +298,7 @@ class BridgeRepositoryTest {
         runCurrent()
         r.board.publish(ServerState.Running("0.0.0.0", 9090))
         runCurrent()
-        assertEquals("http://192.168.1.20:9090", r.model.address)
+        assertEquals("https://192.168.1.20:9090", r.model.address)
         assertEquals(true, r.model.runningExposed)
     }
 

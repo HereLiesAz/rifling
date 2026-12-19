@@ -28,8 +28,20 @@ class ServerExposureTest {
 
     @Test
     fun builtServerBindsAllInterfacesOnlyWhenAskedExplicitly() {
-        val hosts = buildServer(port = 0, host = serverBindHost(true)).engineConfig.connectors.map { it.host }
-        assertEquals(listOf(ALL_INTERFACES_HOST), hosts)
+        val dir = java.nio.file.Files.createTempDirectory("tls").toFile()
+        try {
+            val tls = com.azzahid.jezail.core.api.BridgeTls.ensure(dir, "pw".toCharArray())
+            val connectors = buildServer(port = 0, host = serverBindHost(true), tls = tls).engineConfig.connectors
+            assertEquals(listOf(ALL_INTERFACES_HOST), connectors.map { it.host })
+            assertTrue("the network is served over TLS only", connectors.all { it is io.ktor.server.engine.EngineSSLConnectorConfig })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun plainHttpIsNeverOfferedOffTheDevice() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { buildServer(port = 0, host = ALL_INTERFACES_HOST) }
     }
 
     @Test

@@ -165,13 +165,18 @@ private fun NetworkSection(state: BridgeUiState, actions: BridgeActions) {
         if (state.exposed) {
             SwitchRow(
                 title = "Reachable from other devices",
-                hint = "Any device on this network can reach the bridge. The connection is plain HTTP: the PIN, the token and everything the API returns can be read by anyone on the network. Use only a network you trust.",
+                hint = "Any device on this network can reach the bridge, over HTTPS with a certificate made on this device. The PIN and token still protect it.",
                 checked = true,
                 onCheckedChange = actions.onToggleExposure,
             )
+            state.tlsFingerprint?.let { fingerprint ->
+                Hint("A browser warns about this certificate the first time, because no authority signed it. Continue only if its SHA-256 fingerprint matches this one.")
+                MonoText(fingerprint)
+                RiflingOffer("Copy the certificate fingerprint", OfferLabels("Copy fingerprint"), { actions.onCopy("Certificate fingerprint", fingerprint) })
+            }
         } else {
             TitleText("Reachable from other devices")
-            Hint("Only this device can reach the bridge. Allowing other devices uses plain HTTP: the PIN, the token and everything the API returns can be read by anyone on the network. Hold to allow it on a network you trust.")
+            Hint("Only this device can reach the bridge. Allowing other devices lets anyone on the network try to pair, over HTTPS with a certificate made on this device. Hold to allow it.")
             HoldAction(label = "Hold to allow other devices", confirmLabel = "Allow other devices to reach the bridge", onConfirm = { actions.onToggleExposure(true) }, destructive = false)
         }
         if (running) {

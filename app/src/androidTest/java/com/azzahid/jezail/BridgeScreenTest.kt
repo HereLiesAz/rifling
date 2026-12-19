@@ -218,8 +218,9 @@ class BridgeScreenTest {
 
     @Test fun anExposedBridgeWarnsOfPlainHttpAndTurnsOffWithOneTap() {
         val calls = Calls()
-        show { BridgeScreen(state(exposed = true), calls.actions()) }
+        show { BridgeScreen(state(exposed = true).copy(tlsFingerprint = "AB:CD:EF"), calls.actions()) }
         reveal("Reachable from other devices")
+        compose.onNodeWithText("AB:CD:EF").assertExists()
         compose.onNodeWithContentDescription("Reachable from other devices").performClick()
         compose.runOnIdle { assertEquals(listOf(false), calls.exposure) }
     }

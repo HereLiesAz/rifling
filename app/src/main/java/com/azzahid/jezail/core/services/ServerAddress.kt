@@ -13,6 +13,9 @@ object ServerAddress {
     fun reachable(bindHost: String, deviceIp: () -> String): String =
         if (bindHost == ALL_INTERFACES_HOST) deviceIp() else bindHost
 
+    /** The network is only ever served over TLS; the device itself over plain HTTP. */
+    fun scheme(bindHost: String): String = if (bindHost == ALL_INTERFACES_HOST) "https" else "http"
+
     fun notificationText(running: Boolean, bindHost: String, port: Int, deviceIp: () -> String): String =
         if (running) "${reachable(bindHost, deviceIp)}:$port" else "Stopped"
 
@@ -22,7 +25,7 @@ object ServerAddress {
             isRunning = running,
             port = port,
             ipAddress = address,
-            url = if (running) "http://$address:$port" else null
+            url = if (running) "${scheme(bindHost)}://$address:$port" else null
         )
     }
 }

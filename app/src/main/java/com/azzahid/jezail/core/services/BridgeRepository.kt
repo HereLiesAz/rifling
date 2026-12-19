@@ -193,7 +193,7 @@ class BridgeRepository(
     }
 
     private suspend fun addressOf(running: ServerState.Running): String =
-        withContext(io) { "http://${ServerAddress.reachable(running.bindHost, deviceIp)}:${running.port}" }
+        withContext(io) { "${ServerAddress.scheme(running.bindHost)}://${ServerAddress.reachable(running.bindHost, deviceIp)}:${running.port}" }
 
     // Root and provisioning ------------------------------------------------------------------------------------------
 

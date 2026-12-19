@@ -22,6 +22,8 @@ object Preferences {
     private const val KEY_UPDATE_CHECKS = "update_checks_enabled"
     private const val KEY_UPDATE_LAST = "update_last_check"
     private const val KEY_UPDATE_SKIPPED = "update_skipped_version"
+    private const val KEY_TLS_PASSWORD = "bridge_tls_password"
+    private const val KEY_TLS_SHA256 = "bridge_tls_sha256"
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -105,4 +107,14 @@ object Preferences {
     var updateSkippedVersion: String
         get() = prefs.getString(KEY_UPDATE_SKIPPED, "") ?: ""
         set(value) = prefs.edit().putString(KEY_UPDATE_SKIPPED, value).apply()
+
+    /** Protects the bridge's TLS key store file; random, made on first use, kept in the app's private data. */
+    var bridgeTlsPassword: String
+        get() = prefs.getString(KEY_TLS_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TLS_PASSWORD, value).apply()
+
+    /** SHA-256 fingerprint of the bridge's certificate, for showing to the person who must check it. Empty before one exists. */
+    var bridgeTlsSha256: String
+        get() = prefs.getString(KEY_TLS_SHA256, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TLS_SHA256, value).apply()
 }
