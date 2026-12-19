@@ -106,11 +106,13 @@ class FridaManagerTest {
     }
 
     @Test
-    fun `network exposure is the only way to listen on all interfaces`() {
+    fun `the unauthenticated server never listens off loopback, whatever the network switch says`() {
         every { Preferences.exposeLan } returns true
         FridaManager.shell = installed()
         FridaManager.start()
-        assertTrue(commands.single { it.startsWith("nohup") }.contains("-l 0.0.0.0:27042"))
+        val launch = commands.single { it.startsWith("nohup") }
+        assertTrue(launch.contains("-l 127.0.0.1:27042"))
+        assertTrue(!launch.contains("0.0.0.0"))
     }
 
     @Test
@@ -190,7 +192,7 @@ class FridaManagerTest {
     @Test fun `start restricts the install directory before it verifies and launches`() {
         FridaManager.shell = installed()
         FridaManager.start()
-        val restrict = commands.indexOfFirst { it.startsWith("chmod 700") }
+        val restrict = commands.indexOfFirst { it.startsWith("chown 0:0") && it.contains("chmod 700") }
         val verify = commands.indexOfFirst { it.startsWith("sha256sum") }
         val launch = commands.indexOfFirst { it.startsWith("nohup") }
         assertTrue(restrict in 0 until verify && verify < launch)
