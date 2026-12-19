@@ -214,4 +214,14 @@ class AuthManagerTest {
             AuthManager.onRevoked = previous
         }
     }
+
+    @Test
+    fun oneClientsLockoutDoesNotLockOthers() {
+        val pin = AuthManager.generatePin()
+        repeat(AuthManager.MAX_PIN_FAILURES) { AuthManager.pair("bad$it", peer = "10.0.0.9") }
+        assertTrue(AuthManager.isLockedOut("10.0.0.9"))
+        assertFalse(AuthManager.isLockedOut("10.0.0.10"))
+        assertNotNull(AuthManager.pair(pin, peer = "10.0.0.10"))
+        assertNull("the locked peer is refused even with the right PIN", AuthManager.pair(pin, peer = "10.0.0.9"))
+    }
 }

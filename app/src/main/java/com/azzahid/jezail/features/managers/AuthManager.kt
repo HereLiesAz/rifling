@@ -17,6 +17,7 @@ object AuthManager {
 
     const val MAX_PIN_FAILURES = 5
     const val LOCKOUT_MILLIS = 60_000L
+    private const val MAX_TRACKED_PEERS = 256
 
     /** Replaceable in tests. */
     internal var clock: () -> Long = System::currentTimeMillis
@@ -27,8 +28,12 @@ object AuthManager {
      */
     internal var onRevoked: () -> Unit = { FridaManager.stopInBackground() }
 
-    private var pinFailures = 0
-    private var lockedUntilMillis = 0L
+    /** Wrong-PIN counts and lockouts are kept per peer address, so one noisy client cannot lock every other one out of pairing. */
+    private class Throttle(var failures: Int = 0, var lockedUntil: Long = 0L)
+    private val throttles = object : LinkedHashMap<String, Throttle>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Throttle>?) = size > MAX_TRACKED_PEERS
+    }
+    private fun throttle(peer: String) = throttles.getOrPut(peer) { Throttle() }
 
     private fun constantTimeEquals(a: String, b: String): Boolean =
         MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
@@ -47,27 +52,28 @@ object AuthManager {
 
     /** True while pairing is locked out after repeated wrong PINs. */
     @Synchronized
-    fun isLockedOut(): Boolean = clock() < lockedUntilMillis
+    fun isLockedOut(peer: String = ""): Boolean = clock() < (throttles[peer]?.lockedUntil ?: 0L)
 
     @Synchronized
-    fun pair(pin: String): String? {
+    fun pair(pin: String, peer: String = ""): String? {
         val now = clock()
-        if (now < lockedUntilMillis) {
+        val t = throttle(peer)
+        if (now < t.lockedUntil) {
             Audit.record("auth.pair", "denied-locked-out")
             return null
         }
         val expected = Preferences.authPin
         if (expected.isEmpty() || !constantTimeEquals(pin, expected)) {
-            if (++pinFailures >= MAX_PIN_FAILURES) {
-                lockedUntilMillis = now + LOCKOUT_MILLIS
-                pinFailures = 0
+            if (++t.failures >= MAX_PIN_FAILURES) {
+                t.lockedUntil = now + LOCKOUT_MILLIS
+                t.failures = 0
                 Audit.record("auth.pair", "lockout-started", mapOf("seconds" to (LOCKOUT_MILLIS / 1000).toString()))
             } else {
                 Audit.record("auth.pair", "denied-wrong-pin")
             }
             return null
         }
-        pinFailures = 0
+        t.failures = 0
         // One token is shared by every paired client (decided 2026-12-15): pairing again must not silently end another
         // client's session. Only regeneratePin() revokes it.
         val existing = Preferences.authToken
@@ -92,8 +98,7 @@ object AuthManager {
     fun regeneratePin() {
         generatePin()
         Preferences.authToken = ""
-        pinFailures = 0
-        lockedUntilMillis = 0L
+        throttles.clear()
         Audit.record("auth.revoke", "success", mapOf("reason" to "pin regenerated"))
         onRevoked()
     }

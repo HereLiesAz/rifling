@@ -147,4 +147,13 @@ class LogcatTest {
         assertTrue(entries.all { it.source == EvidenceSource.LOGCAT })
         assertEquals(listOf("I", "W"), entries.map { it.kind })
     }
+
+    @Test
+    fun `identical lines in one millisecond are kept, and a repeated dump adds nothing`() {
+        val l = line(1700000000, 123, 5, 6, "I", "T", "spam")
+        val c = LogcatCollector(1_699_999_000_000L)
+        assertEquals(2, c.accept(listOf(l, l), setOf(5)).size)
+        assertEquals("the same dump again adds nothing", 0, c.accept(listOf(l, l), setOf(5)).size)
+        assertEquals("a third copy in a later dump is new", 1, c.accept(listOf(l, l, l), setOf(5)).size)
+    }
 }

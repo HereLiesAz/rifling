@@ -209,9 +209,19 @@ class BridgeScreenTest {
         val calls = Calls()
         show { BridgeScreen(state(exposed = false), calls.actions()) }
         reveal("Reachable from other devices")
-        compose.onNodeWithText("Only this device can reach the bridge.").assertExists()
-        compose.onNodeWithContentDescription("Reachable from other devices").performClick()
+        reveal("Hold to allow other devices")
+        compose.onNodeWithText("Hold to allow other devices").performClick() // a tap is not a hold
+        compose.runOnIdle { assertEquals(emptyList<Boolean>(), calls.exposure) }
+        confirmHold("Hold to allow other devices", "Allow other devices to reach the bridge")
         compose.runOnIdle { assertEquals(listOf(true), calls.exposure) }
+    }
+
+    @Test fun anExposedBridgeWarnsOfPlainHttpAndTurnsOffWithOneTap() {
+        val calls = Calls()
+        show { BridgeScreen(state(exposed = true), calls.actions()) }
+        reveal("Reachable from other devices")
+        compose.onNodeWithContentDescription("Reachable from other devices").performClick()
+        compose.runOnIdle { assertEquals(listOf(false), calls.exposure) }
     }
 
     @Test fun whileRunningThePortIsReadOnlyAndARestartIsOffered() {
