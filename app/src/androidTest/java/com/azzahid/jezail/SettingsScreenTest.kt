@@ -156,7 +156,7 @@ class SettingsScreenTest {
         val calls = Calls()
         show { SettingsScreen(state(address = "http://192.168.1.20:8080"), calls.actions()) }
         reveal("http://192.168.1.20:8080/api/swagger")
-        compose.onNodeWithText("http://192.168.1.20:8080/api/mcp").assertExists()
+        compose.onNodeWithText("http://127.0.0.1:8080/api/mcp").assertExists()
         compose.onAllNodesWithText("Copy")[0].performClick()
         compose.runOnIdle { assertEquals(listOf("Web interface" to "http://192.168.1.20:8080"), calls.copies) }
     }

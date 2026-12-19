@@ -12,8 +12,8 @@ import java.util.zip.ZipFile
 
 /** Read-only verification of supplied APKs through Android's official apksig implementation. */
 internal object ApkSignatureInspector {
-    private const val MAX_ZIP_ENTRIES = 4096
-    private const val MAX_DECLARED_EXPANDED_BYTES = 256L * 1024 * 1024
+    private const val MAX_ZIP_ENTRIES = 10_000
+    private const val MAX_DECLARED_EXPANDED_BYTES = 512L * 1024 * 1024
 
     /**
      * Check one platform API rather than extrapolating a device result across Android releases.

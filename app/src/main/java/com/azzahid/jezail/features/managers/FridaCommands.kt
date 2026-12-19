@@ -33,6 +33,9 @@ internal object FridaCommands {
     /** Single-quote [value] for a POSIX shell. */
     fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
+    /** The only address the Frida server is ever bound to: it has no authentication, so it is never put on the network. */
+    const val LOOPBACK = LOOPBACK_HOST
+
     /** Listens on loopback unless the caller explicitly passes [ALL_INTERFACES_HOST]. */
     fun startCommand(binaryPath: String, port: Int, host: String = LOOPBACK_HOST): String {
         require(host == LOOPBACK_HOST || host == ALL_INTERFACES_HOST) { "Unsupported listen address" }
@@ -48,7 +51,8 @@ internal object FridaCommands {
         val dir = binaryPath.substringBeforeLast('/')
         val parent = dir.substringBeforeLast('/')
         require(dir.startsWith("/data/local/tmp/") && parent.startsWith("/data/local/tmp/")) { "Unexpected install location" }
-        return "chmod 700 ${quote(parent)} ${quote(dir)}"
+        // Root-owned as well as private: a directory the shell user created first would stay theirs under a bare chmod.
+        return "chown 0:0 ${quote(parent)} ${quote(dir)} && chmod 700 ${quote(parent)} ${quote(dir)}"
     }
 
     /** Extended-regex matching only a process running exactly [binaryPath] (any arguments). */

@@ -135,12 +135,12 @@ private fun ConnectSection(state: BridgeUiState, actions: BridgeActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Hint("Pairing PIN")
-                    MonoText(if (revealed) state.pin else "••••••", style = RiflingType.MonoLarge)
+                    MonoText(if (state.pin.isEmpty()) "Not ready" else if (revealed) state.pin else "••••••", style = RiflingType.MonoLarge)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RiflingOffer("Show or hide the PIN", OfferLabels(if (revealed) "Hide PIN" else "Show PIN"), { revealed = !revealed })
-                RiflingOffer("Copy the PIN", OfferLabels("Copy PIN"), { actions.onCopy("Pairing PIN", state.pin) })
+                RiflingOffer("Show or hide the PIN", OfferLabels(if (revealed) "Hide PIN" else "Show PIN"), { revealed = !revealed }, blocked = state.pin.isEmpty())
+                RiflingOffer("Copy the PIN", OfferLabels("Copy PIN"), { actions.onCopy("Pairing PIN", state.pin) }, blocked = state.pin.isEmpty())
             }
             Hint("MCP clients need the bearer token that the pairing page returns.")
             RegeneratePin(actions.onRegeneratePin)

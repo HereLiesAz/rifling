@@ -96,6 +96,9 @@ enum class RecordTab(val label: String) { Record("Record"), Review("Review"), Hi
 fun RecordScreen(state: RecordUiState, actions: RecordActions, modifier: Modifier = Modifier, initialTab: RecordTab? = null, expandEvidence: Boolean = false) {
     val recorded = state.phase in setOf(RecordPhase.Stopped, RecordPhase.Exporting, RecordPhase.Exported)
     var tab by rememberSaveable(recorded) { mutableStateOf(initialTab ?: if (recorded) RecordTab.Review else RecordTab.Record) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var appFilter by rememberSaveable { mutableStateOf(AppFilter.All) }
+    val pick = PickControls(query, { query = it }, appFilter, { appFilter = it })
     Column(modifier.fillMaxSize()) {
         ConveySegmentedControl(
             options = RecordTab.entries,
@@ -113,7 +116,7 @@ fun RecordScreen(state: RecordUiState, actions: RecordActions, modifier: Modifie
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when (tab) {
-                RecordTab.Record -> recordTab(state, actions)
+                RecordTab.Record -> recordTab(state, actions, pick)
                 RecordTab.Review -> reviewTab(state, actions, expandEvidence)
                 RecordTab.History -> historyTab(state, actions)
             }
@@ -125,7 +128,7 @@ private fun Modifier.padding16(): Modifier = this.then(Modifier.padding(horizont
 
 // ---- Record tab ---------------------------------------------------------------------------------------------------------------
 
-private fun LazyListScope.recordTab(state: RecordUiState, actions: RecordActions) {
+private fun LazyListScope.recordTab(state: RecordUiState, actions: RecordActions, pick: PickControls) {
     when (state.phase) {
         RecordPhase.Restoring -> item { Hint("Recovering the last recording.") }
         RecordPhase.RestoreFailed -> item {
@@ -135,7 +138,7 @@ private fun LazyListScope.recordTab(state: RecordUiState, actions: RecordActions
                 RiflingOffer("Retry recovering the recording", OfferLabels("Retry"), actions.onRetryRestore, weight = ConveyWeight.Primary)
             }
         }
-        RecordPhase.Idle, RecordPhase.Starting -> idleContent(state, actions)
+        RecordPhase.Idle, RecordPhase.Starting -> idleContent(state, actions, pick)
         RecordPhase.Recording -> state.recording?.let { rec -> item { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { RecordingCard(rec, state.checkpoint, actions) } } }
         RecordPhase.Stopped, RecordPhase.Exporting, RecordPhase.Exported -> item {
             RiflingCard {
@@ -146,11 +149,18 @@ private fun LazyListScope.recordTab(state: RecordUiState, actions: RecordActions
     }
 }
 
-private fun LazyListScope.idleContent(state: RecordUiState, actions: RecordActions) {
+private fun LazyListScope.idleContent(state: RecordUiState, actions: RecordActions, pick: PickControls) {
     val selected = state.apps.firstOrNull { it.packageName == state.selectedPackage }
     item { RecordCard(state, selected, actions) }
     item { OptionsCard(state, selected, actions) }
-    item { Pick(state, actions) }
+    val shown = appsShown(state, pick)
+    item(key = "apps-header") { PickHeader(state, pick, shown.size) }
+    // One row per app, composed only when scrolled to: a phone can list hundreds of packages.
+    items(shown, key = { "app:" + it.packageName }) { app -> AppRow(app, state.selectedPackage, actions) }
+    item(key = "apps-refresh") {
+        RiflingOffer("Refresh the app list", OfferLabels("Refresh apps", progress = "Refreshing"), actions.onRefreshApps,
+            phase = if (state.appsLoading) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite)
+    }
 }
 
 @Composable
@@ -263,56 +273,58 @@ private fun CallCaptureOptions(o: RecordOptionsUi, actions: RecordActions) {
     }
 }
 
+/** What the app picker has been asked: kept by the screen, since the list itself is lazy and cannot hold it. */
+private class PickControls(val query: String, val onQuery: (String) -> Unit, val filter: AppFilter, val onFilter: (AppFilter) -> Unit)
+
+private fun appsShown(state: RecordUiState, pick: PickControls): List<AppRowUi> = state.apps.filter { app ->
+    (pick.query.isBlank() || app.label.contains(pick.query, ignoreCase = true) || app.packageName.contains(pick.query, ignoreCase = true)) &&
+        when (pick.filter) {
+            AppFilter.All -> true
+            AppFilter.Debuggable -> app.buildKind == BuildKindUi.Debuggable
+            AppFilter.Running -> app.running
+        }
+}
+
 @Composable
-private fun Pick(state: RecordUiState, actions: RecordActions) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(AppFilter.All) }
-    val shown = state.apps.filter { app ->
-        (query.isBlank() || app.label.contains(query, ignoreCase = true) || app.packageName.contains(query, ignoreCase = true)) &&
-            when (filter) {
-                AppFilter.All -> true
-                AppFilter.Debuggable -> app.buildKind == BuildKindUi.Debuggable
-                AppFilter.Running -> app.running
-            }
-    }
+private fun PickHeader(state: RecordUiState, pick: PickControls, shownCount: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader("Installed apps")
-        ConveyField(value = query, onValueChange = { query = it }, label = "Search by name or package")
+        ConveyField(value = pick.query, onValueChange = pick.onQuery, label = "Search by name or package")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppFilter.entries.forEach { f ->
-                ConveyChip(label = { Text(f.label, style = RiflingType.Caption) }, selected = f == filter, onClick = { filter = f })
+                ConveyChip(label = { Text(f.label, style = RiflingType.Caption) }, selected = f == pick.filter, onClick = { pick.onFilter(f) })
             }
         }
-        Hint(if (state.appsLoading) "Loading apps." else "${shown.size} of ${state.apps.size} apps")
-        shown.forEach { app ->
-            // A selected row is filled with the inversion tone, so its text must invert too.
-            val chosen = app.packageName == state.selectedPackage
-            val main = if (chosen) RiflingPalette.Surface else RiflingPalette.OnSurface
-            val quiet = if (chosen) RiflingPalette.Surface else RiflingPalette.OnSurfaceVariant
-            ConveyListItem(
-                title = { Text(app.label, style = RiflingType.Label, color = main) },
-                subtitle = {
-                    Column {
-                        Text(app.packageName, style = RiflingType.Caption, color = quiet)
-                        Text(app.buildKind.short, style = RiflingType.Caption, color = quiet)
-                    }
-                },
-                leading = {
-                    ConveyAvatar(
-                        name = app.label,
-                        size = 40.dp,
-                        backgroundColor = if (chosen) RiflingPalette.Surface else RiflingPalette.ContainerHighest,
-                        contentColor = if (chosen) RiflingPalette.OnSurface else RiflingPalette.OnSurface,
-                    )
-                },
-                trailing = { if (app.running) Text("Running", style = RiflingType.Caption, color = if (chosen) RiflingPalette.Surface else RiflingPalette.Success) },
-                state = if (chosen) ConveyState.Selected else ConveyState.Rest,
-                onClick = { actions.onSelectApp(app.packageName) },
-            )
-        }
-        RiflingOffer("Refresh the app list", OfferLabels("Refresh apps", progress = "Refreshing"), actions.onRefreshApps,
-            phase = if (state.appsLoading) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite)
+        Hint(if (state.appsLoading) "Loading apps." else "$shownCount of ${state.apps.size} apps")
     }
+}
+
+@Composable
+private fun AppRow(app: AppRowUi, selectedPackage: String?, actions: RecordActions) {
+    // A selected row is filled with the inversion tone, so its text must invert too.
+    val chosen = app.packageName == selectedPackage
+    val main = if (chosen) RiflingPalette.Surface else RiflingPalette.OnSurface
+    val quiet = if (chosen) RiflingPalette.Surface else RiflingPalette.OnSurfaceVariant
+    ConveyListItem(
+        title = { Text(app.label, style = RiflingType.Label, color = main) },
+        subtitle = {
+            Column {
+                Text(app.packageName, style = RiflingType.Caption, color = quiet)
+                Text(app.buildKind.short, style = RiflingType.Caption, color = quiet)
+            }
+        },
+        leading = {
+            ConveyAvatar(
+                name = app.label,
+                size = 40.dp,
+                backgroundColor = if (chosen) RiflingPalette.Surface else RiflingPalette.ContainerHighest,
+                contentColor = RiflingPalette.OnSurface,
+            )
+        },
+        trailing = { if (app.running) Text("Running", style = RiflingType.Caption, color = if (chosen) RiflingPalette.Surface else RiflingPalette.Success) },
+        state = if (chosen) ConveyState.Selected else ConveyState.Rest,
+        onClick = { actions.onSelectApp(app.packageName) },
+    )
 }
 
 @Composable

@@ -1,7 +1,7 @@
 // Rifling call capture: one Frida script, run on the device by the pinned frida-inject, attached to the recorded app's process.
 // It reports what the app does, as one line per event on stdout:   RIFLING:{"t":<epoch ms>,"k":"<kind>",...}
 // The app prepends `globalThis.RIFLING_CONFIG = {...};` (see CaptureConfig.kt). No bodies, payloads or headers are ever read:
-// arguments and return values are stringified, truncated and redacted on the app side before they are saved.
+// the arguments (and, if asked, return values) of the Java methods the operator chose are stringified and truncated here, and redacted on the app side before they are saved.
 import Java from "frida-java-bridge";
 
 const config = Object.assign(

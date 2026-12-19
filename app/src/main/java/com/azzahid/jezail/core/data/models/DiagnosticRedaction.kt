@@ -14,6 +14,8 @@ data class RedactionReport(val policy: String, val customPatterns: Int, val repl
  * documented as not secret-scanned. The input session is never modified.
  */
 object DiagnosticRedaction {
+    private const val CALL_SUMMARY_LIMIT = 1500
+
 
     data class Result(val session: DiagnosticSession, val report: RedactionReport)
 
@@ -32,18 +34,19 @@ object DiagnosticRedaction {
         val profile = session.foldedProfile?.let { redactProfile(it, redactor) }
         val logcat = session.logcat?.map {
             it.copy(
-                tag = redactor.redact(it.tag, TextRedactor.Mode.SYMBOL),
-                message = redactor.redact(it.message, TextRedactor.Mode.FREE_TEXT)
+                tag = redactor.redact(it.tag, TextRedactor.Mode.SYMBOL).take(LogcatParser.MAX_TAG),
+                message = redactor.redact(it.message, TextRedactor.Mode.FREE_TEXT).take(LogcatParser.MAX_MESSAGE)
             )
         }
+        // Redaction can lengthen text ("a@b.co" becomes "[REDACTED]"), and a saved session has hard length limits: clip again after it.
         val calls = session.calls?.map { call ->
             call.copy(
-                summary = redactor.redact(call.summary, TextRedactor.Mode.FREE_TEXT),
-                detail = call.detail.mapValues { redactor.redact(it.value, TextRedactor.Mode.FREE_TEXT) },
+                summary = redactor.redact(call.summary, TextRedactor.Mode.FREE_TEXT).take(CALL_SUMMARY_LIMIT),
+                detail = call.detail.mapValues { redactor.redact(it.value, TextRedactor.Mode.FREE_TEXT).take(CaptureLineParser.MAX_FIELD) },
             )
         }
-        val callNotes = session.callNotes?.map { redactor.redact(it, TextRedactor.Mode.FREE_TEXT) }
-        val bookmarks = session.bookmarks?.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.FREE_TEXT)) }
+        val callNotes = session.callNotes?.map { redactor.redact(it, TextRedactor.Mode.FREE_TEXT).take(CALL_SUMMARY_LIMIT) }
+        val bookmarks = session.bookmarks?.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.FREE_TEXT).take(DiagnosticBookmark.MAX_LABEL)) }
         val comparison = session.previousComparison?.let { c ->
             c.copy(hotspotShareDeltas = c.hotspotShareDeltas.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.SYMBOL)) })
         }

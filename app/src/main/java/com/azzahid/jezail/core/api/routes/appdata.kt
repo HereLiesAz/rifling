@@ -25,6 +25,11 @@ private fun sanitize(value: String): String =
 private val packagePattern = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)*$")
 private val dbNamePattern = Regex("^[a-zA-Z0-9_.-]+$")
 private val selectPattern = Regex("^\\s*SELECT\\b", RegexOption.IGNORE_CASE)
+private val tablePattern = Regex("^[A-Za-z0-9_.$-]{1,128}$")
+private val prefKeyPattern = Regex("^[A-Za-z0-9_.:-]{1,128}$")
+
+/** A read-only query is one statement: no `;` and no line break, so nothing can follow the SELECT or reach a sqlite3 dot-command. */
+internal fun isSingleSelect(sql: String): Boolean = selectPattern.containsMatchIn(sql) && ';' !in sql && '\n' !in sql && '\r' !in sql
 
 private fun validatePackage(pkg: String): String {
     require(packagePattern.matches(pkg)) { "Invalid package name: $pkg" }
@@ -153,7 +158,7 @@ fun Route.appDataRoutes() {
                 require(readResult.isSuccess) { "Failed to read preferences file" }
                 val xml = readResult.out.joinToString("\n")
 
-                val keyPattern = """<(string|int|long|float|boolean)\s+name="$key"[^>]*(?:>.*?</\1>|/>)"""
+                val keyPattern = """<(string|int|long|float|boolean)\s+name="${key.replace(".", "\\.")}"[^>]*(?:>.*?</\1>|/>)\n?"""
                 val updatedXml = if (Regex(keyPattern).containsMatchIn(xml)) {
                     xml.replace(Regex(keyPattern), newEntry)
                 } else {
@@ -185,10 +190,12 @@ fun Route.appDataRoutes() {
                     "Invalid preferences file name"
                 }
                 val key = call.parameters.getOrFail("key")
+                require(prefKeyPattern.matches(key)) { "Invalid preference key" }
                 val path = "/data/data/${sanitize(pkg).trim('\'')}/shared_prefs/$name"
 
-                val keyPattern = """<(string|int|long|float|boolean)\s+name="$key"[^>]*(?:>.*?</\1>|/>)\n?"""
-                val sedCmd = "sed -i -E '/${keyPattern.replace("/", "\\/")}/d' ${sanitize(path)}"
+                // The key is a plain name (checked above), so only regex dots need escaping; the whole expression is quoted for the shell.
+                val keyPattern = """<(string|int|long|float|boolean)\s+name="${Regex.escape(key).removePrefix("\\Q").removeSuffix("\\E").replace(".", "\\.")}"[^>]*(?:>.*?</\1>|/>)\n?"""
+                val sedCmd = "sed -i -E ${sanitize("/" + keyPattern.replace("/", "\\/") + "/d")} ${sanitize(path)}"
                 val result = shellExec(sedCmd)
                 require(result.isSuccess) { "Failed to delete key: ${result.err.joinToString()}" }
                 call.respond(Success("Deleted"))
@@ -251,9 +258,10 @@ fun Route.appDataRoutes() {
                 val pkg = validatePackage(call.parameters.getOrFail("package"))
                 val name = validateDbName(call.parameters.getOrFail("name"))
                 val table = call.parameters.getOrFail("table")
+                require(tablePattern.matches(table)) { "Invalid table name" }
                 require(table.matches(Regex("^[a-zA-Z_][a-zA-Z0-9_]*$"))) { "Invalid table name" }
                 val dbPath = "/data/data/${sanitize(pkg).trim('\'')}/databases/$name"
-                val result = shellExec("sqlite3 ${sanitize(dbPath)} '.schema $table'")
+                val result = shellExec("sqlite3 ${sanitize(dbPath)} ${sanitize(".schema $table")}")
                 require(result.isSuccess) { "Failed to get schema: ${result.err.joinToString()}" }
                 call.respond(Success(result.out.joinToString("\n")))
             }
@@ -277,9 +285,9 @@ fun Route.appDataRoutes() {
                 val name = validateDbName(call.parameters.getOrFail("name"))
                 val sql = call.request.queryParameters["sql"]
                     ?: throw IllegalArgumentException("sql parameter is required")
-                require(selectPattern.containsMatchIn(sql)) { "Only SELECT queries are allowed" }
+                require(isSingleSelect(sql)) { "Only a single SELECT statement is allowed" }
                 val dbPath = "/data/data/${sanitize(pkg).trim('\'')}/databases/$name"
-                val result = shellExec("sqlite3 -json ${sanitize(dbPath)} ${sanitize(sql)}")
+                val result = shellExec("sqlite3 -readonly -json ${sanitize(dbPath)} ${sanitize(sql)}")
                 require(result.isSuccess) { "Query failed: ${result.err.joinToString()}" }
                 call.respond(Success(parseSqliteJson(result.out.joinToString("\n"))))
             }

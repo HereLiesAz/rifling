@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,8 @@ data class PatchActions(
 @Composable
 fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier = Modifier) {
     var typed by remember { mutableStateOf("") }
+    // The passphrase is cleared only once a build has actually started; a refused tap keeps what was typed.
+    LaunchedEffect(state.working) { if (state.working) typed = "" }
     var alias by remember { mutableStateOf("") }
     val ready = state.apk != null && state.patchSet != null
     LazyColumn(
@@ -118,7 +121,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 RiflingOffer(
                     purpose = "Build the patched APK",
                     labels = OfferLabels("Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
-                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias)); typed = "" },
+                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias)) },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
                     progress = state.task.of(PatchTaskKind.Build)?.fraction,

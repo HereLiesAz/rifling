@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,7 +40,7 @@ class DebugModeViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val phase = mode.state().ui()
             DebugModeNotifier.sync(app)
-            _state.value = _state.value.copy(phase = phase)
+            _state.update { it.copy(phase = phase) }
         }
     }
 
@@ -52,20 +53,22 @@ class DebugModeViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun change(onResult: (String?) -> Unit, action: () -> DebugModeResult) {
         if (!running.compareAndSet(false, true)) return
-        _state.value = _state.value.copy(busy = true)
+        _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) {
                     val outcome = action()
                     val phase = mode.state().ui()
                     DebugModeNotifier.sync(app)
-                    _state.value = _state.value.copy(phase = phase)
+                    _state.update { it.copy(phase = phase) }
                     outcome
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 DebugModeResult.Refused(e.message?.takeIf { it.isNotBlank() } ?: "The step failed.")
             } finally {
-                _state.value = _state.value.copy(busy = false)
+                _state.update { it.copy(busy = false) }
                 running.set(false)
             }
             onResult((result as? DebugModeResult.Refused)?.reason)

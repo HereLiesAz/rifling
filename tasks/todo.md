@@ -50,7 +50,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 ### P0.1 Local-only, explicit-start server (D1)
 - [x] a. Remove `LaunchedEffect(isRooted)` auto-start (`MainActivity.kt:55-59`).
 - [x] b. `BootReceiver.kt`: start only if new pref `serverStartOnBoot` (default false).
-- [x] c. `HttpServer.buildServer(port, host)`; default `host = "127.0.0.1"`. Pref `exposeLan` (default false) + toggle in `MainScreen`.
+- [x] c. `HttpServer.buildServer(port, host)`; default `host = "127.0.0.1"`. Pref `exposeLan` (default false) + toggle on the Bridge screen (`BridgeScreen`).
 - [x] d. (green in CI at bd71178) Notification and `ServerStatus.url` (`HttpServerService`) show the real bind address: the text is now built by the pure `ServerAddress` (device IP read only for an all-interfaces bind), covered by `ServerAddressTest`. The notification itself was never rendered on a device.
 - [x] e. Tests: Preferences defaults; BootReceiver starts nothing by default; engine config host is loopback unless `exposeLan`.
 - Done when: fresh install on a rooted device exposes nothing until the user starts it, and it listens on loopback only.
@@ -89,7 +89,7 @@ Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, 
 
 ### P0.5 Frida integrity (D3)
 - **Status (code written, JVM tests green in CI at 2ef8f39, no device run):** `FridaPin` pins 17.31.1 for arm64 and x86_64 (archive and extracted-binary SHA-256, computed 2026-12-14 from the downloaded official assets; xz integrity checked; NOT cross-checked against an independent source). Install downloads with an 80 MiB cap, verifies the archive, extracts, verifies the binary, and only then writes to the device; `start` re-verifies the installed binary with `sha256sum` and refuses anything else (existing installs of other versions must be reinstalled); `/update` reinstalls the pin; `latestVersion` reports the pin with no network call. Also fixes an ABI bug: `x86_64` devices matched `x86` first. Devices on other ABIs (arm32, x86) are now refused. Not done: install location (`/data/local/tmp`) review (d); pinning the build-time web UI/Refrida downloads (f).
-- [x] a. (D3: pin) Bundled resource: pinned version **17.31.1** + SHA-256 per supported ABI (arm64-v8a, x86_64). Digests computed from the downloaded assets and cross-checked against the release's published digest (asset list was not loadable from the release page when queried; verify asset names first). Document that the host `frida` client must match the pinned server's major version.
+- [x] a. (D3: pin) Bundled resource: pinned version **17.31.1** + SHA-256 per supported ABI (arm64-v8a, x86_64). Digests computed from the downloaded assets and NOT cross-checked against an independent source (the release page did not list digests when queried). Document that the host `frida` client must match the pinned server's major version.
 - [x] b. `verifyDigest(file, expected)`; verify the xz before `withRootFS` copy; throw on mismatch; write nothing.
 - [x] c. Size cap in `NetworkUtils.downloadFile`; refuse any version other than the pinned one; `/update` and `/info` `latestVersion` no longer track "latest" (updates ship as a new pin in an app release).
 - [x] d. (green in CI at 467d246) `start` now runs `chmod 700` on `/data/local/tmp/.jezail` and `/data/local/tmp/.jezail/frida` before verifying and launching (best effort: a failure leaves the SHA-256 check as the control). The location itself is unchanged (moving it would orphan existing installs). Never run on a device; whether another shell-user process can still reach the directory depends on the ROM.
@@ -277,7 +277,7 @@ Tick rule applied 2026-12-14: a box is checked only where a production caller an
 | Split APK merge (app + CLI) | pending commit | `ApkArchive`, `SplitApkMerger` (ARSCLib 1.4.0), `PatchWorkspaceViewModel.chooseApks`, multi-pick in `PatchRoute`, `tools/apk-tool` | `SplitApkMergerTest` (22, run locally with the compiler harness) | Android CI pending. Locally: real 2.0.14 release APK single and base + two hand-made ABI splits -> `apksigner verify`, `aapt2 dump badging` (debuggable, native-code both ABIs), `zipalign -c -P 16`. Never installed on a device. |
 | Debuggable device mode (ro.debuggable via root-manager module, restart, reminder notification) + Frida preset | pending commit | `DebugMode`, `DebugModeNotifier`, `DebugModeReceiver`, `DebugModeViewModel`, Bridge section, `tools/frida/debuggable.js`, BootReceiver manifest filter split | `DebugModeTest` (20, run locally), `BridgeScreenTest` (6 added, not run), UI preview render | Android CI pending. Never run on a device; Magisk/KernelSU/APatch module loading and the restart unconfirmed. |
 | Frida call capture on the device (frida-inject, trace script, session `calls`, Record UI) | pending commit | `FridaInjectManager`, `FridaCapture`, `DiagnosticCalls`, `tools/frida/trace` -> `assets/frida/trace.js`, recorder wiring, Record options | `FridaCaptureTest` (30), `CallsEvidenceTest` (8), `RecordCallsTest` (10) run locally; script + injector run on Linux against a real process (connect/getaddrinfo events) | Android CI pending. Not run on Android: Java hooks, SELinux, attach to a real app, root-shell streaming. |
-| Update check popup + Convey progress for downloads and long steps | pending commit | `UpdateCheck`, `UpdateFetcher`, `UpdateViewModel`, `UpdateDialog`, Settings Updates; `RiflingOffer(progress)`, `downloadFile(onProgress)`, injector/model/patch/merge progress | `UpdateCheckTest` (11), `ProgressTest` (5), merger steps test, Record/Patch mapper tests run locally; UI previews rendered | Android CI pending. Not run on a device. |
+| Update check popup + Convey progress for downloads and long steps | e0d3b33, ecb6c6a | `UpdateCheck`, `UpdateFetcher`, `UpdateViewModel`, `UpdateDialog`, Settings Updates; `RiflingOffer(progress)`, `downloadFile(onProgress)`, injector/model/patch/merge progress | `UpdateCheckTest` (11), `ProgressTest` (5), merger steps test, Record/Patch mapper tests run locally; UI previews rendered | Android CI pending. Not run on a device. |
 
 ## Review
 
@@ -295,4 +295,4 @@ Written 2026-12-14, mid-implementation. Status is by evidence, not by effort.
 
 ## UI redesign
 
-Separate plan, awaiting approval: `tasks/ui-redesign.md`.
+Separate plan, approved and implemented (see `tasks/ui-redesign.md` for the decisions): the five-destination shell and screens ship; deep links from notifications, the export receipt and the licence list are not done.

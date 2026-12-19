@@ -32,6 +32,7 @@ import com.azzahid.jezail.features.managers.FridaInjectManager
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -259,7 +260,9 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         if (injector.value == InjectorUi.Installing) return
         viewModelScope.launch(Dispatchers.IO) {
             if (!rootNow()) return@launch
-            injector.value = if (FridaInjectManager.isInstalledAndVerified()) InjectorUi.Ready else InjectorUi.Missing
+            val found = if (FridaInjectManager.isInstalledAndVerified()) InjectorUi.Ready else InjectorUi.Missing
+            // Never replace an install that started while this check ran.
+            injector.update { if (it == InjectorUi.Installing) it else found }
         }
     }
 

@@ -127,8 +127,10 @@ private fun EndpointsSection(state: SettingsUiState, actions: SettingsActions) {
         } else {
             Endpoint("Web interface", base, actions)
             Endpoint("API documentation", "$base/api/swagger", actions)
-            Endpoint("MCP (read-only)", "$base/api/mcp", actions)
-            Hint("The API and MCP need the token from the pairing page.")
+            // The MCP endpoint answers only on this device's loopback address, whatever the bridge's own address is.
+            val port = base.substringAfterLast(':').takeWhile { it.isDigit() }
+            Endpoint("MCP (read-only, on this device only)", "http://127.0.0.1:${port}/api/mcp", actions)
+            Hint("The API and MCP need the token from the pairing page. MCP is refused from the network: reach it from a computer with adb forward.")
         }
     }
 }

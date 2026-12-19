@@ -35,3 +35,13 @@
 # the split-APK merge in the patch workspace, so shrinking it is not worth the risk.
 -keep class com.reandroid.** { *; }
 -dontwarn com.reandroid.**
+
+# Release minification is currently off (isMinifyEnabled = false), so none of these rules has been exercised by an R8 build. They are
+# the conservative set for when it is turned on: Gson reads and writes these classes by field name, kotlinx.serialization and Ktor's
+# OpenAPI/Swagger support are reflective. Test an R8 build on a device before enabling it.
+-keep class com.azzahid.jezail.core.data.** { *; }
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-keepclassmembers class * { @com.google.gson.annotations.SerializedName <fields>; }
+-keep class kotlinx.serialization.** { *; }
+-keep class io.github.smiley4.** { *; }
+-dontwarn io.github.smiley4.**

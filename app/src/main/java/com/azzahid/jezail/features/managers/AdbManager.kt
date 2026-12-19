@@ -46,7 +46,9 @@ object AdbManager {
     fun stop() {
         Shell.cmd(
             "setprop ctl.stop adbd",
-            "killall adbd"
+            "killall adbd",
+            // Forget the TCP port, so adbd does not come back on the network the next time it starts.
+            "setprop service.adb.tcp.port -1"
         ).exec()
 
         val stillRunning = Shell.cmd("pgrep adbd").exec().isSuccess

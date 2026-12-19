@@ -34,7 +34,7 @@ object FileManager {
         withContext(Dispatchers.IO) {
             if (paths.isEmpty()) return@withContext emptyMap()
 
-            val joined = paths.joinToString(" ") { "'$it'" }
+            val joined = paths.joinToString(" ") { FridaCommands.quote(it) }
             val result = Shell.cmd("stat -c '%A %a %U %G %n' $joined").exec()
             if (!result.isSuccess) return@withContext emptyMap()
 
@@ -171,7 +171,7 @@ object FileManager {
             require(exists()) { "File does not exist: $path" }
         }
 
-        executeShellCommand("chmod '$permissions' '$path'", "change permissions")
+        executeShellCommand("chmod ${FridaCommands.quote(permissions)} ${FridaCommands.quote(path)}", "change permissions")
     }
 
     suspend fun createDirectory(path: String) = withRootFS { fs ->

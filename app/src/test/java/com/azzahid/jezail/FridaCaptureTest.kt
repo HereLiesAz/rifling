@@ -342,4 +342,43 @@ class FridaCaptureTest {
         assertTrue(capture.state is CaptureState.Failed)
         assertEquals("refused", audited.last().second)
     }
+
+    @Test
+    fun aSecondCaptureNeverShowsTheFirstOnesCalls() {
+        val capture = capture()
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
+        launcher.onLine("55")
+        launcher.onLine("""RIFLING:{"k":"net","via":"connect","addr":"1.1.1.1:1","t":1100}""")
+        capture.stop()
+        shell.processAlive = false
+        capture.start(2, CaptureConfig(), 5_000L, calls::add) // refused: no such process
+        assertTrue("a refused start leaves no earlier calls behind", capture.collected().first.isEmpty())
+    }
+
+    @Test
+    fun aLateExitFromAnEarlierInjectorDoesNotEndTheNewCapture() {
+        val capture = capture()
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
+        val oldExit = launcher.onExit
+        capture.stop()
+        capture.start(2, CaptureConfig(), 2_000L, calls::add)
+        oldExit()
+        assertEquals(CaptureState.Running(2, null), capture.state)
+    }
+
+    @Test
+    fun aFailedCaptureEndsItsInjectorAndShell() {
+        val capture = capture()
+        capture.start(1, CaptureConfig(), 1_000L, calls::add)
+        launcher.onLine("77")
+        launcher.onLine("""{"type":"error","description":"boom"}""")
+        assertTrue(launcher.closed)
+        assertTrue(shell.commands.any { it == "grep -qa frida-inject /proc/77/cmdline && kill 77" })
+    }
+
+    @Test
+    fun aStartReapsInjectorsLeftByAnEarlierRun() {
+        capture().start(1, CaptureConfig(), 1_000L, calls::add)
+        assertTrue(shell.commands.any { it.startsWith("pkill -f ") })
+    }
 }

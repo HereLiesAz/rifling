@@ -95,6 +95,7 @@ object CaptureLineParser {
     const val PREFIX = "RIFLING:"
     const val MAX_LINE = 4000
     const val MAX_FIELD = 300
+    const val MAX_FIELDS = 12
     private val json = Json { ignoreUnknownKeys = true }
 
     fun parse(raw: String): CaptureLine? {
@@ -119,6 +120,7 @@ object CaptureLineParser {
         val fields = LinkedHashMap<String, String>()
         for ((key, value) in obj) {
             if (key == "k" || key == "t") continue
+            if (fields.size >= MAX_FIELDS) break
             val text = when (value) {
                 is JsonPrimitive -> value.contentOrNull ?: "null"
                 is JsonArray -> value.joinToString(", ") { (it as? JsonPrimitive)?.contentOrNull ?: "?" }
@@ -180,8 +182,10 @@ class CallCollector(private val sessionStartEpochMillis: Long, private val maxEn
             truncated = true
             return null
         }
+        // Times never go backwards (a clock step would otherwise make the saved session invalid): hold at the last one.
+        val elapsed = maxOf(line.epochMillis - sessionStartEpochMillis, kept.lastOrNull()?.elapsedMillis ?: 0L)
         val entry = CallEntry(
-            line.epochMillis - sessionStartEpochMillis, line.kind, CaptureLineParser.summary(line.kind, line.fields), line.fields,
+            elapsed, line.kind, CaptureLineParser.summary(line.kind, line.fields), line.fields,
         )
         kept += entry
         return entry

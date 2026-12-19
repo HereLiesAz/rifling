@@ -48,6 +48,9 @@ internal class FridaCapture(
         private set
 
     private var process: CaptureProcess? = null
+
+    /** Identifies one start; a late line or exit from an earlier injector carries an older number and is ignored. */
+    private var generation = 0L
     private var injectorPid: Int? = null
     private var collector: CallCollector? = null
 
@@ -69,6 +72,12 @@ internal class FridaCapture(
     @Synchronized
     fun start(pid: Int, config: CaptureConfig, sessionStartEpochMillis: Long, onCall: (CallEntry) -> Unit): String? {
         if (active()) return refuse("A capture is already running.")
+        // Whatever an earlier capture left (a failed or ended one still holds its shell and its calls) goes before anything new starts.
+        generation++
+        runCatching { process?.close() }
+        process = null
+        injectorPid = null
+        collector = null
         config.problem()?.let { return refuse(it) }
         if (pid <= 0) return refuse("No target process.")
         if (shell.run("id -u").out.firstOrNull()?.trim() != "0") return refuse("Root is needed.")
@@ -82,15 +91,17 @@ internal class FridaCapture(
         }
         val scriptPath = "$WORK_DIR/trace.js"
         try {
-            if (!shell.run("mkdir -p $WORK_DIR && chmod 700 $WORK_DIR").isSuccess) return refuse("Could not create the capture directory.")
+            if (!shell.run("mkdir -p $WORK_DIR && chown 0:0 /data/local/tmp/.jezail $WORK_DIR && chmod 700 /data/local/tmp/.jezail $WORK_DIR").isSuccess) return refuse("Could not create the capture directory.")
             writeScript(scriptPath, script)
         } catch (e: Exception) {
             return refuse("Could not write the capture script: ${e.message ?: e.javaClass.simpleName}")
         }
 
+        // An injector left behind by an earlier run of the app (process death) would hook the same target twice.
+        runCatching { shell.run("pkill -f ${FridaCommands.quote(FridaCommands.processPattern(binaryPath))}") }
         val calls = CallCollector(sessionStartEpochMillis)
         collector = calls
-        injectorPid = null
+        val mine = generation
         var first = true
         state = CaptureState.Running(pid, null)
         audit("frida.capture.start", "success", mapOf("pid" to pid.toString(), "javaTargets" to config.javaMethods.size.toString(), "network" to config.network.toString()))
@@ -98,6 +109,7 @@ internal class FridaCapture(
             command = "echo \$\$; exec ${FridaCommands.quote(binaryPath)} -p $pid -s ${FridaCommands.quote(scriptPath)}",
             onLine = { raw ->
                 synchronized(this) {
+                    if (mine != generation) return@synchronized
                     if (first) {
                         first = false
                         injectorPid = raw.trim().toIntOrNull()
@@ -111,13 +123,20 @@ internal class FridaCapture(
                             }
                             calls.accept(line)?.let(onCall)
                         }
-                        is CaptureLine.Failure -> if (state is CaptureState.Running) state = CaptureState.Failed(line.text)
+                        is CaptureLine.Failure -> if (state is CaptureState.Running) {
+                            state = CaptureState.Failed(line.text)
+                            // The script is broken: end the injector so nothing keeps running unobserved.
+                            injectorPid?.let { shell.run("grep -qa frida-inject /proc/$it/cmdline && kill $it") }
+                            runCatching { process?.close() }
+                        }
                         else -> Unit
                     }
                 }
             },
             onExit = {
                 synchronized(this) {
+                    if (mine != generation) return@synchronized
+                    runCatching { process?.close() }
                     if (state is CaptureState.Running) state = CaptureState.Ended("The injector stopped (the app may have exited).")
                     audit("frida.capture.exit", "success", mapOf("pid" to pid.toString()))
                 }
@@ -129,6 +148,7 @@ internal class FridaCapture(
     /** End the capture: stop the injector (which reverts the hooks) and remove the script. Safe to call when nothing runs. */
     @Synchronized
     fun stop() {
+        generation++
         val pidToKill = injectorPid
         // Only a process that is still the injector: the id could have been reused if it already exited.
         if (pidToKill != null) shell.run("grep -qa frida-inject /proc/$pidToKill/cmdline && kill $pidToKill")

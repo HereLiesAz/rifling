@@ -29,12 +29,16 @@ internal object ApkArchive {
 
     private fun mustBeStored(name: String) = name == "resources.arsc" || (name.startsWith("lib/") && name.endsWith(".so"))
 
+    /** The most an archive may expand to while it is rewritten, so a zip bomb that passed the file-size check cannot fill the device. */
+    const val MAX_EXPANDED_BYTES = 2L * 1024 * 1024 * 1024
+
     private fun alignment(name: String): Int = if (name.endsWith(".so")) 16384 else 4
 
     /** Write [input] to [output] normalised as described above. Returns the number of entries written. */
     fun normalize(input: File, output: File): Int {
         require(input.canonicalPath != output.canonicalPath) { "The output must be a different file" }
         var written = 0
+        var expanded = 0L
         ZipFile(input).use { zip ->
             output.outputStream().buffered().use { raw ->
                 val counting = Counting(raw)
@@ -53,17 +57,39 @@ internal object ApkArchive {
                             continue
                         }
                         if (stored) {
-                            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                            // Two streaming passes (size and CRC, then the copy): a large library is never held in memory.
+                            val crc = CRC32()
+                            var size = 0L
+                            zip.getInputStream(entry).use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    crc.update(buffer, 0, n)
+                                    size += n
+                                    expanded += n
+                                    require(expanded <= MAX_EXPANDED_BYTES) { "The archive expands past ${MAX_EXPANDED_BYTES / (1024 * 1024)} MiB" }
+                                }
+                            }
                             out.method = ZipEntry.STORED
-                            out.size = bytes.size.toLong(); out.compressedSize = bytes.size.toLong()
-                            out.crc = CRC32().apply { update(bytes) }.value
+                            out.size = size; out.compressedSize = size
+                            out.crc = crc.value
                             extra(entry.name, counting.count)?.let { out.extra = it }
                             zos.putNextEntry(out)
-                            zos.write(bytes)
+                            zip.getInputStream(entry).use { it.copyTo(zos) }
                         } else {
                             out.method = ZipEntry.DEFLATED
                             zos.putNextEntry(out)
-                            zip.getInputStream(entry).use { it.copyTo(zos) }
+                            zip.getInputStream(entry).use { input ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    expanded += n
+                                    require(expanded <= MAX_EXPANDED_BYTES) { "The archive expands past ${MAX_EXPANDED_BYTES / (1024 * 1024)} MiB" }
+                                    zos.write(buffer, 0, n)
+                                }
+                            }
                         }
                         zos.closeEntry()
                         written++

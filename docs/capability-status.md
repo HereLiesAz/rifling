@@ -30,7 +30,7 @@
 | Audit finding | Now | Evidence |
 |---|---|---|
 | HTTP server auto-starts; authentication defaults off | Fixed in code | Starts only on request (or at boot if enabled); loopback unless LAN is turned on; authentication cannot be turned off (`ServerExposureTest`, `NoAuthOffSwitchTest`). |
-| Frida listens on all interfaces | Fixed in code | Loopback unless LAN is on; stop by confirmed process id (`FridaManagerTest`). |
+| Frida listens on all interfaces | Fixed in code | Always loopback now, whatever the LAN switch says; stop by confirmed process id (`FridaManagerTest`). Loopback is still reachable by any app on the device, since the Frida server has no authentication: call capture uses the on-device injector, which needs no listener. |
 | Frida installation lacks integrity verification | Fixed in code | Pinned 17.31.1 with SHA-256 for arm64 and x86_64, checked before install and before every start. The digests were computed from the official assets, not cross-checked independently. |
 | Broad CORS with credentials | Fixed in code | CORS removed; foreign Origin and non-IP Host refused; `SameSite=Strict` cookie (`AllRoutesRequireAuthTest`). |
 | REST operations lack session-specific authorization | Partly | Every route needs the shared token except `/pair` and `/api/status`; PIN lockout; revocation ends Frida. One token is shared by all paired clients and never expires, by decision. |

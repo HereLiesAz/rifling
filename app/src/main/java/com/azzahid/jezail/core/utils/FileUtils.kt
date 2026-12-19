@@ -124,7 +124,7 @@ suspend fun executeFileOperation(
         require(exists()) { "File does not exist: $path" }
     }
 
-    executeShellCommand("$command '$value' '$path'", operation)
+    executeShellCommand("$command ${com.azzahid.jezail.features.managers.FridaCommands.quote(value)} ${com.azzahid.jezail.features.managers.FridaCommands.quote(path)}", operation)
 }
 
 suspend fun executeShellCommand(command: String, operation: String) = withContext(Dispatchers.IO) {
@@ -135,7 +135,7 @@ suspend fun executeShellCommand(command: String, operation: String) = withContex
 
 
 suspend fun getPermissions(path: String) = withContext(Dispatchers.IO) {
-    Shell.cmd("stat -c '%A %a' '$path'").exec().let { result ->
+    Shell.cmd("stat -c '%A %a' ${com.azzahid.jezail.features.managers.FridaCommands.quote(path)}").exec().let { result ->
         if (result.isSuccess && result.out.isNotEmpty()) {
             result.out[0].split(" ").let { parts ->
                 parts.getOrElse(0) { "unknown" } to parts.getOrElse(1) { "000" }
@@ -145,7 +145,7 @@ suspend fun getPermissions(path: String) = withContext(Dispatchers.IO) {
 }
 
 suspend fun getOwnership(path: String) = withContext(Dispatchers.IO) {
-    Shell.cmd("stat -c '%U %G' '$path'").exec().let { result ->
+    Shell.cmd("stat -c '%U %G' ${com.azzahid.jezail.features.managers.FridaCommands.quote(path)}").exec().let { result ->
         if (result.isSuccess && result.out.isNotEmpty()) {
             result.out[0].split(" ").let { parts ->
                 parts.getOrElse(0) { "unknown" } to parts.getOrElse(1) { "unknown" }

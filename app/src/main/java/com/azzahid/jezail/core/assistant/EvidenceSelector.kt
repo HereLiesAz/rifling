@@ -22,6 +22,7 @@ internal data class EvidenceItem(val section: String, val index: Int, val row: J
  */
 internal object EvidenceSelector {
     const val MAX_ITEMS = 24
+        private const val MAX_LEADING_BOOKMARKS = 6
     const val MAX_ROW_CHARS = 600
     private const val OVERHEAD = 48
     /** Changed baseline-to-candidate entries offered to the model; UNCHANGED and UNKNOWN entries are never offered. */
@@ -32,7 +33,8 @@ internal object EvidenceSelector {
 
     fun select(session: DiagnosticSession, budgetChars: Int): List<EvidenceItem> {
         val candidates = ArrayList<Pair<String, Int>>()
-        session.bookmarks?.indices?.forEach { candidates += "bookmarks" to it }
+        // At most a few bookmarks lead, so a session full of them cannot crowd out the errors and the failed events.
+        session.bookmarks?.indices?.take(MAX_LEADING_BOOKMARKS)?.forEach { candidates += "bookmarks" to it }
         session.traceReport?.events?.withIndex()
             ?.filter { it.value.outcome == TraceOutcome.FAILURE || it.value.outcome == TraceOutcome.CANCELLED }
             ?.forEach { candidates += "trace_events" to it.index }

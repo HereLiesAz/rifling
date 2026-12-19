@@ -29,8 +29,20 @@ class TextRedactor(customPatterns: List<Regex> = emptyList()) {
     fun redact(text: String, mode: Mode = Mode.FREE_TEXT): String {
         var out = text
         val detectors = if (mode == Mode.FREE_TEXT) builtIn + blob else builtIn
-        for (detector in detectors + custom) {
+        for (detector in detectors) {
             out = detector.replace(out) {
+                replacements++
+                REDACTED
+            }
+        }
+        for (detector in custom) {
+            // An operator pattern can be catastrophic: past the deadline the whole text is withheld rather than left unredacted.
+            out = try {
+                detector.replace(DeadlineText(out, CUSTOM_DEADLINE_MILLIS)) {
+                    replacements++
+                    REDACTED
+                }
+            } catch (_: PatternTimeout) {
                 replacements++
                 REDACTED
             }
@@ -42,14 +54,22 @@ class TextRedactor(customPatterns: List<Regex> = emptyList()) {
         const val REDACTED = "[REDACTED]"
         const val MAX_CUSTOM_PATTERNS = 20
         const val MAX_PATTERN_LENGTH = 200
-        const val POLICY_ID = "builtin-v1"
+        const val POLICY_ID = "builtin-v2"
+        private const val CUSTOM_DEADLINE_MILLIS = 250L
 
         private val builtIn = listOf(
+            // A whole Cookie / Set-Cookie header, to the end of the line: every pair in it is a credential.
+            Regex("(?i)\\b(?:set-)?cookie\"?\\s*:\\s*[^\\r\\n]+"),
+            // `Authorization: Basic <credentials>` and its siblings: the scheme word and the credential both go.
+            Regex("(?i)\\bauthorization\"?\\s*[:=]\\s*\"?(?:basic|digest|negotiate|bearer|token|aws4-hmac-sha256)\\s+[^\\s\",;&}]+"),
+            // Credentials in a URL: scheme://user:password@host.
+            Regex("(?<=://)[^/\\s:@]+:[^/\\s@]+@"),
             Regex("(?i)bearer\\s+[A-Za-z0-9._~+/=-]+"),
             Regex("eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]*"),
             Regex(
-                "(?i)\\b(api[_-]?key|secret|token|passwd|password|authorization|cookie|session[_-]?id|auth)\"?" +
-                    "\\s*(?:=|:(?!:))\\s*\"?[^\\s\",;&}]+"
+                // No leading \\b: `access_token`, `client_secret` and `user_password` contain their word after an underscore.
+                "(?i)[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|authorization|cookie|session[_-]?id|credential|private[_-]?key|(?<![a-z])auth(?![a-z]))" +
+                    "[A-Za-z0-9_.-]*\"?\\s*(?:=|:(?!:))\\s*\"?[^\\s\",;&}]+"
             ),
             Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"),
         )
@@ -68,4 +88,19 @@ class TextRedactor(customPatterns: List<Regex> = emptyList()) {
             }
         )
     }
+}
+
+private class PatternTimeout : RuntimeException()
+
+/** A view of [text] that stops a regex match that runs past [millis], by throwing from `charAt`. */
+private class DeadlineText(private val text: CharSequence, millis: Long) : CharSequence {
+    private val deadline = System.nanoTime() + millis * 1_000_000
+    private var reads = 0
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char {
+        if (++reads and 0x3FF == 0 && System.nanoTime() > deadline) throw PatternTimeout()
+        return text[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = DeadlineText(text.subSequence(startIndex, endIndex), 250)
+    override fun toString(): String = text.toString()
 }

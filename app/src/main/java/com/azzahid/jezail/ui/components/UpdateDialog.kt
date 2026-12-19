@@ -40,7 +40,7 @@ fun UpdateCard(offer: UpdateOfferUi, onDownload: () -> Unit, onLater: () -> Unit
                 }
             }
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RiflingOffer("Download the update", OfferLabels("Download"), onDownload, weight = ConveyWeight.Heroic, fullWidth = true)
+                RiflingOffer("Download the update", OfferLabels("Download"), onDownload, weight = ConveyWeight.Primary, fullWidth = true)
                 RiflingOffer("Ask again later", OfferLabels("Later"), onLater)
                 RiflingOffer("Skip this version", OfferLabels("Skip this version"), onSkip)
             }

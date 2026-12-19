@@ -5,7 +5,7 @@
 Select a signed Azphalt `kind: "asset"` package for the requested model, containing one remote
 `type: "model"` asset with an empty path, HTTPS URL, SHA-256 digest and byte size. This uses the
 [Azphalt model asset specification](https://github.com/HereLiesAz/azphalt/blob/main/spec/extension-manifest.md#assets),
-not the off-device sandbox-weights tier. The native UI displays the license and download URL before
+not the off-device sandbox-weights tier. The native UI displays the model version, license, download size and RAM need before
 the user installs. Installation streams to private no-backup storage, checks size and checksum,
 and checks GGUF magic. Cached bytes are verified again before each inference. No model weights are
 bundled and no setup script is run. Cancellation is cooperative at download reads and decode batches;

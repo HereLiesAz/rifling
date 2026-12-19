@@ -38,7 +38,7 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        if (_enabled.value && UpdateCheck.due(Preferences.updateLastCheck, System.currentTimeMillis())) runCheck(manual = false) { }
+        if (_enabled.value && UpdateCheck.due(Preferences.updateLastCheck, System.currentTimeMillis())) runCheck(manual = false) { _, _ -> }
     }
 
     @Suppress("DEPRECATION")
@@ -50,13 +50,20 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
         _enabled.value = on
     }
 
-    /** [onResult] gets a sentence for a manual check ("You have the newest version.", why it failed) and is called on the main thread. */
-    fun checkNow(onResult: (String) -> Unit) = runCheck(manual = true, onResult)
+    /**
+     * [onResult] gets whether the answer is a problem and a sentence for it ("You have the newest version.", why it failed), always,
+     * on the main thread.
+     */
+    fun checkNow(onResult: (problem: Boolean, text: String) -> Unit) = runCheck(manual = true, onResult)
 
-    private fun runCheck(manual: Boolean, onResult: (String) -> Unit) {
-        if (!running.compareAndSet(false, true)) return
+    private fun runCheck(manual: Boolean, onResult: (Boolean, String) -> Unit) {
+        if (!running.compareAndSet(false, true)) {
+            if (manual) onResult(false, "A check is already running. Its answer will appear here.")
+            return
+        }
         _checking.value = true
         viewModelScope.launch {
+            var problem = false
             val message = try {
                 val outcome = withContext(Dispatchers.IO) { UpdateCheck.decide(installedVersion(), UpdateCheck.parse(UpdateFetcher.fetch())) }
                 Preferences.updateLastCheck = System.currentTimeMillis()
@@ -71,16 +78,17 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
                         "Version ${outcome.release.version} is available."
                     }
                     is UpdateOutcome.UpToDate -> "You have the newest version (${outcome.installed})."
-                    is UpdateOutcome.Unknown -> outcome.reason
+                    is UpdateOutcome.Unknown -> { problem = true; outcome.reason }
                 }
             } catch (e: Exception) {
                 Audit.record("update.check", "failure", mapOf("manual" to manual.toString(), "error" to (e::class.simpleName ?: "error")))
+                problem = true
                 "Could not check for updates: ${e.message?.take(120) ?: e::class.simpleName}."
             } finally {
                 _checking.value = false
                 running.set(false)
             }
-            if (manual) onResult(message)
+            if (manual) onResult(problem, message)
         }
     }
 
