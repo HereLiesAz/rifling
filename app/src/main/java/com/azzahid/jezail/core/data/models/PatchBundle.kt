@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -138,6 +139,70 @@ object PatchBundleReader {
                 val raw = o["value"]
                 val value = if (raw is kotlinx.serialization.json.JsonNull) null else requireNotNull(text(raw)) { "Operation $index needs a string value or null" }
                 PatchOp.SetManifestMetaData(requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["name"])), value)
+            }
+            "manifestComponentEnabled" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "componentType", "componentName", "enabled")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                val enabled = (o["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.content
+                require(enabled == "true" || enabled == "false") { "Operation $index needs a true or false enabled value" }
+                PatchOp.SetManifestComponentEnabled(
+                    requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["componentType"])),
+                    requireNotNull(text(o["componentName"])), enabled == "true"
+                )
+            }
+            "manifestActivityAlias" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "mode", "name", "targetActivity", "enabled", "exported", "label", "permission")) {
+                    "Operation $index has unexpected fields"
+                }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                fun nullableString(field: String): String? =
+                    if (o[field] == JsonNull) null else requireNotNull(text(o[field])) { "Operation $index $field must be a string or null" }
+                fun nullableBoolean(field: String): Boolean? {
+                    val value = o[field]
+                    if (value == JsonNull) return null
+                    val content = (value as? JsonPrimitive)?.takeIf { !it.isString }?.content
+                    require(content == "true" || content == "false") { "Operation $index $field must be a boolean or null" }
+                    return content == "true"
+                }
+                PatchOp.SetManifestActivityAlias(
+                    requireNotNull(text(o["expectedSha256"])),
+                    requireNotNull(text(o["mode"])),
+                    requireNotNull(text(o["name"])),
+                    nullableString("targetActivity"),
+                    nullableBoolean("enabled"),
+                    nullableBoolean("exported"),
+                    nullableString("label"),
+                    nullableString("permission"),
+                )
+            }
+            "manifestIntentFilter" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "componentType", "componentName", "filterIndex", "mode", "actions", "categories", "data")) {
+                    "Operation $index has unexpected fields"
+                }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                fun stringArray(field: String): List<String> {
+                    val array = o[field] as? JsonArray ?: throw IllegalArgumentException("Operation $index $field must be an array")
+                    return array.map { requireNotNull(text(it)) { "Operation $index $field must contain strings" } }
+                }
+                val dataArray = o["data"] as? JsonArray ?: throw IllegalArgumentException("Operation $index data must be an array")
+                val dataRules = dataArray.map { element ->
+                    val rule = element as? JsonObject ?: throw IllegalArgumentException("Operation $index data rule must be an object")
+                    rule.mapValues { (_, value) ->
+                        requireNotNull(text(value)) { "Operation $index data values must be strings" }
+                    }
+                }
+                val filterIndex = requireNotNull(number(o["filterIndex"])) { "Operation $index needs an integer filterIndex" }
+                require(filterIndex in 0..100) { "Operation $index has an invalid filterIndex" }
+                PatchOp.SetManifestIntentFilter(
+                    requireNotNull(text(o["expectedSha256"])),
+                    requireNotNull(text(o["componentType"])),
+                    requireNotNull(text(o["componentName"])),
+                    filterIndex.toInt(),
+                    requireNotNull(text(o["mode"])),
+                    stringArray("actions"),
+                    stringArray("categories"),
+                    dataRules,
+                )
             }
             "manifestPermission" -> {
                 require(o.keys == setOf("type", "path", "expectedSha256", "name", "present")) { "Operation $index has unexpected fields" }

@@ -485,3 +485,42 @@ Request: proceed with open backlog items. A pass against the actual code found P
 - P5.2 a scenario *runner* that drives operations against a live target during recording — `ScenarioEvaluator` (post-hoc, checks a finished session against a spec) exists; a live runner does not.
 - P6.2 a `profileable` build variant (`src/profileable/AndroidManifest.xml` or build type) to exercise `isProfileableByShell` detection on a real build — not added.
 - P6.4 device tests (service kill/recovery, resource use, retention, redaction) — needs a device.
+## Remaining native resource and manifest editors (2026-12-27)
+
+- [x] Fix PR #42 findings: scope duplicate checks to selected components, accept Unicode Java identifiers, and reset drafts by stable APK-selection identity.
+- [x] Add activity-alias discovery plus create/update/remove operations, target-activity validation, optional label/permission, enabled/exported state, native UI and patcher coverage. Tests authored; CI execution pending.
+- [x] Add compiled string/color discovery through ARSCLib and exact-configuration resources.arsc replacement generation.
+- [x] Add native string/color editor UI and patch-workspace wiring.
+- [x] Add regression fixtures for activity aliases, Unicode names, unrelated duplicate declarations, and compiled resource table values.
+- [ ] Verify ARSCLib 1.4.0 API compatibility by running the resource-table regression tests in CI.
+- [x] Implement coordinated PNG/WebP density-variant family replacement with per-entry hashes and exact original dimensions. Regression tests authored; CI execution pending.
+- [x] Implement adaptive-icon XML discovery and resource-table resolution for existing raster-backed foreground/background/monochrome layers; reuse single-image or density-family replacement. Vector layers remain unsupported. Tests authored; CI execution pending.
+- [x] Implement exact-component intent-filter append, replace and remove operations for actions, categories and common data attributes. Tests authored; CI execution pending.
+- [x] Add native intent-filter editor UI, discovery, strict patch bundle parsing and APK patcher dispatch. Tests authored; CI execution pending.
+- [ ] Run JVM tests, lint, debug build and release build; resolve every failure.
+- [ ] Device-check resource rendering, density selection, adaptive icons and component/intent-filter behavior.
+
+### Results review
+The three automated review findings on PR #42 are addressed in source and regression coverage. The component editor now includes activity aliases. A first compiled string/color editor uses ARSCLib to edit a single exact resource configuration and replaces the hash-bound resources.arsc entry through the existing patch pipeline. Tests have been authored but have not yet been executed. Adaptive icons, density families and intent-filter editing remain outstanding.
+
+
+## PR #42 review findings (2026-12-27)
+
+- [x] Scope ambiguity checks to the exact component keys being changed; unrelated duplicate declarations do not block unique targets.
+- [x] Validate component names with Java identifier rules rather than ASCII-only matching; retain Unicode names.
+- [x] Key component draft state to the selected APK's stable selection ID, not its display name.
+- [x] Add regression tests for unrelated duplicates and Unicode component names.
+- [ ] Run JVM tests, lint, debug/release builds and inspect CI results.
+
+### Results review
+
+The two generator findings are covered by regression tests. The remaining Compose state issue is fixed by using the APK selection ID for both filter and desired-state draft state. The component editor call site already supplies this ID; the function signature now consumes it. Test and CI execution remain pending.
+
+
+## PR #42 CI compatibility follow-up (2026-12-27)
+
+- [x] Replace resource-table editor calls that targeted the newer ARSCLib API with the pinned 1.4.0 `ValueType`, `ValueItem` and `Entry` APIs.
+- [x] Keep plain-string edits separate from complex/style entries and retain only literal ARGB8 color values in the color editor.
+- [x] Add/adjust resource-table fixtures to use the pinned library's value API.
+- [ ] Re-run PR CI; resolve remaining compile or regression failures before merging.
+

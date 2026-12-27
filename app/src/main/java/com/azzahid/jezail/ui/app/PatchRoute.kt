@@ -13,6 +13,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.model.UiMessage
 import com.azzahid.jezail.ui.screens.patch.PatchActions
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
+import com.azzahid.jezail.core.data.models.ResourceValueCandidate
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
+import com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
+import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
@@ -36,7 +41,8 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val fridaVm: com.azzahid.jezail.ui.viewmodels.FridaScriptViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val fridaScript by fridaVm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
-    var pendingResourcePath by remember { mutableStateOf<String?>(null) }
+    var pendingResourcePaths by remember { mutableStateOf<List<String>?>(null) }
+    var pendingAdaptiveIcon by remember { mutableStateOf<AdaptiveIconLayerUi?>(null) }
     val assembledSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/javascript")) { uri ->
         if (uri != null) {
             val saved = runCatching {
@@ -57,9 +63,16 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val recordingPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.generateSuggestions(uri)) }
     val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
     val resourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val path = pendingResourcePath
-        pendingResourcePath = null
-        if (uri != null && path != null) started(model.generateResourceReplacement(path, uri))
+        val adaptiveLayer = pendingAdaptiveIcon
+        pendingAdaptiveIcon = null
+        val paths = pendingResourcePaths
+        pendingResourcePaths = null
+        if (uri != null && adaptiveLayer?.isVector == true) {
+            started(model.generateAdaptiveIconLayerReplacement(adaptiveLayer, uri))
+        } else if (uri != null && paths != null) {
+            if (paths.size == 1) started(model.generateResourceReplacement(paths.single(), uri))
+            else started(model.generateResourceFamilyReplacement(paths, uri))
+        }
     }
     val apkSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) started(model.saveApk(uri))
@@ -87,8 +100,21 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onChooseRecording = { recordingPicker.launch(AnyType) },
             onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
             onGenerateManifestPatch = { draft -> started(model.generateManifestPatchSet(draft)) },
+            onGenerateComponentPatch = { changes -> started(model.generateManifestComponentPatchSet(changes)) },
+            onGenerateResourceValue = { candidate, replacement -> started(model.generateResourceValuePatchSet(candidate, replacement)) },
+            onGenerateIntentFilter = { draft -> started(model.generateManifestIntentFilterPatchSet(draft)) },
+            onGenerateActivityAlias = { draft -> started(model.generateManifestActivityAliasPatchSet(draft)) },
             onChooseResourceImage = { path ->
-                pendingResourcePath = path
+                pendingResourcePaths = listOf(path)
+                resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
+            },
+            onChooseResourceFamily = { paths ->
+                pendingResourcePaths = paths
+                resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
+            },
+            onChooseAdaptiveIconLayer = { layer ->
+                pendingAdaptiveIcon = layer.takeIf { it.isVector }
+                pendingResourcePaths = layer.paths.takeIf { !layer.isVector }
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
             },
             onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
