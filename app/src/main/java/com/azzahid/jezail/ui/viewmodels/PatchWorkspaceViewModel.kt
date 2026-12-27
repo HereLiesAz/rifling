@@ -13,7 +13,12 @@ import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
-import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ResourceValueCandidate\nimport com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ManifestIntentFilterPatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
+import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
+import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
+import com.azzahid.jezail.core.data.models.ResourceValueCandidate
+import com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
 import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
@@ -30,7 +35,11 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
-import com.azzahid.jezail.ui.model.ManifestComponentUi\nimport com.azzahid.jezail.ui.model.ResourceValueUi\nimport com.azzahid.jezail.ui.model.ResourceDensityFamilyUi\nimport com.azzahid.jezail.ui.model.AdaptiveIconLayerUi\nimport com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
+import com.azzahid.jezail.ui.model.ManifestComponentUi
+import com.azzahid.jezail.ui.model.ResourceValueUi
+import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
+import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
+import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
 import com.azzahid.jezail.ui.model.PatchTaskKind
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.UiMessage
@@ -59,7 +68,8 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     private val _state = MutableStateFlow(PatchWorkspaceState())
     val state: StateFlow<PatchWorkspaceState> = _state.asStateFlow()
 
-    private val scratch = File(application.cacheDir, "patch-workspace")\n    private val MAX_RESOURCE_PIXELS = 16_000_000L
+    private val scratch = File(application.cacheDir, "patch-workspace")
+    private val MAX_RESOURCE_PIXELS = 16_000_000L
     /** The built APK and its provenance; survives process death, unlike [scratch]. */
     private val resultDir = File(application.noBackupFilesDir, "patch-result")
     // Written by the step that is running (on IO), read by the next one: volatile, since steps never overlap.
@@ -238,11 +248,16 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         val discovery = runCatching { FridaGadgetPatcher.discoverCandidates(target) }
         _state.update {
             it.copy(
-                apkName = label,\n                apkSelectionId = java.util.UUID.randomUUID().toString(),
+                apkName = label,
+                apkSelectionId = java.util.UUID.randomUUID().toString(),
                 gadgetApplicationClass = discovery.getOrNull()?.applicationClass,
                 gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
                 gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
-                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),\n                resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),\n                resourceFamilies = runCatching { ResourcePatchSetGenerator.discoverDensityFamilies(target).map { ResourceDensityFamilyUi(it.type, it.name, it.extension, it.paths) } }.getOrDefault(emptyList()),\n                adaptiveIconLayers = runCatching { AdaptiveIconPatchSetGenerator.discover(target).map { AdaptiveIconLayerUi(it.iconPath, it.iconName, it.layer, it.resourceType, it.resourceName, it.paths) } }.getOrDefault(emptyList()),\n                manifestIntentFilterComponents = runCatching { ManifestIntentFilterPatchSetGenerator.discover(target).map { ManifestIntentFilterComponentUi(it.type, it.name, it.filterCount) } }.getOrDefault(emptyList()),
+                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),
+                resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),
+                resourceFamilies = runCatching { ResourcePatchSetGenerator.discoverDensityFamilies(target).map { ResourceDensityFamilyUi(it.type, it.name, it.extension, it.paths) } }.getOrDefault(emptyList()),
+                adaptiveIconLayers = runCatching { AdaptiveIconPatchSetGenerator.discover(target).map { AdaptiveIconLayerUi(it.iconPath, it.iconName, it.layer, it.resourceType, it.resourceName, it.paths) } }.getOrDefault(emptyList()),
+                manifestIntentFilterComponents = runCatching { ManifestIntentFilterPatchSetGenerator.discover(target).map { ManifestIntentFilterComponentUi(it.type, it.name, it.filterCount) } }.getOrDefault(emptyList()),
                 manifestComponents = runCatching { ManifestComponentPatchSetGenerator.discover(target).map { ManifestComponentUi(it.type, it.name, it.enabled) } }.getOrDefault(emptyList()),
             )
         }
