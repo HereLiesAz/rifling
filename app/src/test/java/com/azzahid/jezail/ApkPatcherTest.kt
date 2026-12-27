@@ -4,6 +4,7 @@ import com.azzahid.jezail.core.data.models.ApkSignatureStatus
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
 import com.azzahid.jezail.features.managers.ApkPatcher
+import com.azzahid.jezail.features.managers.AxmlEditor
 import com.azzahid.jezail.features.managers.DexFixup
 import com.azzahid.jezail.features.managers.KeystoreSigner
 import com.azzahid.jezail.features.managers.SigningConfig
@@ -157,6 +158,29 @@ class ApkPatcherTest {
         assertEquals(sha(patched), applied.afterSha256)
         assertFalse(prov.signed)
         assertTrue(prov.notes.any { it.contains("Unsigned") })
+    }
+
+    @Test
+    fun `manifest component operation is applied through the APK patch pipeline`() {
+        val originalManifest = AxmlFixtures.manifestWithComponents(
+            "example.app.App", emptyList(), emptyList(), receivers = listOf(".BootReceiver"),
+        )
+        val input = File(dir, "components.apk")
+        ZipOutputStream(input.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(originalManifest); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("assets/keep.txt")); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+        }
+        val patch = PatchSet(
+            "component-toggle", "Disable one receiver",
+            listOf(PatchOp.SetManifestComponentEnabled(sha(originalManifest), "receiver", "example.app.BootReceiver", false)),
+        )
+        val output = File(dir, "components-patched.apk")
+        val provenance = ApkPatcher.apply(input, patch, emptyMap(), output, signing = null)
+        assertTrue(AxmlEditor.patchableComponentDeclarations(readEntry(output, "AndroidManifest.xml")!!).single().let { !it.enabled })
+        assertArrayEquals(originalManifest, readEntry(input, "AndroidManifest.xml"))
+        assertArrayEquals(byteArrayOf(1, 2, 3), readEntry(output, "assets/keep.txt"))
+        assertEquals("manifest", provenance.applied.single().type)
+        assertTrue(provenance.applied.single().detail!!.contains("android:enabled = false"))
     }
 
     @Test
