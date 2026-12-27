@@ -46,6 +46,13 @@ class AxmlEditorTest {
         return result
     }
 
+    @Test fun `adaptive icon layers resolve only resource-backed drawable references`() {
+        val bytes = AxmlFixtures.adaptiveIconWithLayers(0x7f010001, 0x7f010002)
+        val layers = AxmlEditor.adaptiveIconLayers(bytes)
+        assertEquals(listOf("background", "foreground"), layers.map { it.element })
+        assertEquals(listOf(0x7f010001, 0x7f010002), layers.map { it.resourceId })
+    }
+
     @Test fun `the fixture reads back as built`() {
         val doc = read(manifest())
         assertEquals(listOf(Triple("package", 0, "example.app")), doc["manifest"])
