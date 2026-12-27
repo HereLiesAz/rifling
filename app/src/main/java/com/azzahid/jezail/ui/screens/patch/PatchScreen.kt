@@ -44,11 +44,11 @@ data class PatchActions(
     val onChooseApk: () -> Unit,
     val onChoosePatchSet: () -> Unit,
     val onChooseKeystore: () -> Unit,
-    val onApplyPatchSet: (String) -> Unit = {},
     val onBuild: (SigningSecrets) -> Unit,
     val onSaveApk: () -> Unit,
     val onSaveProvenance: () -> Unit,
     val onDiscard: () -> Unit,
+    val onApplyPatchSet: (String) -> Unit = {},
 )
 
 /**
