@@ -467,3 +467,9 @@ The native manifest form now emits supported SDK integer and application metadat
 ### Results review
 
 The resource patch description now names the exact archive path, so changing the selector cannot hide which resource the generated operation targets. Image validation now performs a real BitmapFactory decode after bounded header inspection; decoded bitmaps are recycled immediately. Locale path matching permits uppercase and plus characters without relaxing the filename or resource-directory constraints. Tests are authored; CI execution is pending.
+
+
+## Main CI regression follow-up (2026-12-27)
+
+- [x] Fix the unrelated unit-test compilation failure by importing `StaticArtifactSet` in `StaticArtifactSetTest.kt`; production type already exists in the models package.
+- [ ] Re-run main CI and resolve any remaining failures.

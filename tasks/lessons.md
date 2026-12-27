@@ -67,3 +67,8 @@ Patterns that cost time once. Review at session start.
 - `inJustDecodeBounds` validates headers only. Before accepting user-supplied image bytes, perform a real decode after enforcing compressed-byte and pixel-count limits; cap decoded pixel memory with `inSampleSize`, use a lower-memory config, and recycle each bitmap before decoding the next.
 - Keep the exact archive path in the generated patch-set description. A generic operation count is not enough when the UI selector can change after generation.
 - Android resource folder qualifiers are not ASCII lowercase only: region subtags may be uppercase and BCP-47 qualifiers use `+`. Keep path matching constrained to known resource folder prefixes and safe raster filenames.
+
+
+## Kotlin test source imports
+- When a test is in a different package from its production model, import every referenced model type explicitly. A file existing in main source does not make it visible to a test in another package.
+- Treat warnings separately from the actual failing diagnostics; use the Gradle task failure and unresolved symbols to identify the blocker rather than chasing every compiler-prefixed warning line.

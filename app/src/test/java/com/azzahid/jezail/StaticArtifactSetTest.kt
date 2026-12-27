@@ -9,6 +9,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.EvidenceSource
 import com.azzahid.jezail.core.data.models.EvidenceStatus
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
+import com.azzahid.jezail.core.data.models.StaticArtifactSet
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
 import com.azzahid.jezail.core.data.models.StaticArtifactEntry
 import com.azzahid.jezail.core.data.models.StaticArtifactInventory
