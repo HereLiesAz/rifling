@@ -479,9 +479,9 @@ The first component editor is deliberately narrow: it toggles only `android:enab
 - [x] Add regression fixtures for activity aliases, Unicode names, unrelated duplicate declarations, and compiled resource table values.
 - [ ] Verify ARSCLib 1.4.0 API compatibility by running the resource-table regression tests in CI.
 - [x] Implement coordinated PNG/WebP density-variant family replacement with per-entry hashes and exact original dimensions. Regression tests authored; CI execution pending.
-- [ ] Implement adaptive-icon layer discovery and replacement, including binary XML references.
-- [ ] Implement intent-filter add, edit, replace and remove operations with exact component/filter targeting.
-- [ ] Add native intent-filter editor UI and strict patch bundle parsing.
+- [x] Implement adaptive-icon XML discovery and resource-table resolution for existing raster-backed foreground/background/monochrome layers; reuse single-image or density-family replacement. Vector layers remain unsupported. Tests authored; CI execution pending.
+- [x] Implement exact-component intent-filter append, replace and remove operations for actions, categories and common data attributes. Tests authored; CI execution pending.
+- [x] Add native intent-filter editor UI, discovery, strict patch bundle parsing and APK patcher dispatch. Tests authored; CI execution pending.
 - [ ] Run JVM tests, lint, debug build and release build; resolve every failure.
 - [ ] Device-check resource rendering, density selection, adaptive icons and component/intent-filter behavior.
 
