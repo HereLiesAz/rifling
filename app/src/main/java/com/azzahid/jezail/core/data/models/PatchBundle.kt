@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -147,6 +148,31 @@ object PatchBundleReader {
                 PatchOp.SetManifestComponentEnabled(
                     requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["componentType"])),
                     requireNotNull(text(o["componentName"])), enabled == "true"
+                )
+            }
+            "manifestActivityAlias" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "mode", "name", "targetActivity", "enabled", "exported", "label", "permission")) {
+                    "Operation $index has unexpected fields"
+                }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                fun nullableString(field: String): String? =
+                    if (o[field] == JsonNull) null else requireNotNull(text(o[field])) { "Operation $index $field must be a string or null" }
+                fun nullableBoolean(field: String): Boolean? {
+                    val value = o[field]
+                    if (value == JsonNull) return null
+                    val content = (value as? JsonPrimitive)?.takeIf { !it.isString }?.content
+                    require(content == "true" || content == "false") { "Operation $index $field must be a boolean or null" }
+                    return content == "true"
+                }
+                PatchOp.SetManifestActivityAlias(
+                    requireNotNull(text(o["expectedSha256"])),
+                    requireNotNull(text(o["mode"])),
+                    requireNotNull(text(o["name"])),
+                    nullableString("targetActivity"),
+                    nullableBoolean("enabled"),
+                    nullableBoolean("exported"),
+                    nullableString("label"),
+                    nullableString("permission"),
                 )
             }
             "manifestIntentFilter" -> {
