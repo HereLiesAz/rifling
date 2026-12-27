@@ -446,6 +446,9 @@ internal object AxmlEditor {
     private val INTENT_DATA_ATTRIBUTES = mapOf(
         "mimeType" to 0x01010026, "scheme" to 0x01010027, "host" to 0x01010028, "port" to 0x01010029,
         "path" to 0x0101002a, "pathPrefix" to 0x0101002b, "pathPattern" to 0x0101002c,
+        "schemeSpecificPart" to 0x0101002d, "sspPrefix" to 0x01010539, "sspPattern" to 0x0101053a,
+        "pathAdvancedPattern" to 0x0101053b, "pathSuffix" to 0x0101053c, "sspAdvancedPattern" to 0x0101053d,
+        "sspSuffix" to 0x0101053e,
     )
 
     private data class IntentAttribute(val nameIndex: Int, val resourceId: Int, val valueIndex: Int)
