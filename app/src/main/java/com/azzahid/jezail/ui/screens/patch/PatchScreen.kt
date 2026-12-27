@@ -579,7 +579,7 @@ private fun ResourceValueQuickEditorCard(
     var replacement by remember(selectionId, selected?.key) { mutableStateOf(selected?.value.orEmpty()) }
     RiflingCard {
         SectionHeader("Compiled strings and colors")
-        Hint("Edit a literal string or color in resources.arsc. The selected configuration keeps its resource ID and qualifiers; styled strings, references and non-literal colors are excluded.")
+        Hint("Edit a plain string or literal ARGB8 color in resources.arsc. The selected configuration keeps its resource ID and qualifiers; styled strings, references and other color encodings are excluded.")
         if (selectionId == null) {
             Hint("Choose an APK first.")
         } else if (candidates.isEmpty()) {
