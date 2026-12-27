@@ -1,6 +1,7 @@
 package com.azzahid.jezail.ui.viewmodels
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -337,7 +338,15 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 "The selected file is not a supported image or exceeds the 16-megapixel limit"
             }
             val sourceMime = sourceBounds.outMimeType
-            val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size)
+            var sampleSize = 1
+            while ((sourceBounds.outWidth / sampleSize).toLong() * (sourceBounds.outHeight / sampleSize) > MAX_RESOURCE_DECODE_PIXELS) {
+                sampleSize *= 2
+            }
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, decodeOptions)
                 ?: throw IllegalArgumentException("The selected image could not be decoded")
             val replacements = LinkedHashMap<String, ByteArray>()
             try {
@@ -411,10 +420,30 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         }
         require(replacement.isNotEmpty()) { "The replacement image is empty" }
         fun dimensions(bytes: ByteArray): Triple<Int, Int, String?> {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            require(options.outWidth > 0 && options.outHeight > 0) { "The selected file is not a supported raster image" }
-            return Triple(options.outWidth, options.outHeight, options.outMimeType)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected file is not a supported raster image" }
+            require(bounds.outWidth.toLong() * bounds.outHeight <= MAX_RESOURCE_PIXELS) {
+                "The selected image exceeds the 16-megapixel safety limit"
+            }
+            var sampleSize = 1
+            while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > MAX_RESOURCE_DECODE_PIXELS) {
+                sampleSize *= 2
+            }
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+                ?: throw IllegalArgumentException("The selected image is truncated or cannot be fully decoded")
+            try {
+                require(decoded.width > 0 && decoded.height > 0) {
+                    "The selected image is truncated or cannot be fully decoded"
+                }
+            } finally {
+                decoded.recycle()
+            }
+            return Triple(bounds.outWidth, bounds.outHeight, bounds.outMimeType)
         }
         val before = dimensions(original)
         val after = dimensions(replacement)

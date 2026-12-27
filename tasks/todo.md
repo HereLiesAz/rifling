@@ -456,19 +456,23 @@ The native editor handles one existing raster resource per generated patch set. 
 The native manifest form now emits supported SDK integer and application metadata operations. SDK cross-field ordering is checked when the relevant values are both supplied. Existing AxmlEditor remains the only writer; no new manifest rewrite path was added. CI and device verification are not claimed.
 
 
-## Native manifest component enabled-state editor (2026-12-27)
+## PR #41 review findings (2026-12-27)
 
-- [x] Add typed, strict `manifestComponentEnabled` patch operation bound to the selected compiled manifest SHA-256.
-- [x] Extend binary XML discovery to existing literal activities, services, receivers and providers; default absent `android:enabled` to true and omit unresolved resource-backed values.
-- [x] Add exact-name unique-target editing; refuse duplicate declarations, missing targets, unsupported component types and no-op state changes.
-- [x] Add native component switches and hash-bound patch-set generation in the Android Patch screen.
-- [x] Add regression tests for all four component kinds, toggling, missing/ambiguous targets, strict bundle generation and source fingerprint binding.
-- [ ] Run JVM tests, lint, debug build and release build in CI; fix any failures.
-- [ ] Device-check component enable/disable behavior on representative APKs and Android versions.
+- [x] Keep the exact generated raster-resource target visible in the patch-set summary description.
+- [x] Fully decode original and replacement raster data before generating a patch, with a 16-megapixel input cap and sampled 4-megapixel decode budget.
+- [x] Discover valid locale-qualified resource folders, including region casing and BCP-47 `b+` qualifiers.
+- [x] Add regression coverage for locale-qualified discovery and target-path preview.
+- [ ] Run JVM tests, lint, debug/release builds and inspect CI results.
 
 ### Results review
-The first component editor is deliberately narrow: it toggles only `android:enabled` on existing literal activity/service/receiver/provider declarations. It does not modify exported access, permissions, aliases or intent filters. Tests are authored; no execution or device result is claimed.
 
+The resource patch description now names the exact archive path, so changing the selector cannot hide which resource the generated operation targets. Image validation now performs a real BitmapFactory decode after bounded header inspection; decoded bitmaps are recycled immediately. Locale path matching permits uppercase and plus characters without relaxing the filename or resource-directory constraints. Tests are authored; CI execution is pending.
+
+
+## Main CI regression follow-up (2026-12-27)
+
+- [x] Fix the unrelated unit-test compilation failure by importing `StaticArtifactSet` in `StaticArtifactSetTest.kt`; production type already exists in the models package.
+- [ ] Re-run main CI and resolve any remaining failures.
 
 ## Remaining native resource and manifest editors (2026-12-27)
 
@@ -508,3 +512,4 @@ The two generator findings are covered by regression tests. The remaining Compos
 - [x] Keep plain-string edits separate from complex/style entries and retain only literal ARGB8 color values in the color editor.
 - [x] Add/adjust resource-table fixtures to use the pinned library's value API.
 - [ ] Re-run PR CI; resolve remaining compile or regression failures before merging.
+

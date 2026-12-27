@@ -248,6 +248,7 @@ class PatchCatalogTest {
         val bundle = PatchBundleReader.read(text.toByteArray())
         val op = bundle.patchSet.ops.single() as PatchOp.ReplaceEntry
         assertEquals(path, op.path)
+        assertTrue(bundle.patchSet.description.contains(path))
         assertEquals(PatchFixtures.sha(original), op.expectedOriginalSha256)
         assertTrue(bundle.contents.getValue(op.contentId).contentEquals(replacement))
     }
@@ -260,6 +261,28 @@ class PatchCatalogTest {
             ResourcePatchSetGenerator.render("res/mipmap-hdpi/ic_launcher.xml", sha, byteArrayOf(1))
         }
     }
+
+    @Test fun `resource discovery accepts locale-qualified directory names`() {
+        val apk = Files.createTempFile("locale-resource-candidates", ".apk").toFile()
+        val expected = listOf(
+            "res/drawable-b+en+US/logo.webp",
+            "res/drawable-en-rUS/logo.png",
+        )
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                expected.forEach { path ->
+                    zip.putNextEntry(ZipEntry(path)); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+                }
+            }
+            assertEquals(expected, ResourcePatchSetGenerator.discover(apk))
+            expected.forEach { path ->
+                assertTrue(ResourcePatchSetGenerator.render(path, sha, byteArrayOf(9)).contains(path))
+            }
+        } finally {
+            apk.delete()
+        }
+    }
+
 
     @Test fun `resource discovery filters non-image resources`() {
         val apk = Files.createTempFile("resource-candidates", ".apk").toFile()
