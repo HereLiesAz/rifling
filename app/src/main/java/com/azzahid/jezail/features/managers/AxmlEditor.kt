@@ -94,6 +94,9 @@ internal object AxmlEditor {
 
         /** The pool index of an attribute name, adding it (and its resource id) and renumbering what follows when absent. */
         fun ensureAttributeName(resourceId: Int, attribute: String): Int {
+            require(attribute.length in 1..127 && attribute.matches(Regex("[A-Za-z_][A-Za-z0-9_.:-]*"))) {
+                "Unsupported attribute name"
+            }
             nameIndexOf(resourceId, attribute)?.let { return it }
             require(mapChunk != null) { "The manifest has no resource map; refusing to add an attribute name" }
             require(pool.strings.size < MAX_STRINGS) { "String pool too large" }
