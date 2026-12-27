@@ -80,6 +80,13 @@ internal object FridaGadgetPatcher {
                 abiPath.matchEntire(entry.name)?.groupValues?.get(1)?.let { nativeAbis += it }
             }
         }
+        require(bundle.patchSet.ops.none { op ->
+            op.path == PatchOp.MANIFEST_PATH && op !is PatchOp.SetManifestBoolean &&
+                op !is PatchOp.SetManifestInt && op !is PatchOp.SetManifestString &&
+                op !is PatchOp.SetManifestMetaData && op !is PatchOp.SetManifestPermission
+        }) {
+            "The patch set changes raw manifest bytes; Gadget injection cannot prove the selected Application declaration remains intact"
+        }
         val declaration = AxmlEditor.applicationDeclaration(
             requireNotNull(manifestBytes) { "APK has no readable AndroidManifest.xml" }
         )
