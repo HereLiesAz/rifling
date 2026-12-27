@@ -40,7 +40,17 @@ internal object PatchWorkspace {
         val signing = keystore?.let { KeystoreSigner.load(it, requireNotNull(storePassphrase), alias?.takeIf { a -> a.isNotBlank() }) }
         scratchDir.mkdirs()
         val output = File(scratchDir, outputName)
-        val provenance = ApkPatcher.apply(apk, bundle.patchSet, bundle.contents, output, signing, minSdk)
+        val baseProvenance = ApkPatcher.apply(apk, bundle.patchSet, bundle.contents, output, signing, minSdk)
+        val provenance = if (gadget == null) baseProvenance else baseProvenance.copy(
+            notes = baseProvenance.notes + buildList {
+                add("Frida Gadget ${FridaGadgetAssets.VERSION} was injected into ${gadget.applicationClass}.")
+                add("Selected Gadget ABIs: ${gadget.abis.sorted().joinToString(", ")}.")
+                gadget.abis.sorted().forEach { abi ->
+                    add("Frida Gadget ${abi} release archive SHA-256: ${FridaGadgetAssets.assetFor(abi).sha256}.")
+                }
+                add("Gadget configuration is libgadget.config.so using the documented listen mode.")
+            }
+        )
         val gson = GsonBuilder().setPrettyPrinting().create()
         val comparison = runCatching {
             BuildComparison.compare(StaticArtifactReader.fingerprint(apk), StaticArtifactReader.fingerprint(output))
