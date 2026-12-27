@@ -2,6 +2,7 @@ package com.azzahid.jezail
 
 import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.smali.Smali
 import com.android.tools.smali.smali.SmaliOptions
 import com.azzahid.jezail.core.data.models.PatchBundle
@@ -571,4 +572,54 @@ class SmaliPatchTest {
         assertFalse(discovered.hooks.any { it.classDescriptor == "Lexample/app/UndeclaredActivity;" })
     }
 
+
+    @Test fun `existing ContentProvider override preserves the superclass boolean register`() {
+        val original = dex(
+            """
+                .class public Lp/BaseProvider;
+                .super Landroid/content/ContentProvider;
+                .method public onCreate()Z
+                    .locals 1
+                    const/4 v0, 0x0
+                    return v0
+                .end method
+            """.trimIndent(),
+            """
+                .class public Lp/AppProvider;
+                .super Lp/BaseProvider;
+                .method public onCreate()Z
+                    .locals 1
+                    invoke-super {p0}, Lp/BaseProvider;->onCreate()Z
+                    move-result v0
+                    return v0
+                .end method
+            """.trimIndent(),
+        )
+        val patched = FridaLifecycleInjector.validateAndInject(
+            listOf("classes.dex" to original),
+            setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE, "Lp/AppProvider;")),
+        ).getValue("classes.dex")
+        val method = DexBackedDexFile(Opcodes.forApi(24), patched).classes
+            .single { it.type == "Lp/AppProvider;" }.methods.single { it.name == "onCreate" }
+        val instructions = method.implementation!!.instructions.toList()
+        val superIndex = instructions.indexOfFirst { it.opcode.name == "INVOKE_SUPER" }
+        assertTrue(superIndex >= 0)
+        assertEquals("MOVE_RESULT", instructions[superIndex + 1].opcode.name)
+        val resultRegister = (instructions[superIndex + 1] as OneRegisterInstruction).registerA
+        val returnInstruction = instructions.last { it.opcode.name == "RETURN" } as OneRegisterInstruction
+        assertEquals(resultRegister, returnInstruction.registerA)
+        assertTrue(instructions.indexOfFirst { it.opcode.name == "CONST_STRING" } > superIndex + 1)
+    }
+
+    @Test fun `multiple selected Application hooks produce one method each`() {
+        val original = dex(".class public Lp/App;\n.super Landroid/app/Application;")
+        val hooks = setOf(
+            FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, "Lp/App;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ON_CREATE, "Lp/App;"),
+        )
+        val patched = FridaLifecycleInjector.validateAndInject(listOf("classes.dex" to original), hooks).getValue("classes.dex")
+        val methods = DexBackedDexFile(Opcodes.forApi(24), patched).classes.single().methods
+        assertEquals(1, methods.count { it.name == "attachBaseContext" })
+        assertEquals(1, methods.count { it.name == "onCreate" })
+    }
 }

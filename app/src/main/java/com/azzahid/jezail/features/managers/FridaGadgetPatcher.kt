@@ -43,12 +43,14 @@ internal object FridaGadgetPatcher {
         val dexEntries = ArrayList<Pair<String, ByteArray>>()
         var manifest: ByteArray? = null
         var dexTotal = 0L
+        val seenEntries = hashSetOf<String>()
         ZipFile(apk).use { zip ->
             val entries = zip.entries()
             var count = 0
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 require(++count <= ApkPatcher.MAX_ENTRIES) { "APK contains too many entries" }
+                require(seenEntries.add(entry.name)) { "APK contains duplicate entry names" }
                 if (entry.name == PatchOp.MANIFEST_PATH) {
                     require(entry.size in 1..(8L * 1024 * 1024)) { "APK manifest exceeds the size limit" }
                     manifest = zip.getInputStream(entry).use { readBounded(it, 8L * 1024 * 1024) }
