@@ -298,8 +298,8 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         _state.update {
             it.copy(
                 bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
-                bundleError = null, bundleText = text,
-                notice = notice(UiMessage.Kind.Done, "Prepared a replacement for $path. Review it before building."),
+                bundleError = null, bundleText = null,
+                notice = notice(UiMessage.Kind.Done, "Prepared a replacement for $path. Review the one-operation patch set before building."),
             )
         }
     }
