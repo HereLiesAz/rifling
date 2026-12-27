@@ -71,7 +71,7 @@ internal object AxmlEditor {
 
     private const val TYPE_INT_DEC = 0x10
     private const val ENABLED_ID = 0x0101000e
-    private val PATCHABLE_COMPONENT_TYPES = setOf("activity", "service", "receiver", "provider")
+    private val PATCHABLE_COMPONENT_TYPES = setOf("activity", "activity-alias", "service", "receiver", "provider")
     private const val MAX_STRING_VALUE = 200
 
     private class Raw(val bytes: ByteArray, val beforeType: Int?, val beforeData: Int, val beforeText: String?, val inserted: Boolean)
