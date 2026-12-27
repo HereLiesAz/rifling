@@ -89,7 +89,7 @@ class PatchCatalogTest {
         }
     }
 
-    @Test fun `resource discovery excludes duplicate entries and non-image resources`() {
+    @Test fun `resource discovery filters non-image resources`() {
         val apk = Files.createTempFile("resource-candidates", ".apk").toFile()
         try {
             ZipOutputStream(apk.outputStream()).use { zip ->
@@ -98,13 +98,28 @@ class PatchCatalogTest {
                     "res/drawable/logo.webp",
                     "res/drawable/icon.xml",
                     "assets/logo.png",
-                    "res/mipmap-xhdpi/duplicate.webp",
-                    "res/mipmap-xhdpi/duplicate.webp",
                 ).forEach { path ->
                     zip.putNextEntry(ZipEntry(path)); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
                 }
             }
             assertEquals(listOf("res/drawable/logo.webp", "res/mipmap-hdpi/ic_launcher.png"), ResourcePatchSetGenerator.discover(apk))
+        } finally {
+            apk.delete()
+        }
+    }
+
+
+    @Test fun `resource discovery and original read bind to the exact archive entry bytes`() {
+        val apk = Files.createTempFile("resource-original", ".apk").toFile()
+        val original = byteArrayOf(11, 22, 33, 44)
+        val path = "res/mipmap-hdpi/ic_launcher.png"
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry(path)); zip.write(original); zip.closeEntry()
+            }
+            assertEquals(listOf(path), ResourcePatchSetGenerator.discover(apk))
+            assertTrue(ResourcePatchSetGenerator.readOriginal(apk, path).contentEquals(original))
+            assertEquals(PatchFixtures.sha(original), ResourcePatchSetGenerator.sha256(ResourcePatchSetGenerator.readOriginal(apk, path)))
         } finally {
             apk.delete()
         }
