@@ -20,20 +20,35 @@ object ResourcePatchSetGenerator {
 
     /** Existing raster resources only. Duplicate ZIP names are excluded rather than resolved ambiguously. */
     fun discover(apk: File): List<String> = ZipFile(apk).use { zip ->
-        val entries = zip.entries().asSequence().toList()
-        require(entries.size <= MAX_APK_ENTRIES) { "The APK has too many entries to inspect" }
-        val counts = entries.groupingBy { it.name }.eachCount()
-        entries.asSequence()
-            .filter { !it.isDirectory && it.name.matches(RESOURCE_PATH) && counts[it.name] == 1 }
-            .map { it.name }.distinct().sorted().take(MAX_RESOURCE_CHOICES).toList()
+        val counts = LinkedHashMap<String, Int>()
+        var inspected = 0
+        val entries = zip.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            inspected++
+            require(inspected <= MAX_APK_ENTRIES) { "The APK has too many entries to inspect" }
+            if (!entry.isDirectory && entry.name.matches(RESOURCE_PATH)) {
+                counts[entry.name] = (counts[entry.name] ?: 0) + 1
+            }
+        }
+        val candidates = counts.filterValues { it == 1 }.keys.sorted()
+        require(candidates.size <= MAX_RESOURCE_CHOICES) { "The APK has too many raster resources to list safely" }
+        candidates
     }
 
     /** Read the exact existing entry, refusing duplicate names and expansion beyond the resource cap. */
     fun readOriginal(apk: File, path: String): ByteArray = ZipFile(apk).use { zip ->
         require(path.matches(RESOURCE_PATH)) { "Only existing PNG and WebP drawable/mipmap resources can be replaced" }
-        val matches = zip.entries().asSequence().filter { it.name == path && !it.isDirectory }.toList()
-        require(matches.size == 1) { "The selected resource is missing or duplicated in the APK" }
-        val entry = matches.single()
+        var match: java.util.zip.ZipEntry? = null
+        val entries = zip.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            if (entry.name == path && !entry.isDirectory) {
+                require(match == null) { "The selected resource is duplicated in the APK" }
+                match = entry
+            }
+        }
+        val entry = requireNotNull(match) { "The selected resource is missing from the APK" }
         require(entry.size in 1..MAX_RESOURCE_BYTES.toLong()) { "The original resource is empty or exceeds 8 MiB" }
         zip.getInputStream(entry).use { input ->
             val output = ByteArrayOutputStream()

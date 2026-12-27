@@ -434,10 +434,10 @@ Documentation and architecture are recorded in docs/patch-catalog.md. The native
 
 ## Native point-and-click resource replacement (2026-12-27)
 
-- [x] Discover unique existing PNG/WebP entries under res/mipmap* and res/drawable* in the selected APK.
-- [x] Add a native Android picker for the target resource and replacement image.
-- [x] Validate image decoding, identical format and pixel dimensions, bounded bytes and exact original-entry SHA-256.
-- [x] Generate a strict ReplaceEntry bundle and pass it through the existing patch pipeline.
+- [ ] Discover unique existing PNG/WebP entries under res/mipmap* and res/drawable* in the selected APK. Implemented with bounded ZIP-entry enumeration; regression execution pending.
+- [ ] Add a native Android picker for the target resource and replacement image. Implemented; regression execution pending.
+- [ ] Validate image decoding, identical format and pixel dimensions, bounded bytes and exact original-entry SHA-256. Implemented; regression execution pending.
+- [ ] Generate a strict ReplaceEntry bundle and pass it through the existing patch pipeline. Implemented; regression execution pending.
 - [ ] Execute the new JVM regression tests and inspect the Android UI/build in CI.
 - [ ] Device-check PNG/WebP replacement across density variants and install/signature behavior.
 
