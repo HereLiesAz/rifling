@@ -261,7 +261,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),
                 resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),
                 resourceFamilies = runCatching { ResourcePatchSetGenerator.discoverDensityFamilies(target).map { ResourceDensityFamilyUi(it.type, it.name, it.extension, it.paths) } }.getOrDefault(emptyList()),
-                adaptiveIconLayers = runCatching { AdaptiveIconPatchSetGenerator.discover(target).map { AdaptiveIconLayerUi(it.iconPath, it.iconName, it.layer, it.resourceType, it.resourceName, it.paths) } }.getOrDefault(emptyList()),
+                adaptiveIconLayers = runCatching { AdaptiveIconPatchSetGenerator.discover(target).map { AdaptiveIconLayerUi(it.iconPath, it.iconName, it.layer, it.resourceType, it.resourceName, it.resourceId, it.paths, it.isVector) } }.getOrDefault(emptyList()),
                 manifestIntentFilterComponents = runCatching { ManifestIntentFilterPatchSetGenerator.discover(target).map { ManifestIntentFilterComponentUi(it.type, it.name, it.filterCount) } }.getOrDefault(emptyList()),
                 manifestActivityAliasTargets = runCatching { ManifestActivityAliasPatchSetGenerator.discover(target).let { ManifestActivityAliasTargetsUi(it.activities, it.aliases) } }.getOrNull(),
                 manifestComponents = runCatching { ManifestComponentPatchSetGenerator.discover(target).map { ManifestComponentUi(it.type, it.name, it.enabled) } }.getOrDefault(emptyList()),
