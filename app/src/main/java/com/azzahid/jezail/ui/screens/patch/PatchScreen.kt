@@ -614,17 +614,17 @@ private fun AdaptiveIconLayerCard(
     val matches = layers.filter { it.label.contains(query, ignoreCase = true) }.take(20)
     RiflingCard {
         SectionHeader("Adaptive icon layers")
-        Hint("Finds existing adaptive-icon XML and resolves its foreground/background/monochrome raster references through resources.arsc. Replacing a layer updates the referenced raster resource, not the XML or resource ID.")
+        Hint("Finds existing adaptive-icon XML and resolves foreground/background/monochrome references. Raster layers can be replaced in place; vector layers can be replaced by adding a new five-density raster resource and redirecting the XML reference.")
         if (selectionId == null) {
             Hint("Choose an APK first.")
         } else if (layers.isEmpty()) {
-            Hint("No raster-backed adaptive-icon layers were found. Vector layers and color-only backgrounds are not image targets.")
+            Hint("No supported raster or vector adaptive-icon layers were found. Color-only backgrounds remain editable in the compiled color editor.")
         } else {
-            KeyValueRow("Raster-backed layers", layers.size.toString())
+            KeyValueRow("Editable layers", layers.size.toString())
             ConveyField(value = query, onValueChange = { query = it }, label = "Find an adaptive icon layer")
             matches.forEach { layer ->
-                TextButton(onClick = { onChoose(layer.paths) }) {
-                    Text(layer.label + " · " + layer.paths.size + " image file(s)", style = RiflingType.Caption)
+                TextButton(onClick = { onChoose(layer) }) {
+                    Text(layer.label + if (layer.isVector) " · vector, create raster replacement" else " · " + layer.paths.size + " image file(s)", style = RiflingType.Caption)
                 }
             }
             if (matches.isEmpty()) Hint("No adaptive icon layers match that search.")
