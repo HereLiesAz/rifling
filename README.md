@@ -38,7 +38,7 @@ Jezail is an all-in-one Android application that runs entirely on your rooted de
 
 ## APK patching
 
-See [Native APK patch catalog](docs/patch-catalog.md) for the Android-native point-and-click patching architecture, supported-operation inventory, safety boundaries and phased implementation plan.
+See [Native APK patch catalog](docs/patch-catalog.md) for the Android-native point-and-click patching architecture, supported-operation inventory, safety boundaries and phased implementation plan. For Frida Gadget injection, lifecycle hook selection, ABI requirements and connection steps, see [Frida Gadget injection](docs/frida-gadget.md).
 
 ## In-app assistant
 
