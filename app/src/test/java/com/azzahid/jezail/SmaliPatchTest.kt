@@ -111,6 +111,46 @@ class SmaliPatchTest {
         assertEquals(mapOf("Lp/A;" to listOf("f", "g"), "Lp/B;" to listOf("h"), "Lp/C;" to listOf("c")), classes(result.bytes))
     }
 
+    @Test fun `Gadget injection adds attachBaseContext without changing the Application superclass`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+        """.trimIndent()
+        val original = dex(app)
+        val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        val methods = DexBackedDexFile(Opcodes.forApi(24), result.bytes).classes.single().methods
+        assertTrue(methods.any { it.name == "attachBaseContext" && it.parameterTypes.size == 1 })
+        assertEquals(listOf("Lp/App;"), result.replaced)
+    }
+
+    @Test fun `Gadget injection preserves an existing attachBaseContext method`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method protected attachBaseContext(Landroid/content/Context;)V
+                .locals 1
+                invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        val file = DexBackedDexFile(Opcodes.forApi(24), result.bytes)
+        val method = file.classes.single().methods.single { it.name == "attachBaseContext" }
+        assertEquals(1, method.implementation!!.registerCount - method.parameterTypes.size - 1)
+    }
+
+    @Test fun `Gadget injection refuses an Application with an indirect superclass`() {
+        val app = """
+            .class public Lp/App;
+            .super Lp/BaseApp;
+        """.trimIndent()
+        val original = dex(app)
+        assertThrows(IllegalArgumentException::class.java) {
+            DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
     @Test fun `the dex version of the input is kept`() {
         val original = dex(smaliClass("p/A", "f" to 1), api = 26)
         assertEquals("038", String(original, 4, 3))
