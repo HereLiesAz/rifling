@@ -1,7 +1,7 @@
 package com.azzahid.jezail.core.data.models
 
 import com.reandroid.arsc.chunk.TableBlock
-import com.reandroid.arsc.value.DataType
+import com.reandroid.arsc.value.ValueType
 import com.reandroid.graphics.AndroidColor
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -42,11 +42,13 @@ object ResourceTablePatchSetGenerator {
                 for (resource in pkg.getResources(type).asSequence()) {
                     val name = resource.getName() ?: continue
                     for (entry in resource.asSequence()) {
-                        val dataType = entry.getValueType() ?: continue
-                        val value = when (type) {
-                            "string" -> if (dataType == DataType.STRING && entry.getDataAsStyleDocument() == null) entry.getDataAsString() else null
-                            "color" -> if (dataType.isColor()) entry.getDataAsColor()?.toString() else null
-                            else -> null
+                        if (entry.isComplex()) continue
+                        val value = entry.getResValue()?.let { raw ->
+                            when (type) {
+                                "string" -> if (raw.getValueType() == ValueType.STRING) raw.getValueAsString() else null
+                                "color" -> if (raw.getValueType() == ValueType.COLOR_ARGB8) "#%08x".format(raw.getData()) else null
+                                else -> null
+                            }
                         } ?: continue
                         val qualifiers = entry.getResConfig()?.getQualifiers().orEmpty()
                         candidates += ResourceValueCandidate(pkg.getName(), type, name, qualifiers, value)
@@ -76,23 +78,25 @@ object ResourceTablePatchSetGenerator {
         val matches = resource.asSequence().filter { it.getResConfig()?.getQualifiers().orEmpty() == candidate.qualifiers }.toList()
         require(matches.size == 1) { "The selected resource configuration is missing or ambiguous" }
         val entry = matches.single()
+        require(!entry.isComplex()) { "The selected resource is no longer a plain value" }
+        val raw = requireNotNull(entry.getResValue()) { "The selected resource has no value" }
         val current = when (candidate.type) {
             "string" -> {
-                require(entry.getValueType() == DataType.STRING && entry.getDataAsStyleDocument() == null) {
-                    "The selected string is styled, referenced or no longer a plain string"
+                require(raw.getValueType() == ValueType.STRING) {
+                    "The selected string is referenced or no longer a plain string"
                 }
-                entry.getDataAsString()
+                raw.getValueAsString()
             }
             else -> {
-                require(entry.getValueType()?.isColor() == true) { "The selected color is no longer a literal color" }
-                entry.getDataAsColor()?.toString()
+                require(raw.getValueType() == ValueType.COLOR_ARGB8) { "The selected color is no longer an ARGB color literal" }
+                "#%08x".format(raw.getData())
             }
         }
         require(current == candidate.value) { "The selected resource changed after it was discovered; choose it again" }
         require(current != replacement) { "The resource already has this value" }
         when (candidate.type) {
-            "string" -> entry.setDataAsString(replacement)
-            "color" -> entry.setDataAsColor(AndroidColor.parseHex(replacement))
+            "string" -> entry.setValueAsString(replacement)
+            "color" -> entry.setValueAsRaw(ValueType.COLOR_ARGB8, parseArgbColor(replacement))
         }
         val patched = table.getBytes()
         require(patched.size in 1..PatchBundleReader.MAX_CONTENT_BYTES) {
@@ -118,6 +122,18 @@ object ResourceTablePatchSetGenerator {
         require(bundle.patchSet.ops.single() is PatchOp.ReplaceEntry)
         require(bundle.contents.values.single().contentEquals(patched)) { "The edited resource table failed patch-set validation" }
         return text
+    }
+
+    private fun parseArgbColor(value: String): Int {
+        val digits = value.removePrefix("#")
+        val expanded = when (digits.length) {
+            3 -> "ff" + digits.map { "$it$it" }.joinToString("")
+            4 -> digits.map { "$it$it" }.joinToString("")
+            6 -> "ff$digits"
+            8 -> digits
+            else -> throw IllegalArgumentException("Invalid color value")
+        }
+        return expanded.toLong(16).toInt()
     }
 
     private fun readTable(apk: File): ByteArray = ZipFile(apk).use { zip ->

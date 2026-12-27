@@ -4,7 +4,7 @@ import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
 import com.reandroid.arsc.chunk.TableBlock
-import com.reandroid.graphics.AndroidColor
+import com.reandroid.arsc.value.ValueType
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -18,8 +18,8 @@ class ResourceTablePatchTest {
     private fun apk(): java.io.File {
         val table = TableBlock.createEmpty()
         val pkg = table.getOrCreatePackage(0x7f, "example.app")
-        pkg.getOrCreate("", "string", "welcome").setDataAsString("Hello")
-        pkg.getOrCreate("", "color", "accent").setDataAsColor(AndroidColor.parseHex("#123456"))
+        pkg.getOrCreate("", "string", "welcome").setValueAsString("Hello")
+        pkg.getOrCreate("", "color", "accent").setValueAsRaw(ValueType.COLOR_ARGB8, 0xff123456.toInt())
         val file = Files.createTempFile("resource-table", ".apk").toFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("resources.arsc"))
@@ -76,7 +76,7 @@ class ResourceTablePatchTest {
             val bundle = PatchBundleReader.read(ResourceTablePatchSetGenerator.render(apk, candidate, "Welcome back").toByteArray())
             assertEquals("resources.arsc", bundle.patchSet.ops.single().path)
             val patched = TableBlock.load(ByteArrayInputStream(bundle.contents.values.single()))
-            val value = patched.getPackages("example.app").next().getResource("string", "welcome").get().dataAsString
+            val value = patched.getPackages("example.app").next().getResource("string", "welcome").get().resValue.valueAsString
             assertEquals("Welcome back", value)
         } finally {
             apk.delete()
@@ -93,7 +93,7 @@ class ResourceTablePatchTest {
             val bundle = PatchBundleReader.read(ResourceTablePatchSetGenerator.render(apk, candidate, "#AABBCC").toByteArray())
             val patched = TableBlock.load(ByteArrayInputStream(bundle.contents.values.single()))
             val entry = patched.getPackages("example.app").next().getResource("color", "accent").get()
-            assertEquals("#AABBCC", entry.dataAsColor.toString())
+            assertEquals(0xffaabbcc.toInt(), entry.resValue.data)
         } finally {
             apk.delete()
         }

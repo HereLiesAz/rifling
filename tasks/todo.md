@@ -500,3 +500,11 @@ The three automated review findings on PR #42 are addressed in source and regres
 ### Results review
 
 The two generator findings are covered by regression tests. The remaining Compose state issue is fixed by using the APK selection ID for both filter and desired-state draft state. The component editor call site already supplies this ID; the function signature now consumes it. Test and CI execution remain pending.
+
+
+## PR #42 CI compatibility follow-up (2026-12-27)
+
+- [x] Replace resource-table editor calls that targeted the newer ARSCLib API with the pinned 1.4.0 `ValueType`, `ValueItem` and `Entry` APIs.
+- [x] Keep plain-string edits separate from complex/style entries and retain only literal ARGB8 color values in the color editor.
+- [x] Add/adjust resource-table fixtures to use the pinned library's value API.
+- [ ] Re-run PR CI; resolve remaining compile or regression failures before merging.

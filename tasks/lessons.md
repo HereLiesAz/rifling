@@ -77,3 +77,8 @@ Patterns that cost time once. Review at session start.
 ## Compose editor state and artifact identity
 - Key draft state to the selected artifact's stable selection identity, not its display name or equal-looking discovered contents. Two different APKs can share both a filename and a component list.
 - When adding an identity key to a composable, verify every call site and the function signature together; a partially threaded key can leave stale state or create a compile-time arity mismatch.
+
+
+## Pinned ARSCLib API compatibility
+- The published ARSCLib 1.4.0 artifact does not expose the newer `DataType` / `getDataAs*` / `setDataAs*` API. Use the pinned version's `ValueType`, `Entry.getResValue()`, `ValueItem.getValueAsString()`, `ValueItem.getData()` and `Entry.setValueAsString()` APIs; verify every mutation method against CI before treating the editor as usable.
+- Do not silently widen color support across ARGB/RGB and 4/8-bit encodings. Preserve the exact value type or explicitly limit the editor to the type its serializer supports.
