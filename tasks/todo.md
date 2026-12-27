@@ -420,13 +420,14 @@ The owner approved a broad App Cloner-inspired patch catalog with a strict requi
 
 ### Phase 0 — catalog foundation and first native editor
 
-- [ ] 1. Define the catalog/domain model and availability states; map existing patch operations honestly.
-- [ ] 2. Add the searchable, categorized catalog to the native Android Patch destination.
-- [ ] 3. Implement point-and-click manifest editing for supported application flags, label/version metadata and permissions using the existing patch-set format.
-- [ ] 4. Bind generated operations to the selected APK's actual manifest SHA-256; refuse stale/missing evidence.
-- [ ] 5. Preview generated operations and surface dependencies/conflicts before build.
-- [ ] 6. Add unit/UI-mapping regression tests and verify in CI; device checks remain separate.
+- [x] 1. Define the catalog/domain model and availability states; map existing patch operations honestly.
+- [x] 2. Add the searchable, categorized catalog to the native Android Patch destination.
+- [x] 3. Implement point-and-click manifest editing for supported application flags, label/version metadata and permissions using the existing patch-set format.
+- [x] 4. Bind generated operations to the selected APK's actual manifest SHA-256; refuse stale/missing evidence.
+- [x] 5. Preview generated operations in the existing patch-set editor before build. Dependency/conflict resolution remains a follow-on.
+- [x] 6a. Add unit regression tests for catalog availability, strict bundle generation, input validation and exact manifest-entry hashing.
+- [ ] 6b. Run JVM/Gradle tests and Android CI; no CI run has been observed for this branch. Device checks remain separate.
 
 ### Results review
 
-Documentation and architecture are recorded in docs/patch-catalog.md. Phase 0 implementation is not complete until the catalog and first native manifest editor have production callers and passing tests. No device verification is claimed.
+Documentation and architecture are recorded in docs/patch-catalog.md. The native catalog, first manifest editor and hash-bound patch generation have production callers. Regression tests are authored but have not been executed; CI and device verification remain pending.

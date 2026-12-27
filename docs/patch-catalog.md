@@ -230,3 +230,114 @@ A capability is complete only when it has:
 7. Device verification where Android runtime behavior is involved.
 
 A catalog entry may be marked **engine-supported** while its point-and-click editor is pending. Do not claim device validation from compilation or JVM tests.
+
+
+## App Cloner reference option inventory
+
+This is the intake inventory supplied for the project, retained so future work can be checked against the requested breadth. It is not a claim that every option is technically possible or approved. Each item must pass the architecture, platform compatibility, safety and completion rules above. **Restricted** items are documented for scope clarity only and are not implementation tasks.
+
+### Name and icon options
+
+Replace icon; remove launcher icon; add launcher icons; remove launcher icon shortcuts; add launcher icon shortcuts.
+
+### Cloning options
+
+No kill; process name workaround; package name check workaround; APK check workaround; clone check workaround; hide Google Play Services; disable Google login prompt; local activities; change app references; cloning message; hide from Cloned apps; update check.
+
+Local activities, app-reference inspection/change and user-visible cloning messages are candidates. Check workarounds and hiding/Google-login manipulation intended to defeat another app's clone, integrity or identity checks are **restricted**.
+
+### Identity and tracking options
+
+Change Android ID; change Google Service Framework (GSF) ID; change advertising identifiers; change IMEI / IMSI; change Wi-Fi MAC address; change Bluetooth MAC address; hide Wi-Fi info; hide SIM and operator info; hide DNS servers; build props; hide CPU / GPU info; randomize battery level; change WebView User-Agent; change system User-Agent; change install / update time; randomize user creation time; randomize device uptime; hide Meta Install Referrer; disable AppsFlyer tracking; Firebase Crashlytics.
+
+Transparent tracking opt-outs, app-scoped User-Agent changes and diagnostic configuration are candidates where supported. Forging protected hardware/subscriber identifiers, impersonating a device, falsifying attestation-relevant properties or hiding environment details to evade detection are **restricted**. Device-wide identifiers and system properties are not ordinary APK manifest settings.
+
+### Privacy options
+
+Password-protect app; pattern-lock app; stealth mode; fake Calculator; disable contacts access; disable calendar access; disable call log and SMS access; disable accounts access; remove permissions; disable permission prompts; disable sensors access; exclude from recents; auto-remove from recents; incognito mode; prevent screenshots; disable in-app search; incognito keyboard; in-app floating keyboard; keystroke dynamics anonymization; hide password characters; disable auto-fill; disable Smart Lock login; exit app on screen off; sneeze to exit; hide developer mode; hide root; hide other apps; hide cloned apps; hide system apps; hide all installed apps; hide App Cloner; battery charging state; hide power saving mode; automatic time / timezone; Knox Warranty Bit; accessibility access; disable device administrator; disable accessibility services; disable Logcat logging; flush Logcat buffer on exit.
+
+Transparent app-local privacy controls and supported permission removal are candidates. Stealth mode, fake calculator concealment, hiding root/instrumentation/apps/security tools, Knox-state manipulation, disabling administrator/accessibility/security services to defeat controls, and suppressing/clearing forensic logs to conceal activity are **restricted**. Android may not allow an APK to enforce some of the remaining options; unsupported controls must be labeled as such.
+
+### Mock options
+
+Spoof location; hide mock location; fake environment sensors; fake time zone.
+
+Mock location, sensor and time-zone values are candidates only for explicit testing in a controlled target app. Hiding mock-location indicators or disguising test instrumentation is **restricted**.
+
+### Display options
+
+Status bar color; navigation bar color; toolbar color; light status bar; immersive mode; hide notch; invert colors / dark mode; allow dark mode; color filter; color mode; language; font scale; change default font; RTL support; rotation lock; flip screen / HUD mode; no relayout on rotation; skip dialogs; dismissable dialogs; floating app; free-form window; multi-window support; picture-in-picture support; larger aspect ratios; display size; add padding; replace text on screen; modify views; enable views; zoomable image views; blur image views; hide menu items; disable nested scrolling; activity transitions; disable hardware acceleration; keep screen on; screen saver; prevent changing brightness; palm rejection; disable fullscreen editing; keyboard adjust; splash screen; welcome message; add snow.
+
+These are candidates subject to resource structure, Android version, windowing mode and framework support. System-wide display size, notch behavior, brightness and window modes may be outside the target APK's control.
+
+### Media options
+
+Mute volume on start; mute while in foreground; set volume on start; mute for text on screen; prevent app from changing volume; volume rocker locker; volume control indicator; start sound; disable sound effects; disable haptic feedback; force front / back camera; disable cameras; preferred camera app; mute mic; fake headphones; disable Chromecast button; disable MediaBrowserService.
+
+App-local sound, haptic and supported camera-selection behavior are candidates. Device-wide audio routing and camera/microphone control may require privileged APIs or user consent and must not be represented as guaranteed APK patches.
+
+### Notification options
+
+Are notifications enabled; notification filter; quiet time; notification sound; notification vibration; heads-up notifications; notification priority; notification timeout; snooze notifications; ongoing notifications; auto-hide notifications; clear notifications on exit; notification color; show notification time; notification dots; replace notification icon; remove notification icon; notifications visibility; local-only notifications; remove notification actions; remove notification people; simple notifications; long text notifications; replace notification text; single notification group; single notification category; show toasts as notifications; toast filter; toast position; toast duration; toast opacity; toast prefix; invert toasts.
+
+Candidates must distinguish target-app notification construction from user/system notification settings and Android-version restrictions. Rewriting notification content must not misrepresent security or transaction messages.
+
+### Storage options
+
+Install to SD-card; allow backup; prompt to keep app data on uninstall; request All files access permission; disable photo and media access; redirect external storage; bundle app data; bundle original app; bundle files and directories; bundle internal files and directories; delete files and directories on exit; clear cache; device storage warning; disable space management.
+
+App-specific asset bundling, cache and supported backup/resource behavior are candidates. Scoped storage, all-files access, SD-card installation and uninstall retention are platform-controlled and must be validated rather than promised.
+
+### Sharing, selection and copy options
+
+Disable app defaults; disable share actions; allow sharing images; allow text selection; disable text selection actions; select all on focus; long-press to reveal password; disable clipboard access; set clipboard data on start; clipboard timeout; copy text from text views; always allow copy and paste; long-press to translate.
+
+Candidates must preserve password-field semantics, user consent and Android clipboard restrictions. Clipboard injection or collection must never be hidden.
+
+### WebView options
+
+WebView metrics opt-out; WebView safe browsing; WebView privacy options; disable Chrome Custom Tabs; WebView URL / data monitor; WebView override URL loading; WebView text zoom; Facebook WebView login cookies.
+
+Candidates require precise WebView detection and must not weaken TLS, cookie isolation or safe-browsing defaults without an explicit test-only reason.
+
+### Networking options
+
+User-Agent workaround; disable all networking; enable / disable networking via notification; disable mobile data; disable background networking; disable networking when the screen is off; disable networking without VPN; exit app without VPN; mock Wi-Fi connection; mock mobile connection; mock Ethernet connection; network roaming; hide Mobile Hotspot; hide link address; keep Wi-Fi on; override bind address; disable clear-text networking.
+
+App-scoped network allow/block rules, VPN-required fail-closed behavior, proxy diagnostics and cleartext policy are candidates. Device-wide mobile-data toggles, connection impersonation and hiding network state to evade checks are restricted or platform-limited. A User-Agent change must be explicit and must not be described as a security workaround.
+
+### Navigation options
+
+Floating Back button; press Back again to exit; confirm exit; minimize on Back; swipe to go back; Back always finishes; long-press Back action; legacy options menu; shake action; fingerprint tap action; fingerprint long-tap action; volume up key action; volume down key action; volume up and down key action; kiosk mode; popup blocker; disable in-app reviews; show 'Bring app to front' notification; long-press timeout; double-tap timeout.
+
+App-local navigation and accessibility-friendly gesture settings are candidates. Kiosk behavior and biometric event handling require platform support and explicit user-visible configuration.
+
+### Launching options
+
+Remove widgets; auto-start; show app on lock screen; show app in power menu; quick settings tile; secret dialer code; start for outgoing call; launch from browser; persistent app; no background services; force-close on exit; disable wake locks; job scheduling; start other app; open links with; complete action using; file and URL associations; document launch mode; make Home app; make camera app; make assist app; S-Pen events; headphones events; power events; disable screen on / off events; disable USB events; launch app with USB device; disable NFC events; launch app when NFC tag is read; launch app when storage is mounted; request permissions; request ignore battery optimizations.
+
+Candidates must use documented Android components, roles, intents and user approval. Secret/covert triggers and persistence intended to evade user control are not goals. Home, camera and assist roles remain user/system controlled.
+
+### Automation options
+
+Auto-press buttons; auto-scroller; set brightness on start; Do Not Disturb controls; Wi-Fi controls; Bluetooth controls; auto-rotate controls; flashlight while app is open; execute Tasker tasks; send broadcast on start; send broadcast on exit; send broadcast on resume; send broadcast on pause.
+
+App-local automation and explicit integrations are candidates. Device-wide controls require supported APIs, runtime permissions and clear user consent.
+
+### Game, TV and Wear options
+
+Expansion files; Play Asset Delivery (PAD) support; key mapper; FPS monitor; enable TV version; Android TV device; Samsung DeX support; joystick pointer; scroll with keyboard; picture-in-picture support; make watch app.
+
+Build-format inspection, supported input/display adaptations and diagnostic overlays are candidates. PAD and expansion-file changes must preserve signing and delivery contracts.
+
+### Manifest and resource options
+
+Version name; version code; minimum SDK version; target SDK version.
+
+Version name/code and supported SDK metadata are represented by existing patch operations. SDK changes require compatibility review and may make an APK un-installable or incompatible.
+
+### Developer options
+
+Android version; show touches; show app info notification; Logcat viewer; show memory info; perform Garbage Collection; make test only.
+
+App-local diagnostic overlays and test-only manifest settings are candidates. Falsifying platform version or concealing diagnostics is not a goal. Garbage collection is advisory and does not guarantee memory reclamation.
