@@ -88,11 +88,16 @@ internal object DexSmali {
                 val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == ".end method" }
                     ?: throw IllegalArgumentException("Application attachBaseContext has no end marker")
                 val method = lines.subList(start, end + 1)
+                val methodDeclaration = lines[start].trim()
+                require(!Regex("\\b(static|abstract|native|private)\\b").containsMatchIn(methodDeclaration)) {
+                    "Application attachBaseContext is not an overridable instance method"
+                }
                 require(method.none { it.contains("Ljava/lang/System;->loadLibrary") && it.contains("\"gadget\"") }) {
                     "Gadget is already loaded by this Application method"
                 }
                 val superCalls = (start + 1 until end).filter {
-                    lines[it].contains("invoke-super") && lines[it].contains("->attachBaseContext(Landroid/content/Context;)V")
+                    lines[it].contains("invoke-super") &&
+                        it.contains("Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V")
                 }
                 require(superCalls.size == 1) {
                     "Application attachBaseContext must contain exactly one direct superclass call; refusing to change its behavior"

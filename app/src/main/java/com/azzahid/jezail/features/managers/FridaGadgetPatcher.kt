@@ -29,9 +29,8 @@ internal object FridaGadgetPatcher {
         apk: File,
         bundle: PatchBundle,
         request: FridaGadgetRequest,
-        acquire: (String) -> File = { abi ->
-            FridaGadgetAssets.acquire(abi, request.cacheRoot, request.onProgress)
-        },
+        acquire: ((String, (String, Float?) -> Unit) -> File)? = null,
+
     ): PatchBundle {
         require(request.applicationClass.isNotBlank()) { "Select the manifest-declared Application class as the Gadget hook" }
         require(request.abis.isNotEmpty()) { "Select at least one target ABI for Gadget" }
@@ -105,8 +104,11 @@ internal object FridaGadgetPatcher {
         ops += PatchOp.ReplaceEntry(dexName, ApkPatcher.sha256(originalDex), dexContentId)
 
         val config = FridaGadgetConfig.generate(request.settings)
-        for (abi in selectedAbis) {
-            val library = acquire(abi)
+        selectedAbis.forEachIndexed { index, abi ->
+            val report: (String, Float?) -> Unit = { label, fraction ->
+                request.onProgress(label, fraction?.let { (index + it.coerceIn(0f, 1f)) / selectedAbis.size })
+            }
+            val library = acquire?.invoke(abi, report) ?: FridaGadgetAssets.acquire(abi, request.cacheRoot, report)
             require(library.isFile && library.length() in 20..(128L * 1024 * 1024)) {
                 "Verified Gadget library is unavailable for $abi"
             }
