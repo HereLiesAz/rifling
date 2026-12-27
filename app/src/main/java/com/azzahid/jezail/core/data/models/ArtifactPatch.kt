@@ -205,8 +205,8 @@ data class PatchSet(
                 }
                 is PatchOp.SetManifestComponentEnabled -> {
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
-                    require(op.componentType in setOf("activity", "service", "receiver", "provider")) { "Unsupported component type" }
-                    require(op.componentName.length in 1..255 && COMPONENT_NAME.matches(op.componentName)) { "Invalid component name" }
+                    require(op.componentType in setOf("activity", "service", "receiver", "provider", "activity-alias")) { "Unsupported component type" }
+                    require(op.componentName.length in 1..255 && op.componentName.split('.').all { part -> part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() } }) { "Invalid component name" }
                 }
                 is PatchOp.SmaliClassPatch -> {
                     require(Regex("classes[0-9]*\\.dex").matches(op.path)) { "Smali classes apply to classes*.dex" }
@@ -252,8 +252,7 @@ data class PatchSet(
         }
         private val META_NAME = Regex("[A-Za-z0-9_.:-]+")
         private val PERMISSION = Regex("[A-Za-z0-9_.]+")
-        private val COMPONENT_NAME = Regex("[A-Za-z0-9_.$]+")
-        private val CLASS_DESCRIPTOR = Regex("L[A-Za-z0-9_$/]{1,200};")
+                private val CLASS_DESCRIPTOR = Regex("L[A-Za-z0-9_$/]{1,200};")
         private val METHOD = Regex("[A-Za-z0-9_.$<>]+")
         private val ID = Regex("[A-Za-z0-9_.-]{1,64}")
         private val CONTENT_ID = Regex("[A-Za-z0-9_.-]{1,64}")
