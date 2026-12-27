@@ -179,6 +179,17 @@ internal object AxmlFixtures {
         return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
     }
 
+    /** Minimal compiled vector drawable resource. */
+    fun vectorDrawable(): ByteArray {
+        val strings = listOf("vector")
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(startElement(0))
+        body.bytes(endElement(0))
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
     /** Binary adaptive-icon XML with resource-backed background and foreground layers. */
     fun adaptiveIconWithLayers(backgroundResourceId: Int, foregroundResourceId: Int): ByteArray {
         val strings = listOf("drawable", "android", ns, "adaptive-icon", "background", "foreground")
