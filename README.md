@@ -36,6 +36,10 @@
 
 Jezail is an all-in-one Android application that runs entirely on your rooted device. It exposes a rich **REST API** and serves an embedded [**web interface**](./UI.md), accessible from any browser on your network, giving you remote control over device management, system internals, and security tooling without any external dependencies.
 
+## APK patching
+
+See [Native APK patch catalog](docs/patch-catalog.md) for the Android-native point-and-click patching architecture, supported-operation inventory, safety boundaries and phased implementation plan.
+
 ## In-app assistant
 
 See [Azphalt assistant](docs/assistant.md) for the verified LFM3-1.7B Uncensored on-device model asset, optional direct-chat connection and diagnostic summary preview.

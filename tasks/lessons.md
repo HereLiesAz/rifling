@@ -50,3 +50,9 @@ Patterns that cost time once. Review at session start.
 - Preserve non-void lifecycle superclass results: ContentProvider.onCreate() returns boolean, so keep its move-result adjacent to invoke-super and return that exact value after Gadget loading.
 - Candidate lists must come from the selected APK's compiled manifest plus its complete DEX inventory; do not offer undeclared Activity/Provider classes or infer component identity from class names.
 - Candidate lists must be derived from the selected APK's compiled manifest plus its complete DEX inventory; never offer undeclared Activity/Provider classes or infer Application classes from naming.
+
+## Point-and-click patch catalog
+- A low-level PatchOp does not mean a user-facing feature is implemented. Track patch-engine support and native editor availability separately; never label JSON-only or untested paths as point-and-click.
+- Keep one typed patch contract and one APK rewrite engine. Native editors should generate validated existing operations rather than writing APKs independently.
+- Every editor-generated operation must bind to the selected artifact's actual source fingerprint, show a preview, resolve conflicts before writing and leave the original untouched.
+- Catalog claims require a production caller, regression coverage and observed CI; runtime behavior also requires device verification.

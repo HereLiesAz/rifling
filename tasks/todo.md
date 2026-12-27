@@ -403,3 +403,30 @@ The production patch path now downloads only selected pinned release assets, ver
 - [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
 - [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
 - Status: candidate discovery and the picker are implemented on main. Code-side test execution is pending CI. Device startup, controller attachment, per-process single-load behavior, APK signing/alignment on target devices, and compatibility with real applications remain unverified and are assigned to owner device checks.
+
+
+## Native point-and-click APK patch catalog (approved 2026-12-27)
+
+The owner approved a broad App Cloner-inspired patch catalog with a strict requirement: all configuration and patch execution must be available in the native Android app. The embedded web UI is optional, never a dependency. See [Native APK patch catalog](../docs/patch-catalog.md) for the architecture, full capability inventory, exclusions and acceptance criteria.
+
+### Architectural decisions
+
+- Reuse the existing PatchOp, PatchSet, PatchBundleReader, ApkPatcher, manifest/DEX tooling, provenance and Frida Gadget integration. Do not create a parallel APK rewrite engine.
+- Every point-and-click feature is a typed definition with stable ID, category, parameters, compatibility, dependencies, conflicts, preview, validation and verification.
+- Pipeline: inspect -> configure -> resolve -> preview -> validate -> apply to private copy -> sign/verify -> provenance -> save/discard.
+- The original APK is immutable. All edits bind to exact source hashes; imported patch bundles remain declarative and strictly validated.
+- Capability availability distinguishes engine support from native editor availability.
+- No protection bypass, anti-detection/evasion, stealth surveillance, hardware/subscriber identifier forgery or disabling security controls to defeat their purpose.
+
+### Phase 0 — catalog foundation and first native editor
+
+- [ ] 1. Define the catalog/domain model and availability states; map existing patch operations honestly.
+- [ ] 2. Add the searchable, categorized catalog to the native Android Patch destination.
+- [ ] 3. Implement point-and-click manifest editing for supported application flags, label/version metadata and permissions using the existing patch-set format.
+- [ ] 4. Bind generated operations to the selected APK's actual manifest SHA-256; refuse stale/missing evidence.
+- [ ] 5. Preview generated operations and surface dependencies/conflicts before build.
+- [ ] 6. Add unit/UI-mapping regression tests and verify in CI; device checks remain separate.
+
+### Results review
+
+Documentation and architecture are recorded in docs/patch-catalog.md. Phase 0 implementation is not complete until the catalog and first native manifest editor have production callers and passing tests. No device verification is claimed.
