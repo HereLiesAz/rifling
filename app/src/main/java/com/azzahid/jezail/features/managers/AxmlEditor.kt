@@ -265,7 +265,12 @@ internal object AxmlEditor {
                 val at = start + i * stride
                 if (b.getInt(at) != androidUri || pool.text(b.getInt(at + 4)) != name) continue
                 val type = element[at + 15].toInt() and 255
-                return type to if (type == TYPE_STRING) pool.text(b.getInt(at + 16)) else null
+                val value = when (type) {
+                    TYPE_STRING -> pool.text(b.getInt(at + 16))
+                    TYPE_BOOLEAN -> (b.getInt(at + 16) != 0).toString()
+                    else -> null
+                }
+                return type to value
             }
             return null
         }
