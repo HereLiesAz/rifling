@@ -481,7 +481,10 @@ private fun EvidenceBlock(section: EvidenceSectionUi, editable: Boolean, expand:
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Hint(section.summary)
             val reveal = section.reveal
-            if (reveal == null || revealed) section.lines.forEach { MonoText(it) }
+            if (reveal == null || revealed) {
+                section.flameGraph?.let { com.azzahid.jezail.ui.components.FlameGraphView(it) }
+                section.lines.forEach { MonoText(it) }
+            }
             if (reveal != null) {
                 RiflingOffer(
                     if (revealed) "Hide the outline" else "Show the outline",

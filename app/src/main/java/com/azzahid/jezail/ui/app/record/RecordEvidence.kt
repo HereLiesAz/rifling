@@ -527,10 +527,12 @@ object RecordEvidence {
     /** The outline is one block of up to [FlameGraphText.MAX_LINES] lines behind a show/hide toggle, so it is not cut to twelve. */
     private fun flame(s: DiagnosticSession): EvidenceSectionUi? {
         val p = s.foldedProfile ?: return null
-        val lines = FlameGraphText.lines(DiagnosticFlameGraph.build(p))
+        val tree = DiagnosticFlameGraph.build(p)
+        val lines = FlameGraphText.lines(tree)
         return EvidenceSectionUi(
-            "profile-flame", "Flame outline", "The heaviest frames as an outline. Weights are the import's units, not time.", lines,
-            reveal = RevealUi("Show flame-graph outline", "Hide flame-graph outline"),
+            "profile-flame", "Flame graph", "The heaviest frames, drawn and as an outline. Width and weight are the import's units, not time.", lines,
+            reveal = RevealUi("Show flame graph", "Hide flame graph"),
+            flameGraph = tree,
         )
     }
 

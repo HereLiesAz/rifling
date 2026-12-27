@@ -106,3 +106,10 @@ The History tab lets the operator pin a specific archived session of an app as t
 (`DiagnosticRecorder.setComparisonBaseline`), instead of always comparing against the newest. Picking `null`
 (the "Use the newest instead" action) restores the default. The choice is in-memory only (not persisted across
 process death) and applies the next time that package is recorded and exported.
+
+## Drawn flame graph
+
+The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
+shaded by depth only) above the existing text outline, both behind the same reveal toggle. `FlameGraphBounds.prune` bounds
+the tree first (depth, children per row, a minimum share of the total), folding anything cut into one grey remainder bar
+of the same combined width, so the drawn view never lays out an unbounded tree and never silently loses width.
