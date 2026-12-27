@@ -541,3 +541,11 @@ The two generator findings are covered by regression tests. The remaining Compos
 ### Results review
 
 The first repair pass addresses the deterministic fixture and validation defects identified in run 52175552583. The two lifecycle-injection failures remain open pending a focused diagnosis; no assertion has been weakened. CI verification is pending.
+
+
+## Post-merge Android regression follow-up (2026-12-27)
+- [ ] Fix binary XML string-pool encoding for labels containing spaces while retaining strict attribute-name validation.
+- [ ] Build valid ARSCLib resource-table fixtures with explicit packages and verify serialized `resources.arsc` size before ZIP insertion.
+- [ ] Preserve stable trace-category identifiers in related-event filter haystacks.
+- [ ] Resolve the remaining Frida lifecycle-injection assertions from the latest merged-main CI report.
+- [ ] Run full unit tests, lint, release build, and emulator checks where enabled; record exact run evidence.
