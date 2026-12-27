@@ -137,7 +137,7 @@ object AdaptiveIconPatchSetGenerator {
             val path = "res/${current.resourceType}-${density}/${resourceName}.${extension}"
             ZipFile(apk).use { zip -> require(zip.getEntry(path) == null) { "The adaptive-icon resource path already exists: $path" } }
             val entry = pkg.getOrCreate("-$density", current.resourceType, resourceName)
-            entry.setDataAsString(path)
+            entry.setValueAsString(path)
             val id = entry.getResourceId()
             if (index == 0) newResourceId = id else require(id == newResourceId) { "Adaptive-icon density entries received different resource IDs" }
             buildJsonObject {

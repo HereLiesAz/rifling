@@ -107,6 +107,13 @@ The History tab lets the operator pin a specific archived session of an app as t
 (the "Use the newest instead" action) restores the default. The choice is in-memory only (not persisted across
 process death) and applies the next time that package is recorded and exported.
 
+## Related-events display
+
+Trace schema v5's correlation groups (events the app itself marked with one identifier) now have their own filterable
+list on the Record screen ("Related events"), one row per group: its id, event count, the categories it spans and its
+time span. Previously only a count appeared; each group's members were visible only in the export. The app asserts the
+identifier; nothing here verifies the events are actually related, only that the app claimed they are.
+
 ## Drawn flame graph
 
 The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
