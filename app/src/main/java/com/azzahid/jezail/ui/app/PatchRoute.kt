@@ -50,6 +50,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) started(model.chooseApks(uris)) }
     val bundlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseBundle(uri)) }
+    val recordingPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.generateSuggestions(uri)) }
     val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
     val apkSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) started(model.saveApk(uri))
@@ -74,6 +75,8 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onChoosePatchSet = { bundlePicker.launch(AnyType) },
             onChooseKeystore = { keystorePicker.launch(AnyType) },
             onApplyPatchSet = { text -> started(model.applyPatchSetText(text)) },
+            onChooseRecording = { recordingPicker.launch(AnyType) },
+            onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
             onBuild = { secrets -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias) },
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },

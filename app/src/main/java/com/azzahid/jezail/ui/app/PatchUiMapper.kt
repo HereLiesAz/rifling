@@ -45,6 +45,8 @@ data class PatchWorkspaceState(
     val notice: PatchNotice? = null,
     /** The step that is running and how far it has got; null when none is. */
     val task: PatchTaskUi? = null,
+    val suggestedPatchSetText: String? = null,
+    val suggestionCount: Int = 0,
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -76,6 +78,8 @@ internal object PatchUiMapper {
         patchSet = state.bundle?.let { it.copy(description = clip(it.description, MAX_DESCRIPTION)) },
         patchSetError = state.bundleError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
         patchSetText = state.bundleText,
+        suggestedPatchSetText = state.suggestedPatchSetText,
+        suggestionCount = state.suggestionCount,
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,

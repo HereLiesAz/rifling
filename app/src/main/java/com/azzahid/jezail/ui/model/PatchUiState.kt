@@ -19,7 +19,7 @@ data class PatchResultUi(
 )
 
 /** Which step of the patch workspace is running, so the control that started it can show the work. */
-enum class PatchTaskKind { Apk, PatchSet, Keystore, Build, Save }
+enum class PatchTaskKind { Apk, PatchSet, Keystore, Build, Save, Suggest }
 
 /** The running step, in words ("Copying 2 of 3"), and how far it has got, 0 to 1, or null when that is not known. */
 data class PatchTaskUi(val kind: PatchTaskKind, val label: String, val fraction: Float? = null)
@@ -39,6 +39,9 @@ data class PatchUiState(
     val fridaScript: FridaScriptUi? = null,
     /** The patch-set document as text for the on-screen editor; null when none is chosen or it is too large to edit here. */
     val patchSetText: String? = null,
+    /** Draft patch-set text generated from a capture's discoveries, offered separately from the chosen patch set; null when none. */
+    val suggestedPatchSetText: String? = null,
+    val suggestionCount: Int = 0,
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */

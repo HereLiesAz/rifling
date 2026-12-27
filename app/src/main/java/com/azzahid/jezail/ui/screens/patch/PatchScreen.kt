@@ -52,6 +52,8 @@ data class PatchActions(
     val onFridaSave: (String) -> Unit = {},
     val onFridaExport: () -> Unit = {},
     val onApplyPatchSet: (String) -> Unit = {},
+    val onChooseRecording: () -> Unit = {},
+    val onUseSuggestedPatchSet: () -> Unit = {},
 )
 
 /**
@@ -86,6 +88,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 )
             }
         }
+        item { SuggestionsCard(state, actions) }
         item {
             StepCard(2, "Patch set", state.patchSet?.let { "${it.id}: ${it.operations} operations" } ?: "No patch set chosen") {
                 state.patchSet?.let { Hint(it.description) }
@@ -232,5 +235,29 @@ private fun FridaScriptCard(script: com.azzahid.jezail.ui.model.FridaScriptUi, a
         if (edited != script.text) RiflingOffer("Save the script", OfferLabels("Save script"), { actions.onFridaSave(edited) })
         RiflingOffer("Save the assembled script to a file", OfferLabels("Save assembled"), actions.onFridaExport, blocked = script.text.isBlank())
         Hint("A mistake in the script shows up as a warning in the recording's call notes, not as a build error here.")
+    }
+}
+
+/**
+ * Draft patches from a capture: choose an exported recording, find where its discovered values sit verbatim in the chosen APK, and
+ * review the result before loading it as the patch set. Nothing here writes to the APK; it only locates and verifies bytes already
+ * in it, defaulting every replacement to the bytes found, so loading it unedited and building changes nothing.
+ */
+@Composable
+private fun SuggestionsCard(state: PatchUiState, actions: PatchActions) {
+    RiflingCard {
+        SectionHeader("Suggestions from a capture")
+        Hint("Finds where a value your Frida capture discovered (a host, address, URL or argument) sits verbatim in the chosen APK, as a draft patch set to review and edit, not a ready-made patch.")
+        val task = state.task.of(PatchTaskKind.Suggest)
+        RiflingOffer(
+            "Choose an exported recording", OfferLabels("Choose recording", progress = task.words("Scanning")), actions.onChooseRecording,
+            phase = task.phase(), progress = task?.fraction, blocked = state.apk == null,
+        )
+        if (state.apk == null) Hint("Choose the APK first (step 1).")
+        state.suggestedPatchSetText?.let { draft ->
+            Hint("${state.suggestionCount} location${if (state.suggestionCount == 1) "" else "s"} found. Each replacement defaults to the bytes found; edit one to the same length to change it.")
+            MonoText(draft.take(4000), style = RiflingType.Caption)
+            RiflingOffer("Use as the patch set", OfferLabels("Use suggestions"), actions.onUseSuggestedPatchSet)
+        }
     }
 }
