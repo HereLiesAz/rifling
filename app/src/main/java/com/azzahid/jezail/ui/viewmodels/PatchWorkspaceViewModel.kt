@@ -6,7 +6,10 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.models.CallDiscovery
 import com.azzahid.jezail.core.data.models.PatchBundleReader
+import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
+import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.features.managers.KeystoreSigner
 import com.azzahid.jezail.features.managers.PatchBuild
@@ -272,6 +275,43 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     }
 
     private fun editableText(bytes: ByteArray): String? = if (bytes.size <= MAX_EDIT_BYTES) String(bytes, Charsets.UTF_8) else null
+
+    /**
+     * Reads an exported recording's calls, finds where their discovered values (hosts, addresses, URLs, Java-call arguments) sit
+     * verbatim in the chosen APK's DEX entries, and offers the result as a draft patch set: a [PatchTaskKind.Suggest] step, kept
+     * apart from the patch set actually chosen until the operator loads it with [useSuggestedPatchSet]. Needs an APK first.
+     */
+    fun generateSuggestions(uri: Uri): Boolean = run("Could not read that recording", task = PatchTaskKind.Suggest) {
+        val input = apk
+        if (input == null) {
+            problem(PatchMessages.CHOOSE_FIRST)
+            return@run
+        }
+        val bytes = checkNotNull(resolver().openInputStream(uri)).use { readBounded(it, PatchBundleReader.MAX_BYTES.toLong()) }
+        val literals = CallDiscovery.fromExportedSession(bytes)
+        if (literals.isEmpty()) {
+            _state.update { it.copy(suggestedPatchSetText = null, suggestionCount = 0, notice = notice(UiMessage.Kind.Attention, "That recording has no calls, or none with a usable value (a host, address, URL or argument).")) }
+            return@run
+        }
+        val ops = PatchSuggestionGenerator.scan(input, literals)
+        if (ops.isEmpty()) {
+            _state.update { it.copy(suggestedPatchSetText = null, suggestionCount = 0, notice = notice(UiMessage.Kind.Attention, "None of the ${literals.size} discovered values were found verbatim in this APK's code.")) }
+            return@run
+        }
+        _state.update {
+            it.copy(
+                suggestedPatchSetText = PatchSuggestionDocument.render(ops), suggestionCount = ops.size,
+                notice = notice(UiMessage.Kind.Done, "Found ${ops.size} location${if (ops.size == 1) "" else "s"} from ${literals.size} discovered values. Review it before loading it as the patch set."),
+            )
+        }
+    }
+
+    /** Loads the generated draft as the chosen patch set, through the same reader and checks as a chosen file. */
+    fun useSuggestedPatchSet(): Boolean {
+        val text = _state.value.suggestedPatchSetText ?: return false
+        _state.update { it.copy(suggestedPatchSetText = null, suggestionCount = 0) }
+        return applyPatchSetText(text)
+    }
 
     fun chooseKeystore(uri: Uri): Boolean = run("Could not use that keystore", task = PatchTaskKind.Keystore) {
         scratch.mkdirs()

@@ -318,3 +318,12 @@ Added a hook-script card to Patch (editor, switch, example, save, save assembled
 ## Patch rebuild loop
 
 Request: recompile after making changes. Blockers found: the keystore copy was deleted after every build (so each rebuild meant choosing it again), and a patch set could only be replaced by choosing a file. Done: the keystore stays in private scratch until discard; a patch set up to 64 KiB opens in an on-screen editor with Apply; the build button reads "Rebuild" after a result. Not verified on a device.
+
+## Patch suggestions from a capture
+
+Request: patches that make use of what the Frida server discovers. Built: Patch reads an exported recording's calls, finds where
+each discovered value (host, address, URL, Java-call argument) sits verbatim in the chosen APK's DEX entries, and offers the result
+as a draft patch-set document (same bundle format, same reader) with every replacement defaulting to the bytes found, so loading it
+unedited and building changes nothing. The operator edits a replacement, of the same byte length, to make it do something, then loads
+it as the patch set. Declined, and not built: embedding a Frida gadget in a patched APK (persistent runtime instrumentation baked into
+the binary) — out of scope for this assistant regardless of the pentest framing. Not verified on a device.

@@ -88,3 +88,13 @@ An installed app is often a base APK plus split APKs (`split_config.arm64_v8a.ap
 The merge uses ARSCLib (Apache-2.0, Maven Central): resources, the resource table, the manifest and the split metadata are combined, the "split required" markers are removed, and the result is no longer a split. Then the archive is normalised: `resources.arsc` and every `lib/*.so` are stored uncompressed (a compressed `resources.arsc` is refused at install time from target SDK 30), stored entries are aligned (4 bytes; 16384 for `.so`, so the result also passes `zipalign -P 16`), old signature files are dropped, and timestamps are fixed so the same input gives the same bytes. Nothing is guessed: all files must be for one package and one version code, there must be exactly one base APK, no split may appear twice, and a base without a launcher activity is refused (ARSCLib recognises the base by it). The refusal names the file. A single plain APK is only normalised.
 
 The merged APK is a new archive, so every original signature is gone: it is signed with the key you chose (or the debug key on the command line), and a patch set binds to the merged manifest's SHA-256, not to the originals'. Limits: 128 files, 1 GiB per file, 512 MiB in total; the merged APK must fit the 128 MiB archive limit of the patch engine. ARSCLib loads the archive into memory, so a very large merge can run out of memory on a phone; the app says so and points at the command line. Not done: the merged output was never installed on a device. It passed `aapt2 dump badging`, `apksigner verify` and `zipalign -c -P 16 4` on the app's own release APK, once as a single APK and once as a base plus two hand-made ABI splits; real store bundles (App Bundle splits with dynamic features, resource-only splits with unusual manifests) were not tried.
+
+## Suggestions from a capture
+
+Patch has a "Suggestions from a capture" card, above the patch-set step. Choose an exported recording (Record's export); it reads the
+recording's `calls` (hosts, addresses, URLs, Java-call arguments the Frida capture saw) and searches the chosen APK's `classes*.dex`
+entries for each value's exact bytes. Every match becomes a byte-patch entry whose offset and expected bytes are verified against the
+file, with the replacement defaulting to the same bytes, so loading the draft unedited and building it changes nothing. The operator
+reviews the draft, edits a replacement to the same byte length to actually change what the app does with that value, then "Use as the
+patch set" loads it through the same reader and checks a chosen file gets. This locates and verifies; it never decides a new value and
+never writes anything by itself.

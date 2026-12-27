@@ -1,5 +1,10 @@
 package com.azzahid.jezail
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import com.azzahid.jezail.ui.model.DeviceRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -133,5 +138,53 @@ class FridaExtensionTest {
         assertTrue(ext.problem("a\u0000b") != null)
         assertEquals(null, ext.problem(""))
         assertEquals(null, ext.problem(ext.EXAMPLE))
+    }
+}
+
+class CallDiscoveryTest {
+    private val doc = """{"calls":[
+        {"detail":{"host":"evil.example.com"}},
+        {"detail":{"url":"https://api.example.com/v1/login"}},
+        {"detail":{"args":"short, a-bit-longer-arg, tiny"}},
+        {"detail":{"addr":"203.0.113.5:443"}},
+        {"detail":{"msg":"warning, not a tracked field"}}
+    ]}"""
+
+    @Test fun pullsLiteralsFromTrackedFieldsOnly() {
+        val lits = com.azzahid.jezail.core.data.models.CallDiscovery.fromExportedSession(doc.toByteArray())
+        val texts = lits.map { it.text }
+        assertTrue(texts.contains("evil.example.com"))
+        assertTrue(texts.contains("https://api.example.com/v1/login"))
+        assertTrue(texts.contains("a-bit-longer-arg"))
+        assertTrue(texts.contains("203.0.113.5:443"))
+        assertTrue(texts.none { it.contains("not a tracked field") })
+    }
+
+    @Test fun dropsTooShortAndDedupes() {
+        val lits = com.azzahid.jezail.core.data.models.CallDiscovery.fromExportedSession(
+            """{"calls":[{"detail":{"host":"a"}},{"detail":{"host":"evil.example.com"}},{"detail":{"host":"evil.example.com"}}]}""".toByteArray(),
+        )
+        assertEquals(listOf("evil.example.com"), lits.map { it.text })
+    }
+
+    @Test fun malformedInputYieldsNoLiterals() {
+        assertEquals(emptyList<Any>(), com.azzahid.jezail.core.data.models.CallDiscovery.fromExportedSession("not json".toByteArray()))
+    }
+}
+
+class PatchSuggestionDocumentTest {
+    @Test fun rendersParsableJsonWithIdenticalDefaultReplacement() {
+        val ops = listOf(
+            com.azzahid.jezail.core.data.models.SuggestedPatchOp("classes.dex", 10L, "6578616d706c65", "host", "example"),
+        )
+        val text = com.azzahid.jezail.core.data.models.PatchSuggestionDocument.render(ops)
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(text).jsonObject
+        assertEquals("rifling-patch-set-1", root["format"]!!.jsonPrimitive.content)
+        val op = root["ops"]!!.jsonArray[0].jsonObject
+        assertEquals("bytes", op["type"]!!.jsonPrimitive.content)
+        assertEquals("classes.dex", op["path"]!!.jsonPrimitive.content)
+        assertEquals(10L, op["offset"]!!.jsonPrimitive.long)
+        assertEquals("6578616d706c65", op["expected"]!!.jsonPrimitive.content)
+        assertEquals(op["expected"]!!.jsonPrimitive.content, op["replacement"]!!.jsonPrimitive.content)
     }
 }

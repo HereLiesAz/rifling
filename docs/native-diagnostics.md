@@ -87,3 +87,8 @@ The Record destination is one flow with three tabs. **Record** chooses an instal
 ## Your own Frida hooks
 
 The Patch screen has a "Frida script" card: a text field for your own hook script (up to 65,536 characters), a switch, "Insert the example", "Save script" and "Save assembled" (writes the capture bundle plus your script to a file). While the switch is on, call capture appends the script after the bundle at the start of a recording. Nothing is compiled on the phone; the bundle exposes `rifling` (Java bridge, `emit`, `clip`, `show`, `warn`, `config`) and your script is plain JavaScript. It runs inside the recorded app, as your code; the events it emits as `k: "java"` pass the same caps and redaction as the bundle's. Patching an APK with a Frida gadget is not part of this.
+
+## Turning discoveries into patch suggestions
+
+An exported recording can be fed back into Patch ("Suggestions from a capture") to find where its discovered hosts, addresses, URLs and
+call arguments sit verbatim in the chosen APK's code, as a draft patch set to review, edit and load. See docs/static-build-analysis.md.
