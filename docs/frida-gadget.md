@@ -22,7 +22,7 @@ The patch workspace now generates this file for every explicitly selected ABI an
 }
 ~~~
 
-The listen address defaults to loopback; it is not exposed to the LAN by default. The current patch screen uses these defaults; the settings model validates the documented Frida options, but they are not yet exposed as UI controls.
+The listen address defaults to loopback; it is not exposed to the LAN by default. Use adb forward to reach it from a development host. The current patch screen uses these defaults; the settings model validates the documented Frida options, but they are not yet exposed as UI controls.
 
 The generator validates settings before producing bytes and writes one identically configured file per explicitly selected ABI. It does not guess an ABI when the APK inventory is missing or incomplete.
 
@@ -32,7 +32,7 @@ Rifling downloads Frida Gadget 17.32.3 from the dedicated [Rifling release](http
 
 ## Injection point selection
 
-The patch screen requires the operator to enter the fully qualified class name declared by the target manifest and explicitly select target ABIs. The build verifies that this class is present in exactly one DEX. The current supported hook is attachBaseContext(Context) on a class that directly extends android.app.Application: if the method exists, Gadget loading is inserted immediately after its single direct superclass call; otherwise Rifling adds an override that calls the superclass before loading Gadget. Existing method instructions and the superclass call are preserved. An indirect Application hierarchy, unresolved/resource-based manifest class, missing class, duplicate definition, or ambiguous/missing superclass call is refused. Rifling does not register or replace an Application class and does not currently offer ContentProvider or Activity hooks.
+The patch screen requires the operator to enter the fully qualified class name declared by the target manifest, explicitly select the attachBaseContext hook, and select target ABIs. The build verifies that this class is present in exactly one DEX. The current supported hook is attachBaseContext(Context) on a class that directly extends android.app.Application: if the method exists, Gadget loading is inserted immediately after its single direct superclass call; otherwise Rifling adds an override that calls the superclass before loading Gadget. Existing method instructions and the superclass call are preserved. An indirect Application hierarchy, unresolved/resource-based manifest class, missing class, duplicate definition, or ambiguous/missing superclass call is refused. Rifling does not register or replace an Application class and does not currently offer ContentProvider or Activity hooks.
 
 ## Patch compatibility
 

@@ -348,11 +348,12 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 discardBuild()
                 // The APK is written straight into the directory that survives process death; the provenance follows once it exists.
                 val gadget = if (gadgetApplicationClass != null || gadgetAbis.isNotEmpty()) {
-                    require(!gadgetApplicationClass.isNullOrBlank() && gadgetAbis.isNotEmpty()) {
+                    val selectedApplication = gadgetApplicationClass?.takeIf { it.isNotBlank() }
+                    require(selectedApplication != null && gadgetAbis.isNotEmpty()) {
                         "Gadget injection needs the manifest Application class and at least one ABI"
                     }
                     FridaGadgetRequest(
-                        applicationClass = gadgetApplicationClass,
+                        applicationClass = selectedApplication,
                         abis = gadgetAbis,
                         cacheRoot = File(getApplication<Application>().cacheDir, "frida-gadget-cache"),
                         onProgress = ::progress,
