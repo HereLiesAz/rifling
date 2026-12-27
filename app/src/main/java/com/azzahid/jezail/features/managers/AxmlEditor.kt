@@ -42,6 +42,7 @@ internal object AxmlEditor {
     private const val NONE = -1
     private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_STRINGS = 100_000
+    private const val MAX_COMPONENTS = 500
     private const val ATTRIBUTE_BYTES = 20
 
     /** [before] is the previous value when the attribute existed and was a boolean; [inserted] is true when it was added. */
@@ -158,6 +159,9 @@ internal object AxmlEditor {
         val pool = doc.pool
         val ids = doc.ids
         val uri = doc.uri()
+        val componentPackage = componentName?.let {
+            requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        }
 
         val candidates = chunks.indices.filter { index ->
             val chunk = chunks[index]
@@ -167,7 +171,7 @@ internal object AxmlEditor {
             val at = 16 + attributeStart(chunk.bytes) + nameAttribute * ATTRIBUTE_BYTES
             if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
             val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
-            val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+            val packageName = requireNotNull(componentPackage)
             val resolvedName = when {
                 rawName.startsWith(".") -> packageName + rawName
                 '.' !in rawName -> "$packageName.$rawName"
@@ -275,7 +279,7 @@ internal object AxmlEditor {
             return null
         }
 
-        return doc.chunks.mapNotNull { chunk ->
+        val components = doc.chunks.mapNotNull { chunk ->
             if (chunk.type != START_ELEMENT) return@mapNotNull null
             val type = pool.text(buffer(chunk.bytes).getInt(20)) ?: return@mapNotNull null
             if (type !in PATCHABLE_COMPONENT_TYPES) return@mapNotNull null
@@ -293,6 +297,8 @@ internal object AxmlEditor {
             }
             PatchableManifestComponent(type, name, enabled)
         }
+        require(components.size <= MAX_COMPONENTS) { "Too many manifest components to edit safely" }
+        return components
     }
 
     /** Change android:enabled on one unique existing activity, service, receiver or provider. */
