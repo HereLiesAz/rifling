@@ -32,6 +32,8 @@ data class PatchWorkspaceState(
     val apkName: String? = null,
     val bundle: PatchSetUi? = null,
     val bundleError: String? = null,
+    /** The chosen patch-set document as text, when it is small enough to edit on screen; null otherwise. */
+    val bundleText: String? = null,
     val keystoreName: String? = null,
     /** Any operation (copying a file, building, saving) is running; one runs at a time. */
     val busy: Boolean = false,
@@ -73,6 +75,7 @@ internal object PatchUiMapper {
         apk = state.apkName?.let(::PickedFile),
         patchSet = state.bundle?.let { it.copy(description = clip(it.description, MAX_DESCRIPTION)) },
         patchSetError = state.bundleError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
+        patchSetText = state.bundleText,
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,

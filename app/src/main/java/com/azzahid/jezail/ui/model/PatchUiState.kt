@@ -35,4 +35,6 @@ data class PatchUiState(
     val result: PatchResultUi?,
     val canSave: Boolean,
     val task: PatchTaskUi? = null,
+    /** The patch-set document as text for the on-screen editor; null when none is chosen or it is too large to edit here. */
+    val patchSetText: String? = null,
 )

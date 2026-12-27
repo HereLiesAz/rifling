@@ -62,6 +62,12 @@ class PatchUiMapperTest {
     // --- the state as a whole
 
     @Test
+    fun `the patch set text reaches the editor and an empty workspace has none`() {
+        assertEquals(null, PatchUiMapper.map(PatchWorkspaceState()).patchSetText)
+        assertEquals("{}", PatchUiMapper.map(PatchWorkspaceState(bundleText = "{}")).patchSetText)
+    }
+
+    @Test
     fun `an empty workspace maps to an empty screen`() {
         val ui = PatchUiMapper.map(PatchWorkspaceState())
         assertEquals(PatchUiState(null, null, null, null, false, null, null, false), ui)
