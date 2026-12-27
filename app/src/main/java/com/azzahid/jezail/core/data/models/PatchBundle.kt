@@ -139,6 +139,16 @@ object PatchBundleReader {
                 val value = if (raw is kotlinx.serialization.json.JsonNull) null else requireNotNull(text(raw)) { "Operation $index needs a string value or null" }
                 PatchOp.SetManifestMetaData(requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["name"])), value)
             }
+            "manifestComponentEnabled" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "componentType", "componentName", "enabled")) { "Operation $index has unexpected fields" }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                val enabled = (o["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.content
+                require(enabled == "true" || enabled == "false") { "Operation $index needs a true or false enabled value" }
+                PatchOp.SetManifestComponentEnabled(
+                    requireNotNull(text(o["expectedSha256"])), requireNotNull(text(o["componentType"])),
+                    requireNotNull(text(o["componentName"])), enabled == "true"
+                )
+            }
             "manifestPermission" -> {
                 require(o.keys == setOf("type", "path", "expectedSha256", "name", "present")) { "Operation $index has unexpected fields" }
                 require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
