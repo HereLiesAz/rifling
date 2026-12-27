@@ -5,6 +5,8 @@ import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
+import com.azzahid.jezail.core.data.models.ManifestActivityAliasPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.core.data.models.PatchBundleReader
@@ -180,6 +182,39 @@ class PatchCatalogTest {
             replacements.forEach { (path, bytes) -> assertTrue(bundle.contents.values.any { it.contentEquals(bytes) }) }
             assertThrows(IllegalArgumentException::class.java) {
                 ResourcePatchSetGenerator.renderDensityFamily(apk, replacements - family.paths.first())
+            }
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test fun `native activity alias editor discovers targets and renders strict hash-bound operations`() {
+        val apk = Files.createTempFile("manifest-activity-alias", ".apk").toFile()
+        val manifest = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".Main"), emptyList())
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(manifest); zip.closeEntry()
+            }
+            val targets = ManifestActivityAliasPatchSetGenerator.discover(apk)
+            assertEquals(listOf("example.app.Main"), targets.activities)
+            assertTrue(targets.aliases.isEmpty())
+            val text = ManifestActivityAliasPatchSetGenerator.render(
+                apk, ManifestActivityAliasDraft(
+                    "add", ".Shortcut", ".Main", enabled = true, exported = false,
+                    label = "Shortcut", permission = "example.permission.LAUNCH",
+                ),
+            )
+            val bundle = PatchBundleReader.read(text.toByteArray())
+            val op = bundle.patchSet.ops.single() as PatchOp.SetManifestActivityAlias
+            assertEquals("add", op.mode)
+            assertEquals(".Shortcut", op.name)
+            assertEquals(".Main", op.targetActivity)
+            assertEquals(true, op.enabled)
+            assertEquals(false, op.exported)
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestActivityAliasPatchSetGenerator.render(
+                    apk, ManifestActivityAliasDraft("add", ".Shortcut", ".Missing"),
+                )
             }
         } finally {
             apk.delete()
