@@ -47,6 +47,7 @@ data class PatchUiState(
     val gadgetApplicationClass: String? = null,
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
+    val resourceCandidates: List<String> = emptyList(),
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */

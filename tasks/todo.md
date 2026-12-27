@@ -403,3 +403,53 @@ The production patch path now downloads only selected pinned release assets, ver
 - [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
 - [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
 - Status: candidate discovery and the picker are implemented on main. Code-side test execution is pending CI. Device startup, controller attachment, per-process single-load behavior, APK signing/alignment on target devices, and compatibility with real applications remain unverified and are assigned to owner device checks.
+
+
+## Native point-and-click APK patch catalog (approved 2026-12-27)
+
+The owner approved a broad App Cloner-inspired patch catalog with a strict requirement: all configuration and patch execution must be available in the native Android app. The embedded web UI is optional, never a dependency. See [Native APK patch catalog](../docs/patch-catalog.md) for the architecture, full capability inventory, exclusions and acceptance criteria.
+
+### Architectural decisions
+
+- Reuse the existing PatchOp, PatchSet, PatchBundleReader, ApkPatcher, manifest/DEX tooling, provenance and Frida Gadget integration. Do not create a parallel APK rewrite engine.
+- Every point-and-click feature is a typed definition with stable ID, category, parameters, compatibility, dependencies, conflicts, preview, validation and verification.
+- Pipeline: inspect -> configure -> resolve -> preview -> validate -> apply to private copy -> sign/verify -> provenance -> save/discard.
+- The original APK is immutable. All edits bind to exact source hashes; imported patch bundles remain declarative and strictly validated.
+- Capability availability distinguishes engine support from native editor availability.
+- No protection bypass, anti-detection/evasion, stealth surveillance, hardware/subscriber identifier forgery or disabling security controls to defeat their purpose.
+
+### Phase 0 — catalog foundation and first native editor
+
+- [ ] 1. Define the catalog/domain model and availability states; map existing patch operations honestly. Implemented; regression test authored, execution pending.
+- [ ] 2. Add the searchable, categorized catalog to the native Android Patch destination. Implemented; regression test execution pending.
+- [ ] 3. Implement point-and-click manifest editing for supported application flags, label/version metadata and permissions using the existing patch-set format. Implemented; regression test execution pending.
+- [ ] 4. Bind generated operations to the selected APK's actual manifest SHA-256; refuse stale/missing evidence. Implemented with bounded, duplicate-entry-safe hashing; regression test execution pending.
+- [ ] 5. Preview generated operations in the existing patch-set editor before build. Implemented; dependency/conflict resolution remains a follow-on.
+- [ ] 6. Unit regression tests are authored for catalog availability, strict bundle generation, input validation and exact manifest-entry hashing; run JVM/Gradle tests and Android CI. No CI run has been observed for this branch. Device checks remain separate.
+
+### Results review
+
+Documentation and architecture are recorded in docs/patch-catalog.md. The native catalog, first manifest editor and hash-bound patch generation have production callers. Tests are authored but not executed. The Android CI workflow runs on main pushes and pull requests targeting main; this working branch has not had a CI run. Device verification remains pending. The branch includes the current main version bump and has no commits behind main.
+
+
+## Native point-and-click resource replacement (2026-12-27)
+
+- [ ] Discover unique existing PNG/WebP entries under res/mipmap* and res/drawable* in the selected APK. Implemented with bounded ZIP-entry enumeration; regression execution pending.
+- [ ] Add a native Android picker for the target resource and replacement image. Implemented; regression execution pending.
+- [ ] Validate image decoding, identical format and pixel dimensions, bounded bytes and exact original-entry SHA-256. Implemented; regression execution pending.
+- [ ] Generate a strict ReplaceEntry bundle and pass it through the existing patch pipeline. Implemented; regression execution pending.
+- [ ] Execute the new JVM regression tests and inspect the Android UI/build in CI.
+- [ ] Device-check PNG/WebP replacement across density variants and install/signature behavior.
+
+### Results review
+The native editor handles one existing raster resource per generated patch set. It intentionally does not create resource-table entries, resize assets, rewrite adaptive-icon XML or batch all density variants. Tests are authored; no execution result is claimed.
+
+
+## Native manifest metadata and SDK editors (2026-12-27)
+
+- [ ] Add point-and-click editors for min/target/max SDK metadata and application string metadata using existing typed manifest operations. Implemented; regression execution pending.
+- [ ] Validate SDK ordering, metadata name/value pairing, duplicate/conflicting metadata operations and exact manifest fingerprint. Implemented; regression execution pending.
+- [ ] Run JVM/Gradle tests and Android CI; verify the compiled manifest editor on device. Pending.
+
+### Results review
+The native manifest form now emits supported SDK integer and application metadata operations. SDK cross-field ordering is checked when the relevant values are both supplied. Existing AxmlEditor remains the only writer; no new manifest rewrite path was added. CI and device verification are not claimed.

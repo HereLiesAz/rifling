@@ -1,6 +1,7 @@
 package com.azzahid.jezail.ui.viewmodels
 
 import android.app.Application
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -8,6 +9,9 @@ import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.models.CallDiscovery
 import com.azzahid.jezail.core.data.models.PatchBundleReader
+import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
 import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
@@ -235,6 +239,67 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 gadgetApplicationClass = discovery.getOrNull()?.applicationClass,
                 gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
                 gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
+                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),
+            )
+        }
+    }
+
+
+    /** Creates a strict patch set from native manifest-editor values, bound to the selected APK's exact manifest bytes. */
+    fun generateManifestPatchSet(draft: ManifestPatchDraft): Boolean = run("Could not generate the manifest patch set", task = PatchTaskKind.PatchSet) {
+        val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+        val manifestSha = ManifestPatchSetGenerator.manifestSha256(input)
+        val text = ManifestPatchSetGenerator.render(manifestSha, draft)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val bundle = PatchBundleReader.read(bytes)
+        discardBuild()
+        bundleBytes = bytes
+        _state.update {
+            it.copy(
+                bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                bundleError = null,
+                bundleText = text,
+                notice = notice(UiMessage.Kind.Done, "Generated ${bundle.patchSet.ops.size} manifest operation(s). Review the patch set before building."),
+            )
+        }
+    }
+
+
+
+    /** Creates a hash-bound replacement for one existing PNG/WebP drawable or mipmap resource. */
+    fun generateResourceReplacement(path: String, uri: Uri): Boolean = run("Could not prepare the resource replacement", task = PatchTaskKind.PatchSet) {
+        val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+        require(path in _state.value.resourceCandidates) { "Choose a resource discovered in the selected APK" }
+        val original = ResourcePatchSetGenerator.readOriginal(input, path)
+        val replacement = checkNotNull(resolver().openInputStream(uri)).use {
+            readBounded(it, ResourcePatchSetGenerator.MAX_RESOURCE_BYTES.toLong())
+        }
+        require(replacement.isNotEmpty()) { "The replacement image is empty" }
+        fun dimensions(bytes: ByteArray): Triple<Int, Int, String?> {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            require(options.outWidth > 0 && options.outHeight > 0) { "The selected file is not a supported raster image" }
+            return Triple(options.outWidth, options.outHeight, options.outMimeType)
+        }
+        val before = dimensions(original)
+        val after = dimensions(replacement)
+        val expectedMime = if (path.endsWith(".png")) "image/png" else "image/webp"
+        require(before.third == expectedMime && after.third == expectedMime) {
+            "The replacement must use the same image format as the original resource"
+        }
+        require(before.first == after.first && before.second == after.second) {
+            "The replacement must match the original dimensions (${before.first} × ${before.second})"
+        }
+        val text = ResourcePatchSetGenerator.render(path, ResourcePatchSetGenerator.sha256(original), replacement)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val bundle = PatchBundleReader.read(bytes)
+        discardBuild()
+        bundleBytes = bytes
+        _state.update {
+            it.copy(
+                bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                bundleError = null, bundleText = null,
+                notice = notice(UiMessage.Kind.Done, "Prepared a replacement for $path. Review the one-operation patch set before building."),
             )
         }
     }

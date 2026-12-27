@@ -51,6 +51,7 @@ data class PatchWorkspaceState(
     val gadgetApplicationClass: String? = null,
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
+    val resourceCandidates: List<String> = emptyList(),
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -87,6 +88,7 @@ internal object PatchUiMapper {
         gadgetApplicationClass = state.gadgetApplicationClass,
         gadgetCandidates = state.gadgetCandidates,
         gadgetDiscoveryError = state.gadgetDiscoveryError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
+        resourceCandidates = state.resourceCandidates,
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,

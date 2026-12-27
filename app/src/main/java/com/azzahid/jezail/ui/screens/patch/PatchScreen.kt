@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
+import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.PatchCatalog
+import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
 import com.azzahid.jezail.ui.components.HoldAction
 import com.azzahid.jezail.ui.components.KeyValueRow
@@ -59,6 +66,8 @@ data class PatchActions(
     val onApplyPatchSet: (String) -> Unit = {},
     val onChooseRecording: () -> Unit = {},
     val onUseSuggestedPatchSet: () -> Unit = {},
+    val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
+    val onChooseResourceImage: (String) -> Unit = {},
 )
 
 /**
@@ -104,6 +113,9 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 )
             }
         }
+        item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
+        item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
+        item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
         item {
             StepCard(2, "Patch set", state.patchSet?.let { "${it.id}: ${it.operations} operations" } ?: "No patch set chosen") {
@@ -235,6 +247,181 @@ private fun PatchTaskUi?.of(kind: PatchTaskKind): PatchTaskUi? = this?.takeIf { 
 private fun PatchTaskUi?.phase(): ConveyOfferPhase = if (this != null) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite
 
 private fun PatchTaskUi?.words(fallback: String = "Working"): String = if (this == null) fallback else percentLabel(label, fraction)
+
+
+@Composable
+private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatchDraft) -> Unit) {
+    val enabled = apkName != null
+    var label by remember { mutableStateOf("") }
+    var versionName by remember { mutableStateOf("") }
+    var versionCode by remember { mutableStateOf("") }
+    var addPermissions by remember { mutableStateOf("") }
+    var removePermissions by remember { mutableStateOf("") }
+    var minSdk by remember { mutableStateOf("") }
+    var targetSdk by remember { mutableStateOf("") }
+    var maxSdk by remember { mutableStateOf("") }
+    var metadataName by remember { mutableStateOf("") }
+    var metadataValue by remember { mutableStateOf("") }
+    var removeMetadataName by remember { mutableStateOf("") }
+    var overrides by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    var values by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    LaunchedEffect(apkName) {
+        label = ""
+        versionName = ""
+        versionCode = ""
+        addPermissions = ""
+        removePermissions = ""
+        minSdk = ""
+        targetSdk = ""
+        maxSdk = ""
+        metadataName = ""
+        metadataValue = ""
+        removeMetadataName = ""
+        overrides = emptyMap()
+        values = emptyMap()
+    }
+    val flags = listOf(
+        "debuggable" to "Debuggable",
+        "allowBackup" to "Allow backup",
+        "usesCleartextTraffic" to "Allow cleartext traffic",
+        "extractNativeLibs" to "Extract native libraries",
+        "testOnly" to "Test-only install",
+    )
+    val metadataDraftValid = (metadataName.isBlank() && metadataValue.isBlank()) || (metadataName.isNotBlank() && metadataValue.isNotBlank())
+    val hasChanges = label.isNotBlank() || versionName.isNotBlank() || versionCode.isNotBlank() ||
+        addPermissions.isNotBlank() || removePermissions.isNotBlank() || minSdk.isNotBlank() || targetSdk.isNotBlank() || maxSdk.isNotBlank() ||
+        metadataName.isNotBlank() || metadataValue.isNotBlank() || removeMetadataName.isNotBlank() || overrides.isNotEmpty()
+    RiflingCard {
+        SectionHeader("Point-and-click manifest patches")
+        Hint("Generate a patch set from supported manifest edits. The selected APK's exact manifest hash is attached automatically; the original APK is never changed. Text values must be printable ASCII.")
+        ConveyField(value = label, onValueChange = { label = it }, label = "Application label")
+        ConveyField(value = versionName, onValueChange = { versionName = it }, label = "Version name")
+        ConveyField(value = versionCode, onValueChange = { versionCode = it.filter(Char::isDigit) }, label = "Version code")
+        SectionHeader("Application flags")
+        flags.forEach { (key, title) ->
+            val active = key in overrides
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Checkbox(checked = active, onCheckedChange = { checked ->
+                    overrides = if (checked) overrides + (key to true) else overrides - key
+                })
+                Text("Override $title", style = RiflingType.Body)
+            }
+            if (active) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    RadioButton(selected = values[key] != false, onClick = { values = values + (key to true) })
+                    Text("On", style = RiflingType.Body)
+                    RadioButton(selected = values[key] == false, onClick = { values = values + (key to false) })
+                    Text("Off", style = RiflingType.Body)
+                }
+            }
+        }
+        SectionHeader("SDK compatibility")
+        ConveyField(value = minSdk, onValueChange = { minSdk = it.filter(Char::isDigit) }, label = "Minimum SDK version")
+        ConveyField(value = targetSdk, onValueChange = { targetSdk = it.filter(Char::isDigit) }, label = "Target SDK version")
+        ConveyField(value = maxSdk, onValueChange = { maxSdk = it.filter(Char::isDigit) }, label = "Maximum SDK version")
+        Hint("SDK changes can make an APK incompatible with its APIs or installation environment. Set only values you have checked.")
+        SectionHeader("Application metadata")
+        ConveyField(value = metadataName, onValueChange = { metadataName = it }, label = "Metadata name to add or update")
+        ConveyField(value = metadataValue, onValueChange = { metadataValue = it }, label = "Metadata string value")
+        ConveyField(value = removeMetadataName, onValueChange = { removeMetadataName = it }, label = "Metadata name to remove")
+        SectionHeader("Permissions")
+        ConveyField(value = addPermissions, onValueChange = { addPermissions = it }, label = "Add permissions (comma or newline separated)")
+        ConveyField(value = removePermissions, onValueChange = { removePermissions = it }, label = "Remove permissions (comma or newline separated)")
+        RiflingOffer(
+            purpose = "Generate manifest patch set",
+            labels = OfferLabels("Generate patch set"),
+            onInvoke = {
+                onGenerate(
+                    ManifestPatchDraft(
+                        applicationLabel = label.takeIf { it.isNotBlank() },
+                        versionName = versionName.takeIf { it.isNotBlank() },
+                        versionCode = versionCode.takeIf { it.isNotBlank() },
+                        applicationFlags = overrides.keys.associateWith { values[it] ?: true },
+                        permissionsToAdd = addPermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
+                        permissionsToRemove = removePermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
+                        minSdkVersion = minSdk.takeIf { it.isNotBlank() },
+                        targetSdkVersion = targetSdk.takeIf { it.isNotBlank() },
+                        maxSdkVersion = maxSdk.takeIf { it.isNotBlank() },
+                        metadataToSet = if (metadataName.isNotBlank() && metadataValue.isNotBlank()) {
+                            mapOf(metadataName.trim() to metadataValue)
+                        } else emptyMap(),
+                        metadataToRemove = removeMetadataName.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
+                    )
+                )
+            },
+            blocked = !enabled || !hasChanges || !metadataDraftValid,
+            fullWidth = true,
+        )
+        if (!enabled) Hint("Choose an APK first.")
+        else if (!metadataDraftValid) Hint("Enter both a metadata name and value, or leave both blank.")
+        else if (!hasChanges) Hint("Choose at least one field or flag to change.")
+        else Hint("The generated patch set replaces the currently selected patch set. Review it before building.")
+    }
+}
+
+
+@Composable
+private fun ResourceQuickEditorCard(apkName: String?, candidates: List<String>, onChooseImage: (String) -> Unit) {
+    var selected by remember(apkName, candidates) { mutableStateOf(candidates.firstOrNull().orEmpty()) }
+    var query by remember(apkName) { mutableStateOf("") }
+    var expanded by remember(apkName) { mutableStateOf(false) }
+    val matches = candidates.filter { it.contains(query, ignoreCase = true) }.take(100)
+    RiflingCard {
+        SectionHeader("Icon and image resources")
+        Hint("Replace an existing PNG or WebP drawable/mipmap entry. The replacement must match the original format and pixel dimensions. Adaptive-icon XML and resource-table edits are not included in this first editor.")
+        if (apkName == null) {
+            Hint("Choose an APK first.")
+        } else if (candidates.isEmpty()) {
+            Hint("No unambiguous PNG/WebP drawable or mipmap resources were found in this APK.")
+        } else {
+            KeyValueRow("Eligible resources", candidates.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Filter resource paths")
+            TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selected.ifBlank { "Select an image resource" }, style = RiflingType.Body)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                matches.forEach { path ->
+                    DropdownMenuItem(
+                        text = { Text(path, style = RiflingType.Body) },
+                        onClick = { selected = path; expanded = false },
+                    )
+                }
+            }
+            if (matches.isEmpty()) Hint("No resource paths match that filter.")
+            RiflingOffer(
+                purpose = "Choose a replacement image",
+                labels = OfferLabels("Choose replacement image"),
+                onInvoke = { onChooseImage(selected) },
+                blocked = selected !in candidates,
+                fullWidth = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PatchCatalogCard() {
+    var query by remember { mutableStateOf("") }
+    val entries = PatchCatalog.search(query)
+    RiflingCard {
+        SectionHeader("Patch catalog")
+        ConveyField(value = query, onValueChange = { query = it }, label = "Search patch capabilities")
+        entries.groupBy { it.category }.forEach { (category, capabilities) ->
+            SectionHeader(category.label)
+            capabilities.forEach { capability ->
+                val availability = when (capability.availability) {
+                    PatchAvailability.NATIVE_EDITOR -> "Native editor"
+                    PatchAvailability.PATCH_SET_ONLY -> "Patch-set only"
+                    PatchAvailability.PLANNED -> "Planned"
+                    PatchAvailability.RESTRICTED -> "Not supported"
+                }
+                KeyValueRow(capability.title, availability)
+                Hint(capability.summary)
+            }
+        }
+        if (entries.isEmpty()) Hint("No matching patch capabilities.")
+    }
+}
 
 @Composable
 private fun StepCard(number: Int, title: String, status: String, content: @Composable () -> Unit) {

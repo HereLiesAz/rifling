@@ -1,0 +1,173 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
+import com.azzahid.jezail.core.data.models.PatchAvailability
+import com.azzahid.jezail.core.data.models.PatchBundleReader
+import com.azzahid.jezail.core.data.models.PatchCatalog
+import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
+import com.azzahid.jezail.core.data.models.PatchOp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class PatchCatalogTest {
+    private val sha = "a".repeat(64)
+
+    @Test fun `catalog availability separates native editors from imported patch support`() {
+        assertEquals(PatchAvailability.NATIVE_EDITOR, PatchCatalog.capabilities.single { it.id == "manifest.flags" }.availability)
+        assertEquals(PatchAvailability.PATCH_SET_ONLY, PatchCatalog.capabilities.single { it.id == "dex.smali" }.availability)
+        assertEquals(PatchAvailability.RESTRICTED, PatchCatalog.capabilities.single { it.id == "restricted.evasion" }.availability)
+        assertTrue(PatchCatalog.search("frida").any { it.id == "native.frida-gadget" })
+        assertFalse(PatchCatalog.search("no such capability").isNotEmpty())
+    }
+
+    @Test fun `manifest editor renders supported changes through the existing strict bundle reader`() {
+        val text = ManifestPatchSetGenerator.render(
+            sha,
+            ManifestPatchDraft(
+                applicationLabel = "Test app", versionName = "2.0", versionCode = "42",
+                applicationFlags = mapOf("debuggable" to true, "allowBackup" to false),
+                permissionsToAdd = listOf("android.permission.INTERNET"),
+                permissionsToRemove = listOf("android.permission.CAMERA"),
+            ),
+        )
+        val bundle = PatchBundleReader.read(text.toByteArray())
+        assertEquals("native-manifest", bundle.patchSet.id)
+        assertEquals(7, bundle.patchSet.ops.size)
+        assertTrue(bundle.patchSet.ops.all { op ->
+            when (op) {
+                is PatchOp.SetManifestString -> op.expectedOriginalSha256 == sha
+                is PatchOp.SetManifestInt -> op.expectedOriginalSha256 == sha
+                is PatchOp.SetManifestBoolean -> op.expectedOriginalSha256 == sha
+                is PatchOp.SetManifestPermission -> op.expectedOriginalSha256 == sha
+                else -> false
+            }
+        })
+    }
+
+
+    @Test fun `manifest fingerprint hashes the exact bounded zip entry bytes`() {
+        val apk = Files.createTempFile("manifest-fingerprint", ".apk").toFile()
+        val manifest = byteArrayOf(1, 2, 3, 4, 5)
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zip.write(manifest)
+                zip.closeEntry()
+            }
+            assertEquals(PatchFixtures.sha(manifest), ManifestPatchSetGenerator.manifestSha256(apk))
+        } finally {
+            apk.delete()
+        }
+    }
+
+
+    @Test fun `resource replacement is a strict hash-bound replace operation with inline content`() {
+        val original = byteArrayOf(1, 2, 3, 4)
+        val replacement = byteArrayOf(9, 8, 7, 6, 5)
+        val path = "res/mipmap-hdpi/ic_launcher.png"
+        val text = ResourcePatchSetGenerator.render(path, PatchFixtures.sha(original), replacement)
+        val bundle = PatchBundleReader.read(text.toByteArray())
+        val op = bundle.patchSet.ops.single() as PatchOp.ReplaceEntry
+        assertEquals(path, op.path)
+        assertEquals(PatchFixtures.sha(original), op.expectedOriginalSha256)
+        assertTrue(bundle.contents.getValue(op.contentId).contentEquals(replacement))
+    }
+
+    @Test fun `resource replacement refuses paths outside existing raster resource directories`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ResourcePatchSetGenerator.render("assets/ic_launcher.png", sha, byteArrayOf(1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ResourcePatchSetGenerator.render("res/mipmap-hdpi/ic_launcher.xml", sha, byteArrayOf(1))
+        }
+    }
+
+    @Test fun `resource discovery filters non-image resources`() {
+        val apk = Files.createTempFile("resource-candidates", ".apk").toFile()
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                listOf(
+                    "res/mipmap-hdpi/ic_launcher.png",
+                    "res/drawable/logo.webp",
+                    "res/drawable/icon.xml",
+                    "assets/logo.png",
+                ).forEach { path ->
+                    zip.putNextEntry(ZipEntry(path)); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+                }
+            }
+            assertEquals(listOf("res/drawable/logo.webp", "res/mipmap-hdpi/ic_launcher.png"), ResourcePatchSetGenerator.discover(apk))
+        } finally {
+            apk.delete()
+        }
+    }
+
+
+    @Test fun `resource discovery and original read bind to the exact archive entry bytes`() {
+        val apk = Files.createTempFile("resource-original", ".apk").toFile()
+        val original = byteArrayOf(11, 22, 33, 44)
+        val path = "res/mipmap-hdpi/ic_launcher.png"
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry(path)); zip.write(original); zip.closeEntry()
+            }
+            assertEquals(listOf(path), ResourcePatchSetGenerator.discover(apk))
+            assertTrue(ResourcePatchSetGenerator.readOriginal(apk, path).contentEquals(original))
+            assertEquals(PatchFixtures.sha(original), ResourcePatchSetGenerator.sha256(ResourcePatchSetGenerator.readOriginal(apk, path)))
+        } finally {
+            apk.delete()
+        }
+    }
+
+
+    @Test fun `manifest editor generates SDK and application metadata operations`() {
+        val text = ManifestPatchSetGenerator.render(
+            sha,
+            ManifestPatchDraft(
+                minSdkVersion = "24", targetSdkVersion = "35", maxSdkVersion = "40",
+                metadataToSet = mapOf("com.example.feature" to "enabled"),
+                metadataToRemove = listOf("com.example.legacy"),
+            ),
+        )
+        val ops = PatchBundleReader.read(text.toByteArray()).patchSet.ops
+        assertEquals(5, ops.size)
+        assertTrue(ops.filterIsInstance<PatchOp.SetManifestInt>().all { it.expectedOriginalSha256 == sha })
+        assertEquals(setOf("minSdkVersion", "targetSdkVersion", "maxSdkVersion"), ops.filterIsInstance<PatchOp.SetManifestInt>().map { it.attribute }.toSet())
+        assertEquals("enabled", ops.filterIsInstance<PatchOp.SetManifestMetaData>().single { it.name == "com.example.feature" }.value)
+        assertEquals(null, ops.filterIsInstance<PatchOp.SetManifestMetaData>().single { it.name == "com.example.legacy" }.value)
+    }
+
+    @Test fun `manifest editor rejects conflicting SDK and metadata edits`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(minSdkVersion = "35", targetSdkVersion = "24"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(minSdkVersion = "35", maxSdkVersion = "24"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToRemove = listOf("x", " x ")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToSet = mapOf("x" to "a"), metadataToRemove = listOf("x")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToSet = mapOf("x" to "")))
+        }
+    }
+
+    @Test fun `manifest editor refuses stale fingerprints invalid values and conflicting permissions`() {
+        assertThrows(IllegalArgumentException::class.java) { ManifestPatchSetGenerator.render("bad", ManifestPatchDraft(applicationLabel = "x")) }
+        assertThrows(IllegalArgumentException::class.java) { ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(versionCode = "nope")) }
+        assertThrows(IllegalArgumentException::class.java) { ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(applicationFlags = mapOf("name" to true))) }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(permissionsToAdd = listOf("android.permission.CAMERA"), permissionsToRemove = listOf("android.permission.CAMERA")))
+        }
+        assertThrows(IllegalArgumentException::class.java) { ManifestPatchSetGenerator.render(sha, ManifestPatchDraft()) }
+    }
+}
