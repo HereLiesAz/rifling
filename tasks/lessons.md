@@ -66,3 +66,9 @@ Patterns that cost time once. Review at session start.
 ## Resource replacement
 - A ZIP entry replacement is not a complete Android resource editor. Restrict the first native UI to existing raster entries with unique archive paths, same image format and identical dimensions; keep resource-table, XML and density-family editing explicitly separate.
 - Hash the original uncompressed ZIP entry and re-check it in the patch engine immediately before replacement. Never trust a path or fingerprint supplied by UI state alone.
+
+## Compiled Android resource tables
+- Use the pinned ARSCLib version already declared in the version catalog; verify exact public API signatures against that version before adding code.
+- Resource edits must target one resource ID and one exact ResConfig qualifier. Never update every variant implicitly when the UI selected one.
+- Preserve string styling and reference types by excluding them from literal string editors. For colors, accept only typed literal color values and retain the selected resource configuration.
+- A resources.arsc rewrite replaces the entire ZIP entry, so bind it to the original uncompressed SHA-256 and validate the generated table through the same strict patch bundle reader.
