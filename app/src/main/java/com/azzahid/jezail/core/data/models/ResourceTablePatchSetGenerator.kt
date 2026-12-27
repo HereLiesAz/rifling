@@ -37,19 +37,19 @@ object ResourceTablePatchSetGenerator {
         val bytes = readTable(apk)
         val table = TableBlock.load(ByteArrayInputStream(bytes))
         val candidates = ArrayList<ResourceValueCandidate>()
-        table.packages.asSequence().forEach { pkg ->
-            listOf("string", "color").forEach { type ->
-                pkg.getResources(type).asSequence().forEach { resource ->
-                    val name = resource.name ?: return@forEach
-                    resource.asSequence().forEach { entry ->
-                        val dataType = entry.valueType ?: return@forEach
+        for (pkg in table.getPackages().asSequence()) {
+            for (type in listOf("string", "color")) {
+                for (resource in pkg.getResources(type).asSequence()) {
+                    val name = resource.getName() ?: continue
+                    for (entry in resource.asSequence()) {
+                        val dataType = entry.getValueType() ?: continue
                         val value = when (type) {
-                            "string" -> if (dataType == DataType.STRING && entry.dataAsStyleDocument == null) entry.dataAsString else null
-                            "color" -> if (dataType.isColor) entry.dataAsColor?.toString() else null
+                            "string" -> if (dataType == DataType.STRING && entry.getDataAsStyleDocument() == null) entry.getDataAsString() else null
+                            "color" -> if (dataType.isColor) entry.getDataAsColor()?.toString() else null
                             else -> null
-                        } ?: return@forEach
-                        val qualifiers = entry.resConfig?.qualifiers.orEmpty()
-                        candidates += ResourceValueCandidate(pkg.name, type, name, qualifiers, value)
+                        } ?: continue
+                        val qualifiers = entry.getResConfig()?.getQualifiers().orEmpty()
+                        candidates += ResourceValueCandidate(pkg.getName(), type, name, qualifiers, value)
                         require(candidates.size <= MAX_CANDIDATES) { "The APK has too many string and color variants to list safely" }
                     }
                 }
@@ -73,19 +73,19 @@ object ResourceTablePatchSetGenerator {
         val resource = requireNotNull(packages.single().getResource(candidate.type, candidate.name)) {
             "The selected resource no longer exists"
         }
-        val matches = resource.asSequence().filter { it.resConfig?.qualifiers.orEmpty() == candidate.qualifiers }.toList()
+        val matches = resource.asSequence().filter { it.getResConfig()?.getQualifiers().orEmpty() == candidate.qualifiers }.toList()
         require(matches.size == 1) { "The selected resource configuration is missing or ambiguous" }
         val entry = matches.single()
         val current = when (candidate.type) {
             "string" -> {
-                require(entry.valueType == DataType.STRING && entry.dataAsStyleDocument == null) {
+                require(entry.getValueType() == DataType.STRING && entry.getDataAsStyleDocument() == null) {
                     "The selected string is styled, referenced or no longer a plain string"
                 }
-                entry.dataAsString
+                entry.getDataAsString()
             }
             else -> {
-                require(entry.valueType?.isColor == true) { "The selected color is no longer a literal color" }
-                entry.dataAsColor?.toString()
+                require(entry.getValueType()?.isColor == true) { "The selected color is no longer a literal color" }
+                entry.getDataAsColor()?.toString()
             }
         }
         require(current == candidate.value) { "The selected resource changed after it was discovered; choose it again" }
@@ -94,7 +94,7 @@ object ResourceTablePatchSetGenerator {
             "string" -> entry.setDataAsString(replacement)
             "color" -> entry.setDataAsColor(AndroidColor.parseHex(replacement))
         }
-        val patched = table.bytes
+        val patched = table.getBytes()
         require(patched.size in 1..PatchBundleReader.MAX_CONTENT_BYTES) {
             "The edited resources.arsc exceeds the patch content limit"
         }
