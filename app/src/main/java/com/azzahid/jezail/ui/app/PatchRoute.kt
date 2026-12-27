@@ -94,7 +94,8 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
             onGenerateManifestPatch = { draft -> started(model.generateManifestPatchSet(draft)) },
             onGenerateComponentPatch = { changes -> started(model.generateManifestComponentPatchSet(changes)) },
-            onGenerateResourceValue = { candidate, replacement -> started(model.generateResourceValuePatchSet(candidate, replacement)) },\n            onGenerateIntentFilter = { draft -> started(model.generateManifestIntentFilterPatchSet(draft)) },
+            onGenerateResourceValue = { candidate, replacement -> started(model.generateResourceValuePatchSet(candidate, replacement)) },
+            onGenerateIntentFilter = { draft -> started(model.generateManifestIntentFilterPatchSet(draft)) },
             onChooseResourceImage = { path ->
                 pendingResourcePaths = listOf(path)
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
