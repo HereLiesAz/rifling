@@ -92,3 +92,10 @@ The Patch screen has a "Frida script" card: a text field for your own hook scrip
 
 An exported recording can be fed back into Patch ("Suggestions from a capture") to find where its discovered hosts, addresses, URLs and
 call arguments sit verbatim in the chosen APK's code, as a draft patch set to review, edit and load. See docs/static-build-analysis.md.
+
+## DiagnosticBackend
+
+A `DiagnosticBackend` interface (`prepare`, `isReady`, `cancel`, `cleanup`) names the lifecycle a live-capture backend
+goes through, independent of what captures. Today's only backend is a thin adapter over the sampler's existing
+methods (no behavior change); `DiagnosticRecorder.serviceDestroyed` now calls `backend.cleanup()` instead of `stop()`
+directly, though `cleanup()` still just calls `stop()`. `DiagnosticBackendTest` covers the contract with a fake.

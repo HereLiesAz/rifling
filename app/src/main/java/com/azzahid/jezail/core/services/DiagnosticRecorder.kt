@@ -519,8 +519,19 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Service destruction closes the capture boundary before any subsequent session. */
+    /**
+     * The live-capture backend behind the sampler, as a thin adapter over the existing methods it already called
+     * directly: no behavior changes, only the call in [serviceDestroyed] now goes through [DiagnosticBackend].
+     */
+    private val backend: DiagnosticBackend = object : DiagnosticBackend {
+        override fun prepare() = Unit
+        override fun isReady(): Boolean = _serviceActive.value
+        override fun cancel() = cancelStart()
+        override fun cleanup() = stop()
+    }
+
     fun serviceDestroyed() {
-        stop()
+        backend.cleanup()
         activeTarget = null
         _serviceActive.value = false
     }
