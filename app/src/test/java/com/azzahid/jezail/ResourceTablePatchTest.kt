@@ -1,8 +1,10 @@
 package com.azzahid.jezail
 
 import com.azzahid.jezail.core.data.models.PatchBundleReader
+import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
+import com.azzahid.jezail.features.managers.AxmlEditor
 import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.arsc.value.ValueType
 import java.io.ByteArrayInputStream
@@ -32,7 +34,7 @@ class ResourceTablePatchTest {
     @Test fun `vector adaptive icon layers can be replaced by a registered five-density raster family`() {
         val table = TableBlock.createEmpty()
         val pkg = table.getOrCreatePackage(0x7f, "example.app")
-        pkg.getOrCreate("", "drawable", "vector_layer").setDataAsString("res/drawable/vector_layer.xml")
+        pkg.getOrCreate("", "drawable", "vector_layer").setValueAsString("res/drawable/vector_layer.xml")
         val vectorId = pkg.getResource("drawable", "vector_layer").resourceId
         val file = Files.createTempFile("adaptive-vector", ".apk").toFile()
         try {
