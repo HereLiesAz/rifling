@@ -414,6 +414,7 @@ internal object AxmlEditor {
             attributeNames[name] = requireNotNull(INTENT_DATA_ATTRIBUTES[name])
         }
         attributeNames.forEach { (name, id) -> doc.ensureAttributeName(id, name) }
+        val attributeNamespace = doc.uri()
         val tags = listOf("intent-filter", "action", "category", "data").associateWith { doc.stringIndex(it) }
         fun attributes(values: Map<String, String>): List<IntentAttribute> = values.map { (name, value) ->
             val id = requireNotNull(attributeNames[name])
@@ -421,17 +422,17 @@ internal object AxmlEditor {
             IntentAttribute(nameIndex, id, doc.stringIndex(value))
         }.sortedBy { it.resourceId }
         val chunks = mutableListOf<Pair<Int, ByteArray>>()
-        chunks += START_ELEMENT to startElementChunk(tags.getValue("intent-filter"), NONE, uri, emptyList())
+        chunks += START_ELEMENT to startElementChunk(tags.getValue("intent-filter"), NONE, attributeNamespace, emptyList())
         actions.forEach { action ->
-            chunks += START_ELEMENT to startElementChunk(tags.getValue("action"), NONE, uri, attributes(mapOf("name" to action)))
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("action"), NONE, attributeNamespace, attributes(mapOf("name" to action)))
             chunks += END_ELEMENT to endElementChunk(tags.getValue("action"))
         }
         categories.forEach { category ->
-            chunks += START_ELEMENT to startElementChunk(tags.getValue("category"), NONE, uri, attributes(mapOf("name" to category)))
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("category"), NONE, attributeNamespace, attributes(mapOf("name" to category)))
             chunks += END_ELEMENT to endElementChunk(tags.getValue("category"))
         }
         dataRules.forEach { rule ->
-            chunks += START_ELEMENT to startElementChunk(tags.getValue("data"), NONE, uri, attributes(rule))
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("data"), NONE, attributeNamespace, attributes(rule))
             chunks += END_ELEMENT to endElementChunk(tags.getValue("data"))
         }
         chunks += END_ELEMENT to endElementChunk(tags.getValue("intent-filter"))
