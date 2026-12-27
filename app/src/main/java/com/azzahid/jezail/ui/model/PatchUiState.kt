@@ -8,7 +8,7 @@ data class PickedFile(val name: String, val selectionId: String = java.util.UUID
 /** A patch set that was read and passed strict validation. */
 data class PatchSetUi(val id: String, val operations: Int, val description: String)
 
-data class ManifestComponentUi(val type: String, val name: String, val enabled: Boolean)
+data class ManifestComponentUi(val type: String, val name: String, val enabled: Boolean)\n\ndata class ResourceValueUi(val packageName: String, val type: String, val name: String, val qualifiers: String, val value: String) {\n    val key: String get() = "$packageName:$type/$name [$qualifiers]"\n}
 
 /** What a successful build produced. Hashes are for reproducing and auditing, so they are shown in full, in monospace. */
 data class PatchResultUi(
@@ -50,7 +50,7 @@ data class PatchUiState(
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
     val resourceCandidates: List<String> = emptyList(),
-    val manifestComponents: List<ManifestComponentUi> = emptyList(),
+    val manifestComponents: List<ManifestComponentUi> = emptyList(),\n    val resourceValues: List<ResourceValueUi> = emptyList(),
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */
