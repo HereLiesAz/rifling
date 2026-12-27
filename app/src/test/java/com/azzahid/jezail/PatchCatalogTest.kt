@@ -3,6 +3,8 @@ package com.azzahid.jezail
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.core.data.models.PatchBundleReader
@@ -178,6 +180,44 @@ class PatchCatalogTest {
             replacements.forEach { (path, bytes) -> assertTrue(bundle.contents.values.any { it.contentEquals(bytes) }) }
             assertThrows(IllegalArgumentException::class.java) {
                 ResourcePatchSetGenerator.renderDensityFamily(apk, replacements - family.paths.first())
+            }
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test fun `native intent filter editor discovers components and renders strict hash-bound operations`() {
+        val apk = Files.createTempFile("manifest-intent-filter", ".apk").toFile()
+        val manifest = AxmlFixtures.manifestWithIntentFilter()
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(manifest); zip.closeEntry()
+            }
+            val component = ManifestIntentFilterPatchSetGenerator.discover(apk).single()
+            assertEquals("activity", component.type)
+            assertEquals("example.app.HomeActivity", component.name)
+            assertEquals(1, component.filterCount)
+            val text = ManifestIntentFilterPatchSetGenerator.render(
+                apk,
+                ManifestIntentFilterDraft(
+                    "activity", "example.app.HomeActivity", 1, "add",
+                    listOf("android.intent.action.VIEW"),
+                    listOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
+                    listOf(mapOf("scheme" to "https", "host" to "example.org")),
+                ),
+            )
+            val bundle = PatchBundleReader.read(text.toByteArray())
+            val op = bundle.patchSet.ops.single() as PatchOp.SetManifestIntentFilter
+            assertEquals(PatchFixtures.sha(manifest), op.expectedOriginalSha256)
+            assertEquals(1, op.filterIndex)
+            assertEquals("add", op.mode)
+            assertEquals(listOf("android.intent.action.VIEW"), op.actions)
+            assertEquals("example.org", op.dataRules.single()["host"])
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestIntentFilterPatchSetGenerator.render(
+                    apk, ManifestIntentFilterDraft("activity", "example.app.HomeActivity", 3, "add",
+                        listOf("example.action.TEST"), emptyList(), emptyList()),
+                )
             }
         } finally {
             apk.delete()
