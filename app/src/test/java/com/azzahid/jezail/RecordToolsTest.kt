@@ -137,8 +137,8 @@ class RecordToolsTest {
 
     @Test fun `the flame outline is hidden behind a toggle and keeps the library's own larger cap`() {
         val flame = withProfile.sectionOrNull("profile-flame")!!
-        assertEquals("Show flame-graph outline", flame.reveal!!.showLabel)
-        assertEquals("Hide flame-graph outline", flame.reveal!!.hideLabel)
+        assertEquals("Show flame graph", flame.reveal!!.showLabel)
+        assertEquals("Hide flame graph", flame.reveal!!.hideLabel)
         assertEquals("all · 100 (100.0%)", flame.lines.first())
         val wide = withProfile.copy(foldedProfile = com.azzahid.jezail.core.data.models.DiagnosticFoldedProfile(
             hashB, (0 until 60).map { com.azzahid.jezail.core.data.models.DiagnosticFoldedStack(listOf("root", "f$it"), 10) }, 600,

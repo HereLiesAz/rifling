@@ -418,6 +418,7 @@ class RecordEvidenceTest {
         val events = full.traceReport!!.events.toMutableList()
         events[0] = events[0].copy(correlationId = 7)
         events[2] = events[2].copy(correlationId = 7)
+        // correlationId needs schema v5 (DiagnosticTraceReader.validateRelationships), the fixture's trace report is v4.
         val withGroup = full.copy(traceReport = full.traceReport!!.copy(schemaVersion = 5, events = events))
         val section = requireNotNull(withGroup.section("trace-correlations"))
         assertEquals("1 group the app marked as related. Asserted by the app, not verified.", section.summary)
