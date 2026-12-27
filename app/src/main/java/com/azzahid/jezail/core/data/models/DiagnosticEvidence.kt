@@ -135,6 +135,16 @@ object DiagnosticExport {
                 )
             }
         }
+        run {
+            val deps = snapshot.staticArtifact?.dependencies ?: snapshot.staticArtifactSet?.mergedDependencies()
+            val matches = deps?.let(DependencyAdvisories::match)
+            if (!matches.isNullOrEmpty()) {
+                document.add(
+                    "dependencyAdvisories",
+                    gson.toJsonTree(mapOf("datasetVersion" to DependencyAdvisories.DATASET_VERSION, "matches" to matches)),
+                )
+            }
+        }
         val basePermissions = PermissionAnalyzer.analyze(baseline?.security)
         val candidatePermissions = PermissionAnalyzer.analyze(candidate?.security)
         if (basePermissions != null || candidatePermissions != null) {
