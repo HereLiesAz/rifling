@@ -25,7 +25,7 @@ class ResourceTablePatchTest {
         val file = Files.createTempFile("resource-table", ".apk").toFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("resources.arsc"))
-            zip.write(table.bytes)
+            zip.write(table.getBytes())
             zip.closeEntry()
         }
         return file
