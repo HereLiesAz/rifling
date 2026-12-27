@@ -132,7 +132,7 @@ data class PatchSet(
             "Duplicate class precondition"
         }
         preconditions.forEach { precondition ->
-            require(Regex("classes[0-9]*\\\\.dex").matches(precondition.path)) { "Class preconditions apply to classes*.dex" }
+            require(Regex("classes[0-9]*\\.dex").matches(precondition.path)) { "Class preconditions apply to classes*.dex" }
             require(CLASS_DESCRIPTOR.matches(precondition.className)) { "Invalid precondition class descriptor" }
             require(precondition.expectedDexSha256.matches(SHA) && precondition.expectedClassSha256.matches(SHA)) {
                 "Invalid class or DEX SHA-256 precondition"
