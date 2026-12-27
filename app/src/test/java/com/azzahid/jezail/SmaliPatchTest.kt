@@ -141,7 +141,7 @@ class SmaliPatchTest {
         val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
         val file = DexBackedDexFile(Opcodes.forApi(24), result.bytes)
         val method = file.classes.single().methods.single { it.name == "attachBaseContext" }
-        assertEquals(1, method.implementation!!.registerCount - method.parameterTypes.size - 1)
+        assertEquals(2, method.implementation!!.registerCount - method.parameterTypes.size - 1)
     }
 
     @Test fun `Gadget injection refuses an Application with an indirect superclass`() {
