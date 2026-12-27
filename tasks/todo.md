@@ -477,7 +477,7 @@ The resource patch description now names the exact archive path, so changing the
 ## Remaining native resource and manifest editors (2026-12-27)
 
 - [x] Fix PR #42 findings: scope duplicate checks to selected components, accept Unicode Java identifiers, and reset drafts by stable APK-selection identity.
-- [x] Add activity-alias enabled-state discovery and patch operations.
+- [x] Add activity-alias discovery plus create/update/remove operations, target-activity validation, optional label/permission, enabled/exported state, native UI and patcher coverage. Tests authored; CI execution pending.
 - [x] Add compiled string/color discovery through ARSCLib and exact-configuration resources.arsc replacement generation.
 - [x] Add native string/color editor UI and patch-workspace wiring.
 - [x] Add regression fixtures for activity aliases, Unicode names, unrelated duplicate declarations, and compiled resource table values.
