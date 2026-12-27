@@ -487,3 +487,16 @@ The first component editor is deliberately narrow: it toggles only `android:enab
 
 ### Results review
 The three automated review findings on PR #42 are addressed in source and regression coverage. The component editor now includes activity aliases. A first compiled string/color editor uses ARSCLib to edit a single exact resource configuration and replaces the hash-bound resources.arsc entry through the existing patch pipeline. Tests have been authored but have not yet been executed. Adaptive icons, density families and intent-filter editing remain outstanding.
+
+
+## PR #42 review findings (2026-12-27)
+
+- [x] Scope ambiguity checks to the exact component keys being changed; unrelated duplicate declarations do not block unique targets.
+- [x] Validate component names with Java identifier rules rather than ASCII-only matching; retain Unicode names.
+- [x] Key component draft state to the selected APK's stable selection ID, not its display name.
+- [x] Add regression tests for unrelated duplicates and Unicode component names.
+- [ ] Run JVM tests, lint, debug/release builds and inspect CI results.
+
+### Results review
+
+The two generator findings are covered by regression tests. The remaining Compose state issue is fixed by using the APK selection ID for both filter and desired-state draft state. The component editor call site already supplies this ID; the function signature now consumes it. Test and CI execution remain pending.

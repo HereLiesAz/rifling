@@ -473,10 +473,11 @@ private fun ManifestIntentFilterQuickEditorCard(
 
 @Composable
 private fun ManifestComponentQuickEditorCard(
-    apkName: String?, components: List<ManifestComponentUi>, onGenerate: (List<ManifestComponentEnabledDraft>) -> Unit,
+    apkName: String?, selectionId: String?, components: List<ManifestComponentUi>,
+    onGenerate: (List<ManifestComponentEnabledDraft>) -> Unit,
 ) {
-    var query by remember(apkName) { mutableStateOf("") }
-    var desired by remember(apkName, components) { mutableStateOf(components.associate { (it.type to it.name) to it.enabled }) }
+    var query by remember(selectionId) { mutableStateOf("") }
+    var desired by remember(selectionId, components) { mutableStateOf(components.associate { (it.type to it.name) to it.enabled }) }
     val visible = components.filter { "${it.type} ${it.name}".contains(query, ignoreCase = true) }.take(200)
     RiflingCard {
         SectionHeader("Manifest components")
