@@ -38,7 +38,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val fridaVm: com.azzahid.jezail.ui.viewmodels.FridaScriptViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val fridaScript by fridaVm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
-    var pendingResourcePath by remember { mutableStateOf<String?>(null) }
+    var pendingResourcePaths by remember { mutableStateOf<List<String>?>(null) }
     val assembledSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/javascript")) { uri ->
         if (uri != null) {
             val saved = runCatching {
@@ -59,9 +59,12 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val recordingPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.generateSuggestions(uri)) }
     val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
     val resourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val path = pendingResourcePath
-        pendingResourcePath = null
-        if (uri != null && path != null) started(model.generateResourceReplacement(path, uri))
+        val paths = pendingResourcePaths
+        pendingResourcePaths = null
+        if (uri != null && paths != null) {
+            if (paths.size == 1) started(model.generateResourceReplacement(paths.single(), uri))
+            else started(model.generateResourceFamilyReplacement(paths, uri))
+        }
     }
     val apkSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) started(model.saveApk(uri))
@@ -92,7 +95,11 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onGenerateComponentPatch = { changes -> started(model.generateManifestComponentPatchSet(changes)) },
             onGenerateResourceValue = { candidate, replacement -> started(model.generateResourceValuePatchSet(candidate, replacement)) },
             onChooseResourceImage = { path ->
-                pendingResourcePath = path
+                pendingResourcePaths = listOf(path)
+                resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
+            },
+            onChooseResourceFamily = { paths ->
+                pendingResourcePaths = paths
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
             },
             onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
