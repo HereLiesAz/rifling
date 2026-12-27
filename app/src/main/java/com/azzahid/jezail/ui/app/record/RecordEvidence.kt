@@ -532,7 +532,7 @@ object RecordEvidence {
         val lines = FlameGraphText.lines(tree)
         return EvidenceSectionUi(
             "profile-flame", "Flame graph", "The heaviest frames, drawn and as an outline. Width and weight are the import's units, not time.", lines,
-            reveal = RevealUi("Show flame-graph outline", "Hide flame-graph outline"),
+            reveal = RevealUi("Show flame graph", "Hide flame graph"),
             flameGraph = tree,
         )
     }
