@@ -19,7 +19,7 @@ import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterPatchSetGenerator
-import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft\nimport com.azzahid.jezail.core.data.models.ManifestActivityAliasPatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
 import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
 import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
@@ -40,7 +40,7 @@ import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
-import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
+import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi\nimport com.azzahid.jezail.ui.model.ManifestActivityAliasTargetsUi
 import com.azzahid.jezail.ui.model.PatchTaskKind
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.UiMessage
@@ -259,7 +259,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),
                 resourceFamilies = runCatching { ResourcePatchSetGenerator.discoverDensityFamilies(target).map { ResourceDensityFamilyUi(it.type, it.name, it.extension, it.paths) } }.getOrDefault(emptyList()),
                 adaptiveIconLayers = runCatching { AdaptiveIconPatchSetGenerator.discover(target).map { AdaptiveIconLayerUi(it.iconPath, it.iconName, it.layer, it.resourceType, it.resourceName, it.paths) } }.getOrDefault(emptyList()),
-                manifestIntentFilterComponents = runCatching { ManifestIntentFilterPatchSetGenerator.discover(target).map { ManifestIntentFilterComponentUi(it.type, it.name, it.filterCount) } }.getOrDefault(emptyList()),
+                manifestIntentFilterComponents = runCatching { ManifestIntentFilterPatchSetGenerator.discover(target).map { ManifestIntentFilterComponentUi(it.type, it.name, it.filterCount) } }.getOrDefault(emptyList()),\n                manifestActivityAliasTargets = runCatching { ManifestActivityAliasPatchSetGenerator.discover(target).let { ManifestActivityAliasTargetsUi(it.activities, it.aliases) } }.getOrNull(),
                 manifestComponents = runCatching { ManifestComponentPatchSetGenerator.discover(target).map { ManifestComponentUi(it.type, it.name, it.enabled) } }.getOrDefault(emptyList()),
             )
         }
@@ -286,6 +286,24 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     }
 
 
+
+    /** Generates a strict add/update/remove operation for one activity alias. */
+    fun generateManifestActivityAliasPatchSet(draft: ManifestActivityAliasDraft): Boolean =
+        run("Could not generate the activity-alias patch set", task = PatchTaskKind.PatchSet) {
+            val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+            val text = ManifestActivityAliasPatchSetGenerator.render(input, draft)
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val bundle = PatchBundleReader.read(bytes)
+            discardBuild()
+            bundleBytes = bytes
+            _state.update {
+                it.copy(
+                    bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                    bundleError = null, bundleText = text,
+                    notice = notice(UiMessage.Kind.Done, "Prepared the ${draft.mode} activity-alias operation for ${draft.name}. Review it before building."),
+                )
+            }
+        }
 
     /** Generates one strict manifest intent-filter operation for an exact existing component and filter index. */
     fun generateManifestIntentFilterPatchSet(draft: ManifestIntentFilterDraft): Boolean =
