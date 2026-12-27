@@ -1,6 +1,8 @@
 package com.azzahid.jezail
 
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.core.data.models.PatchBundleReader
@@ -51,6 +53,61 @@ class PatchCatalogTest {
         })
     }
 
+
+    @Test fun `native component editor discovers literal components and renders strict hash-bound operations`() {
+        val apk = Files.createTempFile("manifest-components", ".apk").toFile()
+        val manifest = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), listOf("example.app.StoreProvider"))
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(manifest); zip.closeEntry()
+            }
+            val discovered = ManifestComponentPatchSetGenerator.discover(apk)
+            assertEquals(2, discovered.size)
+            assertTrue(discovered.all { it.enabled })
+            val text = ManifestComponentPatchSetGenerator.render(
+                apk,
+                listOf(ManifestComponentEnabledDraft("activity", "example.app.HomeActivity", false)),
+            )
+            val bundle = PatchBundleReader.read(text.toByteArray())
+            val op = bundle.patchSet.ops.single() as PatchOp.SetManifestComponentEnabled
+            assertEquals("activity", op.componentType)
+            assertEquals("example.app.HomeActivity", op.componentName)
+            assertFalse(op.enabled)
+            assertEquals(PatchFixtures.sha(manifest), op.expectedOriginalSha256)
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test fun `native component editor rejects unknown unchanged duplicate and ambiguous components`() {
+        val apk = Files.createTempFile("manifest-components-invalid", ".apk").toFile()
+        fun writeManifest(manifest: ByteArray) {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(manifest); zip.closeEntry()
+            }
+        }
+        try {
+            writeManifest(AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), emptyList()))
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestComponentPatchSetGenerator.render(apk, listOf(ManifestComponentEnabledDraft("activity", "example.app.Missing", false)))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestComponentPatchSetGenerator.render(apk, listOf(ManifestComponentEnabledDraft("activity", "example.app.HomeActivity", true)))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestComponentPatchSetGenerator.render(apk, listOf(
+                    ManifestComponentEnabledDraft("activity", "example.app.HomeActivity", false),
+                    ManifestComponentEnabledDraft("activity", "example.app.HomeActivity", false),
+                ))
+            }
+            writeManifest(AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity", "example.app.HomeActivity"), emptyList()))
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestComponentPatchSetGenerator.render(apk, listOf(ManifestComponentEnabledDraft("activity", "example.app.HomeActivity", false)))
+            }
+        } finally {
+            apk.delete()
+        }
+    }
 
     @Test fun `manifest fingerprint hashes the exact bounded zip entry bytes`() {
         val apk = Files.createTempFile("manifest-fingerprint", ".apk").toFile()
