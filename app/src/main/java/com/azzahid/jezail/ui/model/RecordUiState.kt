@@ -133,7 +133,7 @@ data class EvidenceSectionUi(
 /** Whether the recording is safely on disk. */
 enum class CheckpointUi { None, Saving, Saved, Failed }
 
-data class HistoryEntryUi(val id: String, val label: String, val whenText: String, val sizeText: String, val shortHash: String)
+data class HistoryEntryUi(val id: String, val label: String, val whenText: String, val sizeText: String, val shortHash: String, val packageName: String = "", val isBaseline: Boolean = false)
 
 data class RecordUiState(
     val phase: RecordPhase,

@@ -107,6 +107,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         val session: com.azzahid.jezail.core.data.models.DiagnosticSession?,
         val archived: List<com.azzahid.jezail.core.data.ArchiveEntry>,
         val message: String,
+        val comparisonBaseline: String? = null,
     )
     private data class Choices(
         val selected: String?, val logcat: Boolean, val ui: Boolean, val dismissed: String?, val exportedName: String?,
@@ -121,7 +122,10 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         combine(recorder.restoring, recorder.restoreFailed, recorder.starting, recorder.serviceActive, recorder.saving) { a, b, c, d, e -> Busy(a, b, c, d, e) },
         combine(recorder.checkpointFailed, recorder.exporting, recorder.exported, recorder.exportFailed, recorder.exportError) { a, b, c, d, e -> ExportState(a, b, c, d, e) },
         combine(recorder.importing, recorder.importKind, recorder.importFailure, recorder.accessibilityConnected, rootCheck) { a, b, c, d, _ -> ImportState(a, b, c, d) },
-        combine(recorder.apps, recorder.loading, recorder.session, recorder.archived, recorder.message) { a, b, c, d, e -> Content(a, b, c, d, e) },
+        combine(
+            combine(recorder.apps, recorder.loading, recorder.session, recorder.archived, recorder.message) { a, b, c, d, e -> Content(a, b, c, d, e) },
+            recorder.comparisonBaseline,
+        ) { content, baseline -> content.copy(comparisonBaseline = baseline) },
         combine(
             combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
             combine(captureCalls, callTargets, callNetwork, injector, injectorTask) { a, b, c, d, e -> CallChoices(a, b, c, d, e) },
@@ -159,6 +163,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             injectorProgress = choices.injectorTask?.second,
             archived = content.archived,
             message = content.message,
+            comparisonBaseline = content.comparisonBaseline,
             dismissedKey = choices.dismissed,
             exportedName = choices.exportedName,
         )
@@ -400,6 +405,9 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     // ---- The recorder's own operations ----------------------------------------------------------------------------------------
 
     fun deleteArchived(sessionId: String) = recorder.deleteArchived(sessionId)
+
+    /** Set the session-comparison baseline, or clear it (null) to go back to the default: always the newest archived session. */
+    fun setComparisonBaseline(sessionId: String?) = recorder.setComparisonBaseline(sessionId)
     fun setArchiveRetention(text: String): Boolean = recorder.setArchiveRetention(text)
     fun setArchiveMaxAgeDays(text: String): Boolean = recorder.setArchiveMaxAgeDays(text)
     val archiveMaxAgeDays: Int get() = com.azzahid.jezail.core.data.Preferences.archiveMaxAgeDays

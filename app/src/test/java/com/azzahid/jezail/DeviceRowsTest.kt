@@ -188,3 +188,27 @@ class PatchSuggestionDocumentTest {
         assertEquals(op["expected"]!!.jsonPrimitive.content, op["replacement"]!!.jsonPrimitive.content)
     }
 }
+
+class ComparisonToleranceInputTest {
+    private val sut = com.azzahid.jezail.core.data.ComparisonToleranceInput
+
+    @Test fun parsesWholeNumbersZeroToMax() {
+        assertEquals(0, sut.parse("0"))
+        assertEquals(100, sut.parse("100"))
+        assertEquals(10, sut.parse("10"))
+    }
+
+    @Test fun rejectsOutOfRangeOrNonNumeric() {
+        assertEquals(null, sut.parse("101"))
+        assertEquals(null, sut.parse("-1"))
+        assertEquals(null, sut.parse("1.5"))
+        assertEquals(null, sut.parse(""))
+        assertEquals(null, sut.parse("abc"))
+    }
+
+    @Test fun fractionConvertsPercentAndClampsOutOfRangeInput() {
+        assertEquals(0.10, sut.fraction(10), 0.0001)
+        assertEquals(0.0, sut.fraction(-5), 0.0001)
+        assertEquals(1.0, sut.fraction(150), 0.0001)
+    }
+}

@@ -37,6 +37,7 @@ data class SettingsActions(
     val onRefreshPermissions: () -> Unit,
     val onSaveKeepCount: (Int) -> Unit,
     val onSaveMaxAgeDays: (Int) -> Unit,
+    val onSaveComparisonTolerance: (Int) -> Unit = {},
     val onCopy: (label: String, text: String) -> Unit,
     val onToggleUpdateChecks: (Boolean) -> Unit = {},
     val onCheckUpdates: () -> Unit = {},
@@ -52,6 +53,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
     ) {
         item { PermissionsSection(state, actions) }
         item { RetentionSection(state.retention, actions) }
+        item { ComparisonToleranceSection(state.comparisonTolerance, actions) }
         item { EndpointsSection(state, actions) }
         item { UpdatesSection(state, actions) }
         item { AboutSection(state) }
@@ -96,6 +98,15 @@ private fun RetentionSection(retention: RetentionUi, actions: SettingsActions) {
         Hint("${retention.archivedCount} kept. Older ones are deleted automatically past either limit.")
         LimitEditor("Recordings to keep", "0 to 200.", retention.keepCount, 0..200, actions.onSaveKeepCount)
         LimitEditor("Delete after (days)", "0 means never; up to 3650.", retention.maxAgeDays, 0..3650, actions.onSaveMaxAgeDays)
+    }
+}
+
+@Composable
+private fun ComparisonToleranceSection(tolerance: com.azzahid.jezail.ui.model.ComparisonToleranceUi, actions: SettingsActions) {
+    RiflingCard {
+        SectionHeader("Build comparison")
+        Hint("How much a metric may differ from the previous recording of the same app before it is flagged as changed. Applies to future exports only.")
+        LimitEditor("Tolerance (percent)", "0 to 100.", tolerance.percent, 0..100, actions.onSaveComparisonTolerance)
     }
 }
 

@@ -365,4 +365,17 @@ class RecordUiMapperTest {
         val entries = listOf(ArchiveEntry("id", "example.app", 0, 0, 1, "a".repeat(64)))
         assertEquals(1, map(quiet.copy(archived = entries, session = RecordFixtures.active())).history.size)
     }
+
+    @Test fun `history carries the package name and marks the chosen comparison baseline`() {
+        val entries = listOf(
+            ArchiveEntry("id-2", "example.app", 0, 0, 1, "a".repeat(64)),
+            ArchiveEntry("id-1", "other.app", 0, 0, 1, "b".repeat(64)),
+        )
+        val none = map(quiet.copy(archived = entries)).history
+        assertEquals(listOf(false, false), none.map { it.isBaseline })
+        assertEquals(listOf("example.app", "other.app"), none.map { it.packageName })
+
+        val chosen = map(quiet.copy(archived = entries, comparisonBaseline = "id-1")).history
+        assertEquals(listOf(false, true), chosen.map { it.isBaseline })
+    }
 }
