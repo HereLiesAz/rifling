@@ -31,9 +31,11 @@ internal object PatchWorkspace {
         scratchDir: File,
         outputName: String = "patched.apk",
         minSdk: Int? = null,
+        gadget: FridaGadgetRequest? = null,
     ): PatchBuild {
         require(StaticNameOk.matches(outputName) && outputName.endsWith(".apk")) { "Unsupported output name" }
-        val bundle = PatchBundleReader.read(bundleBytes)
+        val suppliedBundle = PatchBundleReader.read(bundleBytes)
+        val bundle = gadget?.let { FridaGadgetPatcher.prepare(apk, suppliedBundle, it) } ?: suppliedBundle
         require((keystore == null) == (storePassphrase == null)) { "A keystore needs its passphrase" }
         val signing = keystore?.let { KeystoreSigner.load(it, requireNotNull(storePassphrase), alias?.takeIf { a -> a.isNotBlank() }) }
         scratchDir.mkdirs()
