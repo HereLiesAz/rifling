@@ -86,7 +86,7 @@ internal object PatchUiMapper {
         suggestionCount = state.suggestionCount,
         gadgetApplicationClass = state.gadgetApplicationClass,
         gadgetCandidates = state.gadgetCandidates,
-        gadgetDiscoveryError = state.gadgetDiscoveryError?.let { clip(it, MAX_MESSAGE) },
+        gadgetDiscoveryError = state.gadgetDiscoveryError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,

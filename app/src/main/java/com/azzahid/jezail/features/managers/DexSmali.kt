@@ -101,7 +101,7 @@ internal object DexSmali {
                 }
                 val superCalls = (start + 1 until end).filter {
                     lines[it].contains("invoke-super") &&
-                        it.contains("Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V")
+                        lines[it].contains("Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V")
                 }
                 require(superCalls.size == 1) {
                     "Application attachBaseContext must contain exactly one direct superclass call; refusing to change its behavior"
