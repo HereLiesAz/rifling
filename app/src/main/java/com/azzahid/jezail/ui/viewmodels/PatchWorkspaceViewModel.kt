@@ -30,7 +30,7 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
-import com.azzahid.jezail.ui.model.ManifestComponentUi\nimport com.azzahid.jezail.ui.model.ResourceValueUi
+import com.azzahid.jezail.ui.model.ManifestComponentUi\nimport com.azzahid.jezail.ui.model.ResourceValueUi\nimport com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.ui.model.PatchTaskKind
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.UiMessage
@@ -59,7 +59,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     private val _state = MutableStateFlow(PatchWorkspaceState())
     val state: StateFlow<PatchWorkspaceState> = _state.asStateFlow()
 
-    private val scratch = File(application.cacheDir, "patch-workspace")
+    private val scratch = File(application.cacheDir, "patch-workspace")\n    private val MAX_RESOURCE_PIXELS = 16_000_000L
     /** The built APK and its provenance; survives process death, unlike [scratch]. */
     private val resultDir = File(application.noBackupFilesDir, "patch-result")
     // Written by the step that is running (on IO), read by the next one: volatile, since steps never overlap.
@@ -242,7 +242,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 gadgetApplicationClass = discovery.getOrNull()?.applicationClass,
                 gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
                 gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
-                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),\n                resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),
+                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),\n                resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),\n                resourceFamilies = runCatching { ResourcePatchSetGenerator.discoverDensityFamilies(target).map { ResourceDensityFamilyUi(it.type, it.name, it.extension, it.paths) } }.getOrDefault(emptyList()),
                 manifestComponents = runCatching { ManifestComponentPatchSetGenerator.discover(target).map { ManifestComponentUi(it.type, it.name, it.enabled) } }.getOrDefault(emptyList()),
             )
         }
@@ -286,6 +286,65 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             )
         }
     }
+
+    /** Replaces every existing density variant in one family, scaling a selected source image to each target size. */
+    fun generateResourceFamilyReplacement(paths: List<String>, uri: Uri): Boolean =
+        run("Could not prepare the density-family replacement", task = PatchTaskKind.PatchSet) {
+            val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+            require(paths.size >= 2 && _state.value.resourceFamilies.any { it.paths.toSet() == paths.toSet() }) {
+                "Choose one complete density family discovered in the selected APK"
+            }
+            val sourceBytes = checkNotNull(resolver().openInputStream(uri)).use {
+                readBounded(it, ResourcePatchSetGenerator.MAX_RESOURCE_BYTES.toLong())
+            }
+            val sourceBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, sourceBounds)
+            require(sourceBounds.outWidth > 0 && sourceBounds.outHeight > 0 &&
+                sourceBounds.outWidth.toLong() * sourceBounds.outHeight <= MAX_RESOURCE_PIXELS) {
+                "The selected file is not a supported image or exceeds the 16-megapixel limit"
+            }
+            val sourceMime = sourceBounds.outMimeType
+            val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size)
+                ?: throw IllegalArgumentException("The selected image could not be decoded")
+            val replacements = LinkedHashMap<String, ByteArray>()
+            try {
+                paths.sorted().forEach { path ->
+                    val original = ResourcePatchSetGenerator.readOriginal(input, path)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                        bounds.outWidth.toLong() * bounds.outHeight <= MAX_RESOURCE_PIXELS) {
+                        "The original image at $path is unsupported or exceeds the 16-megapixel limit"
+                    }
+                    val expectedMime = if (path.endsWith(".png")) "image/png" else "image/webp"
+                    require(sourceMime == expectedMime && bounds.outMimeType == expectedMime) {
+                        "The replacement must match the PNG/WebP format of every density variant"
+                    }
+                    val scaled = BitmapFactory.decodeByteArray(original, 0, original.size)?.let { it.recycle(); null }
+                    val target = android.graphics.Bitmap.createScaledBitmap(source, bounds.outWidth, bounds.outHeight, true)
+                    val output = ByteArrayOutputStream()
+                    val format = if (expectedMime == "image/png") android.graphics.Bitmap.CompressFormat.PNG
+                        else android.graphics.Bitmap.CompressFormat.WEBP
+                    require(target.compress(format, 100, output)) { "Could not encode the replacement for $path" }
+                    if (target !== source) target.recycle()
+                    replacements[path] = output.toByteArray()
+                }
+            } finally {
+                source.recycle()
+            }
+            val text = ResourcePatchSetGenerator.renderDensityFamily(input, replacements)
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val bundle = PatchBundleReader.read(bytes)
+            discardBuild()
+            bundleBytes = bytes
+            _state.update {
+                it.copy(
+                    bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                    bundleError = null, bundleText = null,
+                    notice = notice(UiMessage.Kind.Done, "Prepared ${bundle.patchSet.ops.size} density replacements. Review the patch set before building."),
+                )
+            }
+        }
 
     /** Creates a hash-bound resources.arsc replacement for one exact string or color configuration. */
     fun generateResourceValuePatchSet(candidate: ResourceValueCandidate, replacement: String): Boolean =
