@@ -104,3 +104,11 @@ file, with the replacement defaulting to the same bytes, so loading the draft un
 reviews the draft, edits a replacement to the same byte length to actually change what the app does with that value, then "Use as the
 patch set" loads it through the same reader and checks a chosen file gets. This locates and verifies; it never decides a new value and
 never writes anything by itself.
+
+## Dependency advisories
+
+The export's `dependencyAdvisories` checks declared dependencies (`StaticArtifactReader`'s `pom.properties`/`.version` scan)
+against a bundled, offline, versioned advisory list (`DependencyAdvisories`), by exact Maven coordinate and exact version
+string only — never a range comparison, since ecosystems disagree on version ordering. The bundled list starts empty: this
+project does not assert a dependency's known-affected versions from an unsourced guess. Populating it is a separate,
+sourced task (a dated snapshot of an authoritative feed such as OSV.dev or the NVD), tracked in `tasks/todo.md`.
