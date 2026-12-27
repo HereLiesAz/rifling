@@ -17,6 +17,7 @@ import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
+import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
@@ -41,6 +42,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val fridaScript by fridaVm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var pendingResourcePaths by remember { mutableStateOf<List<String>?>(null) }
+    var pendingAdaptiveIcon by remember { mutableStateOf<AdaptiveIconLayerUi?>(null) }
     val assembledSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/javascript")) { uri ->
         if (uri != null) {
             val saved = runCatching {
@@ -61,9 +63,13 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val recordingPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.generateSuggestions(uri)) }
     val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
     val resourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val adaptiveLayer = pendingAdaptiveIcon
+        pendingAdaptiveIcon = null
         val paths = pendingResourcePaths
         pendingResourcePaths = null
-        if (uri != null && paths != null) {
+        if (uri != null && adaptiveLayer?.isVector == true) {
+            started(model.generateAdaptiveIconLayerReplacement(adaptiveLayer, uri))
+        } else if (uri != null && paths != null) {
             if (paths.size == 1) started(model.generateResourceReplacement(paths.single(), uri))
             else started(model.generateResourceFamilyReplacement(paths, uri))
         }
@@ -106,8 +112,9 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
                 pendingResourcePaths = paths
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
             },
-            onChooseAdaptiveIconLayer = { paths ->
-                pendingResourcePaths = paths
+            onChooseAdaptiveIconLayer = { layer ->
+                pendingAdaptiveIcon = layer.takeIf { it.isVector }
+                pendingResourcePaths = layer.paths.takeIf { !layer.isVector }
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
             },
             onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
