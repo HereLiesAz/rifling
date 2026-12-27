@@ -29,6 +29,44 @@ class ResourceTablePatchTest {
         return file
     }
 
+    @Test fun `vector adaptive icon layers can be replaced by a registered five-density raster family`() {
+        val table = TableBlock.createEmpty()
+        val pkg = table.getOrCreatePackage(0x7f, "example.app")
+        pkg.getOrCreate("", "drawable", "vector_layer").setDataAsString("res/drawable/vector_layer.xml")
+        val vectorId = pkg.getResource("drawable", "vector_layer").resourceId
+        val file = Files.createTempFile("adaptive-vector", ".apk").toFile()
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                fun put(path: String, bytes: ByteArray) {
+                    zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
+                }
+                put("resources.arsc", table.bytes)
+                put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(vectorId, vectorId))
+                put("res/drawable/vector_layer.xml", AxmlFixtures.vectorDrawable())
+            }
+            val layer = AdaptiveIconPatchSetGenerator.discover(file).single { it.layer == "foreground" }
+            assertTrue(layer.isVector)
+            val replacements = AdaptiveIconPatchSetGenerator.DENSITIES.associateWith { density -> "replacement-$density".toByteArray() }
+            val bundle = PatchBundleReader.read(
+                AdaptiveIconPatchSetGenerator.renderNewRasterLayer(file, layer, "png", replacements).toByteArray(),
+            )
+            assertEquals(7, bundle.patchSet.ops.size)
+            val tableOp = bundle.patchSet.ops.filterIsInstance<PatchOp.ReplaceEntry>().single { it.path == "resources.arsc" }
+            val iconOp = bundle.patchSet.ops.filterIsInstance<PatchOp.ReplaceEntry>().single { it.path.endsWith("ic_launcher.xml") }
+            val updatedTable = TableBlock.load(ByteArrayInputStream(bundle.contents.getValue(tableOp.contentId)))
+            val updatedIcon = bundle.contents.getValue(iconOp.contentId)
+            val newId = AxmlEditor.adaptiveIconLayers(updatedIcon).single { it.element == "foreground" }.resourceId
+            val resource = updatedTable.getResource(newId)
+            assertEquals("drawable", resource.getType())
+            assertTrue(resource.getName().startsWith("rifling_ic_launcher_foreground"))
+            val additions = bundle.patchSet.ops.filterIsInstance<PatchOp.AddEntry>()
+            assertEquals(5, additions.size)
+            assertTrue(additions.all { bundle.contents.getValue(it.contentId).isNotEmpty() })
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun `adaptive icon raster layers resolve resource IDs to their density families`() {
         val table = TableBlock.createEmpty()
         val pkg = table.getOrCreatePackage(0x7f, "example.app")
