@@ -25,7 +25,7 @@ class ResourceTablePatchTest {
         val file = Files.createTempFile("resource-table", ".apk").toFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("resources.arsc"))
-            zip.write(table.bytes)
+            zip.write(table.getBytes())
             zip.closeEntry()
         }
         return file
@@ -42,7 +42,7 @@ class ResourceTablePatchTest {
                 fun put(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
-                put("resources.arsc", table.bytes)
+                put("resources.arsc", table.getBytes())
                 put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(vectorId, vectorId))
                 put("res/drawable/vector_layer.xml", AxmlFixtures.vectorDrawable())
             }
@@ -82,7 +82,7 @@ class ResourceTablePatchTest {
                 fun put(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
-                put("resources.arsc", table.bytes)
+                put("resources.arsc", table.getBytes())
                 put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(backgroundId, foregroundId))
                 listOf("mdpi", "xhdpi").forEach { density ->
                     put("res/mipmap-$density/icon_bg.png", byteArrayOf(1, 2, 3))

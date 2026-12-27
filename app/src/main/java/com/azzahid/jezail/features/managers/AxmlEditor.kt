@@ -328,8 +328,13 @@ internal object AxmlEditor {
     ): EditedValue {
         require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
         require(mode in setOf("add", "update", "remove")) { "Unsupported activity-alias operation" }
-        fun validClass(value: String) = value.length in 1..255 && value.split('.').all { part ->
-            part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+        fun validClass(value: String): Boolean {
+            if (value.length !in 1..255) return false
+            val qualified = value.removePrefix(".")
+            if (qualified.isEmpty() || qualified.startsWith(".") || qualified.endsWith(".")) return false
+            return qualified.split('.').all { part ->
+                part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+            }
         }
         val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
         require(validClass(name)) { "Invalid activity-alias name" }

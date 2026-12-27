@@ -524,3 +524,20 @@ The two generator findings are covered by regression tests. The remaining Compos
 - [x] Add/adjust resource-table fixtures to use the pinned library's value API.
 - [ ] Re-run PR CI; resolve remaining compile or regression failures before merging.
 
+
+
+## Android unit-test regression repair (2026-12-27)
+
+- [x] Allow valid package-relative activity-alias names in both AXML editing and patch-set validation.
+- [x] Correct UTF-8 binary-manifest fixture lengths so Unicode component names are encoded correctly.
+- [x] Serialize ARSCLib 1.4.0 resource-table fixtures with `TableBlock.getBytes()`.
+- [x] Remove the activity-alias false positive from the UI-state sensitive-field scanner.
+- [x] Mark the related-events test fixture as trace schema v5 before assigning correlation IDs.
+- [x] Align flame-outline toggle labels with the documented UI wording.
+- [x] Make the malformed DEX test corrupt the actual class-data header.
+- [ ] Resolve the two lifecycle-injection regression failures without weakening their behavioral assertions.
+- [ ] Run the full unit-test suite, lint and Android build in the repository's local CI; verify the workflow outcome before merging.
+
+### Results review
+
+The first repair pass addresses the deterministic fixture and validation defects identified in run 52175552583. The two lifecycle-injection failures remain open pending a focused diagnosis; no assertion has been weakened. CI verification is pending.

@@ -18,7 +18,10 @@ internal object AxmlFixtures {
         fun toByteArray(): ByteArray = s.toByteArray()
     }
 
-    private fun utf8(text: String): ByteArray = Out().apply { u8(text.length); u8(text.length); bytes(text.toByteArray()); u8(0) }.toByteArray()
+    private fun utf8(text: String): ByteArray {
+        val encoded = text.toByteArray(Charsets.UTF_8)
+        return Out().apply { u8(text.length); u8(encoded.size); bytes(encoded); u8(0) }.toByteArray()
+    }
 
     private fun pool(strings: List<String>, styleCount: Int = 0): ByteArray {
         val data = Out()
