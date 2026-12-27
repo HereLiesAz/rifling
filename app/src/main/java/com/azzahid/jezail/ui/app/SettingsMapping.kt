@@ -76,6 +76,9 @@ object RetentionText {
 
     val keepRefused = "Enter a whole number from 0 to ${ArchiveRetentionInput.MAX}."
     val daysRefused = "Enter a whole number from 0 to ${ArchiveRetentionInput.MAX_DAYS}."
+
+    fun toleranceSaved(percent: Int): String = "Saved. Future comparisons flag a metric once it differs by more than $percent%."
+    val toleranceRefused = "Enter a whole number from 0 to ${com.azzahid.jezail.core.data.ComparisonToleranceInput.MAX_PERCENT}."
 }
 
 /** The version line for About. Blank or missing becomes "unknown" rather than an empty row. */

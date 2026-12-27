@@ -72,6 +72,9 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
         onSaveMaxAgeDays = { days ->
             if (vm.saveMaxAgeDays(days)) notice.done(RetentionText.daysSaved(days)) else notice.problem(RetentionText.daysRefused)
         },
+        onSaveComparisonTolerance = { percent ->
+            if (vm.saveComparisonTolerance(percent)) notice.done(RetentionText.toleranceSaved(percent)) else notice.problem(RetentionText.toleranceRefused)
+        },
         onCopy = { label, text -> copyAndNotify(context, notice, label, text) },
         onToggleUpdateChecks = updates::setEnabled,
         onCheckUpdates = { updates.checkNow { problem, text -> if (problem) notice.problem(text) else notice.done(text) } },

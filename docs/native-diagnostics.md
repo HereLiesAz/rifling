@@ -93,6 +93,26 @@ The Patch screen has a "Frida script" card: a text field for your own hook scrip
 An exported recording can be fed back into Patch ("Suggestions from a capture") to find where its discovered hosts, addresses, URLs and
 call arguments sit verbatim in the chosen APK's code, as a draft patch set to review, edit and load. See docs/static-build-analysis.md.
 
+## DiagnosticBackend
+
+A `DiagnosticBackend` interface (`prepare`, `isReady`, `cancel`, `cleanup`) names the lifecycle a live-capture backend
+goes through, independent of what captures. Today's only backend is a thin adapter over the sampler's existing
+methods (no behavior change); `DiagnosticRecorder.serviceDestroyed` now calls `backend.cleanup()` instead of `stop()`
+directly, though `cleanup()` still just calls `stop()`. `DiagnosticBackendTest` covers the contract with a fake.
+## Comparison tolerance setting
+
+Settings has a "Build comparison" tolerance field (0 to 100 percent, default 10, matching the prior hardcoded default)
+alongside the retention limits. It is read once at export time (`ComparisonToleranceInput.fraction`, passed as
+`Tolerance.relative`), so changing it only affects future exports; already-archived sessions and their stored
+comparisons are not recomputed.
+
+## Comparison baseline picker
+
+The History tab lets the operator pin a specific archived session of an app as that app's comparison baseline
+(`DiagnosticRecorder.setComparisonBaseline`), instead of always comparing against the newest. Picking `null`
+(the "Use the newest instead" action) restores the default. The choice is in-memory only (not persisted across
+process death) and applies the next time that package is recorded and exported.
+
 ## Related-events display
 
 Trace schema v5's correlation groups (events the app itself marked with one identifier) now have their own filterable
@@ -120,3 +140,11 @@ under a real Gradle sync has not been checked here; that needs CI or a local bui
 Explicitly not attempted: `:fixture-native` (would need the NDK/CMake toolchain), an obfuscated R8 variant with a
 mapping file, and Flutter AOT — each needs a toolchain or build step this session cannot run or verify at all, and a
 mistake in any of them risks breaking the whole project's Gradle sync, not just one file.
+## ScenarioRunner
+
+`ScenarioRunner` (internal) runs a `Scenario` — an ordered list of steps (`Launch`, `SendIntent`, `Wait`, `Assert`)
+with per-step timeouts — against a `ScenarioEnvironment` seam, the same fake-driven pattern as `SamplingLoop`/
+`SamplingEnvironment`. It stops at the first failed or timed-out step, or the moment the environment reports it is
+no longer active (cancellation), and reports which outcome ended the run (`ScenarioEnd`). No real environment exists
+yet: that needs a fixture app to drive (P5.1), so nothing here is wired into live recording. `ScenarioRunnerTest`
+covers completion, a plain wait step, a failed step stopping the run, a timed-out step, and cancellation.

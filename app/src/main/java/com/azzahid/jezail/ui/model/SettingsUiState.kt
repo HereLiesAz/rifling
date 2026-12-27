@@ -8,6 +8,9 @@ data class PermissionUi(val id: String, val name: String, val why: String, val g
 /** Archived-session limits. Zero age means never expire by age. */
 data class RetentionUi(val keepCount: Int, val maxAgeDays: Int, val archivedCount: Int)
 
+/** The session-comparison relative tolerance, as a whole percentage (how much a metric may differ before it is flagged). */
+data class ComparisonToleranceUi(val percent: Int)
+
 data class SettingsUiState(
     val permissions: List<PermissionUi>,
     /** False below API 33, where nothing here is a runtime permission. */
@@ -17,4 +20,5 @@ data class SettingsUiState(
     val bridgeAddress: String?,
     val version: String,
     val updates: UpdateSettingsUi = UpdateSettingsUi(),
+    val comparisonTolerance: ComparisonToleranceUi = ComparisonToleranceUi(com.azzahid.jezail.core.data.ComparisonToleranceInput.DEFAULT_PERCENT),
 )

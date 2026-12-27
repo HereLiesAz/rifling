@@ -69,6 +69,8 @@ data class RecordInputs(
     val dismissedKey: String? = null,
     /** The name the exported file was saved under, when known. */
     val exportedName: String? = null,
+    /** The operator's chosen comparison baseline session id for [selectedPackage], or null for the default (newest archived). */
+    val comparisonBaseline: String? = null,
 )
 
 /**
@@ -139,7 +141,7 @@ object RecordUiMapper {
             exportedName = if (phase == RecordPhase.Exported && session != null) {
                 i.exportedName ?: RecordFormat.exportName(session.startedAtEpochMillis)
             } else null,
-            history = history(i.archived, i.apps, zone),
+            history = history(i.archived, i.apps, i.comparisonBaseline, zone),
             checkpoint = when {
                 session == null -> CheckpointUi.None
                 i.checkpointFailed -> CheckpointUi.Failed
@@ -185,7 +187,7 @@ object RecordUiMapper {
     private const val MAX_LIVE_SAMPLES = 10
 
     /** Archived sessions, newest first as the archive keeps them, each named by its app when it is still installed. */
-    fun history(archived: List<ArchiveEntry>, apps: List<DiagnosticTarget>, zone: TimeZone = TimeZone.getDefault()): List<HistoryEntryUi> {
+    fun history(archived: List<ArchiveEntry>, apps: List<DiagnosticTarget>, comparisonBaseline: String? = null, zone: TimeZone = TimeZone.getDefault()): List<HistoryEntryUi> {
         val names = apps.associate { it.app.packageName to it.app.name }
         return archived.map {
             HistoryEntryUi(
@@ -194,6 +196,8 @@ object RecordUiMapper {
                 whenText = RecordFormat.dateTime(it.savedAtEpochMillis, zone),
                 sizeText = RecordFormat.size(it.sizeBytes),
                 shortHash = RecordFormat.shortHash(it.sha256),
+                packageName = it.packageName,
+                isBaseline = it.sessionId == comparisonBaseline,
             )
         }
     }

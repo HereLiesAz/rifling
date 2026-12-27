@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.azzahid.jezail.core.data.ComparisonToleranceInput
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.services.DiagnosticRecorder
 import com.azzahid.jezail.features.permissions.PermissionManager
@@ -11,6 +12,7 @@ import com.azzahid.jezail.ui.app.PermissionFact
 import com.azzahid.jezail.ui.app.PermissionProgress
 import com.azzahid.jezail.ui.app.permissionRows
 import com.azzahid.jezail.ui.app.versionLabel
+import com.azzahid.jezail.ui.model.ComparisonToleranceUi
 import com.azzahid.jezail.ui.model.RetentionUi
 import com.azzahid.jezail.ui.model.SettingsUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +42,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         recorder.refreshArchive()
     }
 
-    private data class Limits(val keepCount: Int, val maxAgeDays: Int)
+    private data class Limits(val keepCount: Int, val maxAgeDays: Int, val tolerancePercent: Int)
 
     private fun build(f: List<PermissionFact>, p: PermissionProgress, l: Limits, archivedCount: Int) = SettingsUiState(
         permissions = permissionRows(f, p),
@@ -48,12 +50,13 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         retention = RetentionUi(l.keepCount, l.maxAgeDays, archivedCount),
         bridgeAddress = null,
         version = version,
+        comparisonTolerance = ComparisonToleranceUi(l.tolerancePercent),
     )
 
     private fun readFacts(): List<PermissionFact> =
         PermissionManager.getAllPermissionStatuses(app).map { PermissionFact(it.permission, it.displayName, it.isGranted) }
 
-    private fun readLimits() = Limits(Preferences.archiveRetentionCount, Preferences.archiveMaxAgeDays)
+    private fun readLimits() = Limits(Preferences.archiveRetentionCount, Preferences.archiveMaxAgeDays, Preferences.comparisonTolerancePercent)
 
     @Suppress("DEPRECATION")
     private fun readVersionName(): String? = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull()
@@ -86,4 +89,12 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** False, changing nothing, when [days] is outside 0 to 3650. */
     fun saveMaxAgeDays(days: Int): Boolean = recorder.setArchiveMaxAgeDays(days.toString()).also { limits.value = readLimits() }
+
+    /** Changes only future exports' comparisons; already-exported or archived sessions are not recomputed. */
+    fun saveComparisonTolerance(percent: Int): Boolean {
+        val parsed = ComparisonToleranceInput.parse(percent.toString()) ?: return false
+        Preferences.comparisonTolerancePercent = parsed
+        limits.value = readLimits()
+        return true
+    }
 }
