@@ -316,6 +316,133 @@ internal object AxmlEditor {
         return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
     }
 
+    private const val TARGET_ACTIVITY_ID = 0x01010202
+    private const val EXPORTED_ID = 0x01010010
+    private const val LABEL_ID = 0x01010001
+    private const val PERMISSION_ID = 0x01010006
+
+    /** Add, update or remove an activity-alias while preserving its existing intent filters on updates. */
+    fun setActivityAlias(
+        manifest: ByteArray, mode: String, name: String, targetActivity: String?,
+        enabled: Boolean?, exported: Boolean?, label: String?, permission: String?,
+    ): EditedValue {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        require(mode in setOf("add", "update", "remove")) { "Unsupported activity-alias operation" }
+        fun validClass(value: String) = value.length in 1..255 && value.split('.').all { part ->
+            part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+        }
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        require(validClass(name)) { "Invalid activity-alias name" }
+        val resolvedName = when {
+            name.startsWith(".") -> packageName + name
+            '.' !in name -> "$packageName.$name"
+            else -> name
+        }
+        val resolvedTarget = targetActivity?.let {
+            require(validClass(it)) { "Invalid target activity name" }
+            when {
+                it.startsWith(".") -> packageName + it
+                '.' !in it -> "$packageName.$it"
+                else -> it
+            }
+        }
+        require(label == null || (label.length in 1..200 && label.all { it.code in 32..126 })) { "Invalid activity-alias label" }
+        require(permission == null || (permission.length in 1..128 && permission.matches(Regex("[A-Za-z0-9_.]+")))) {
+            "Invalid activity-alias permission"
+        }
+        if (mode == "remove") require(targetActivity == null && enabled == null && exported == null && label == null && permission == null) {
+            "Removing an alias cannot carry replacement attributes"
+        }
+        if (mode == "add") requireNotNull(resolvedTarget) { "An activity-alias needs a target activity" }
+        if (mode == "update") require(resolvedTarget != null || enabled != null || exported != null || label != null || permission != null) {
+            "An activity-alias update needs at least one changed attribute"
+        }
+        fun requireTargetExists(bytes: ByteArray, target: String) {
+            val activities = patchableComponentDeclarations(bytes).filter { it.type == "activity" && it.name == target }
+            require(activities.size == 1) { if (activities.isEmpty()) "No target activity named $target" else "Target activity $target is ambiguous" }
+        }
+        if (resolvedTarget != null) requireTargetExists(manifest, resolvedTarget)
+
+        val aliases = patchableComponentDeclarations(manifest).filter { it.type == "activity-alias" && it.name == resolvedName }
+        return when (mode) {
+            "add" -> {
+                require(aliases.isEmpty() && patchableComponentDeclarations(manifest).none { it.name == resolvedName }) {
+                    "An activity component named $resolvedName already exists"
+                }
+                val doc = Document(manifest)
+                doc.ensureAttributeName(NAME_ID, "name")
+                doc.ensureAttributeName(TARGET_ACTIVITY_ID, "targetActivity")
+                val uri = doc.uri()
+                val nameIndex = requireNotNull(doc.nameIndexOf(NAME_ID, "name"))
+                val targetIndex = requireNotNull(doc.nameIndexOf(TARGET_ACTIVITY_ID, "targetActivity"))
+                val tagIndex = doc.stringIndex("activity-alias")
+                val attributes = listOf(
+                    IntentAttribute(nameIndex, NAME_ID, doc.stringIndex(resolvedName)),
+                    IntentAttribute(targetIndex, TARGET_ACTIVITY_ID, doc.stringIndex(requireNotNull(resolvedTarget))),
+                ).sortedBy { it.resourceId }
+                val applicationStarts = doc.chunks.indices.filter { index ->
+                    val chunk = doc.chunks[index]
+                    chunk.type == START_ELEMENT && doc.pool.text(buffer(chunk.bytes).getInt(20)) == "application"
+                }
+                require(applicationStarts.size == 1) { "The manifest application element is missing or ambiguous" }
+                val applicationEnd = matchingElementEnd(doc.chunks, applicationStarts.single(), doc.pool)
+                val chunks = listOf(
+                    Chunk(START_ELEMENT, startElementChunk(tagIndex, NONE, uri, attributes)),
+                    Chunk(END_ELEMENT, endElementChunk(tagIndex)),
+                )
+                doc.chunks.addAll(applicationEnd, chunks)
+                var result = doc.toBytes()
+                if (enabled != null) result = setTyped(result, "activity-alias", "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, resolvedName).bytes
+                if (exported != null) result = setTyped(result, "activity-alias", "exported", EXPORTED_ID, TYPE_BOOLEAN, if (exported) -1 else 0, null, resolvedName).bytes
+                if (label != null) result = setTyped(result, "activity-alias", "label", LABEL_ID, TYPE_STRING, 0, label, resolvedName).bytes
+                if (permission != null) result = setTyped(result, "activity-alias", "permission", PERMISSION_ID, TYPE_STRING, 0, permission, resolvedName).bytes
+                EditedValue(result, null, inserted = true)
+            }
+            "update" -> {
+                require(aliases.size == 1) { if (aliases.isEmpty()) "No activity-alias named $resolvedName" else "Activity-alias $resolvedName is ambiguous" }
+                var result = manifest
+                val changed = mutableListOf<String>()
+                if (resolvedTarget != null) {
+                    result = setTyped(result, "activity-alias", "targetActivity", TARGET_ACTIVITY_ID, TYPE_STRING, 0, resolvedTarget, resolvedName).bytes
+                    changed += "targetActivity"
+                }
+                if (enabled != null) {
+                    result = setTyped(result, "activity-alias", "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, resolvedName).bytes
+                    changed += "enabled"
+                }
+                if (exported != null) {
+                    result = setTyped(result, "activity-alias", "exported", EXPORTED_ID, TYPE_BOOLEAN, if (exported) -1 else 0, null, resolvedName).bytes
+                    changed += "exported"
+                }
+                if (label != null) {
+                    result = setTyped(result, "activity-alias", "label", LABEL_ID, TYPE_STRING, 0, label, resolvedName).bytes
+                    changed += "label"
+                }
+                if (permission != null) {
+                    result = setTyped(result, "activity-alias", "permission", PERMISSION_ID, TYPE_STRING, 0, permission, resolvedName).bytes
+                    changed += "permission"
+                }
+                EditedValue(result, "updated " + changed.joinToString(), inserted = false)
+            }
+            else -> {
+                require(aliases.size == 1) { if (aliases.isEmpty()) "No activity-alias named $resolvedName" else "Activity-alias $resolvedName is ambiguous" }
+                val doc = Document(manifest)
+                val starts = doc.chunks.indices.filter { index ->
+                    val chunk = doc.chunks[index]
+                    if (chunk.type != START_ELEMENT || doc.pool.text(buffer(chunk.bytes).getInt(20)) != "activity-alias") return@filter false
+                    val nameIndex = findAttribute(chunk.bytes, doc.uri(), NAME_ID, doc.ids, doc.pool, "name") ?: return@filter false
+                    val at = 16 + attributeStart(chunk.bytes) + nameIndex * ATTRIBUTE_BYTES
+                    doc.pool.text(buffer(chunk.bytes).getInt(at + 16)) == resolvedName
+                }
+                require(starts.size == 1) { "Activity-alias $resolvedName is ambiguous" }
+                val start = starts.single()
+                val end = matchingElementEnd(doc.chunks, start, doc.pool)
+                doc.chunks.subList(start, end + 1).clear()
+                EditedValue(doc.toBytes(), "removed activity-alias $resolvedName", inserted = false)
+            }
+        }
+    }
+
     private val INTENT_DATA_ATTRIBUTES = mapOf(
         "mimeType" to 0x01010026, "scheme" to 0x01010027, "host" to 0x01010028, "port" to 0x01010029,
         "path" to 0x0101002a, "pathPrefix" to 0x0101002b, "pathPattern" to 0x0101002c,
