@@ -102,3 +102,5 @@ Patterns that cost time once. Review at session start.
 ## Kotlin test source imports
 - When a test is in a different package from its production model, import every referenced model type explicitly. A file existing in main source does not make it visible to a test in another package.
 - Treat warnings separately from the actual failing diagnostics; use the Gradle task failure and unresolved symbols to identify the blocker rather than chasing every compiler-prefixed warning line.
+
+- Intent filters support the full set of common URI/MIME data matchers, including advanced path and scheme-specific-part patterns. Keep resource IDs explicit and add parser round-trip tests whenever extending the allowlist.
