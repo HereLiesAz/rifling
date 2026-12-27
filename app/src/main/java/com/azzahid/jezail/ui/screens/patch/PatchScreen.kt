@@ -73,8 +73,9 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
     var alias by remember { mutableStateOf("") }
     var gadgetEnabled by remember { mutableStateOf(false) }
     var gadgetApplication by remember { mutableStateOf("") }
+    var gadgetHookSelected by remember { mutableStateOf(false) }
     var gadgetAbis by remember { mutableStateOf(emptySet<String>()) }
-    val gadgetReady = !gadgetEnabled || (gadgetApplication.isNotBlank() && gadgetAbis.isNotEmpty())
+    val gadgetReady = !gadgetEnabled || (gadgetApplication.isNotBlank() && gadgetHookSelected && gadgetAbis.isNotEmpty())
     val ready = state.apk != null && state.patchSet != null && gadgetReady
     LazyColumn(
         modifier.fillMaxSize(),
@@ -153,6 +154,11 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                         label = "Manifest Application class (fully qualified)",
                     )
                     Hint("Must exactly match the manifest's custom Application class. Current injector supports classes that directly extend android.app.Application; other hierarchies are refused.")
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Checkbox(checked = gadgetHookSelected, onCheckedChange = { gadgetHookSelected = it })
+                        Text("Inject from Application.attachBaseContext(Context)", style = RiflingType.Body)
+                    }
+                    Hint("This is the only currently supported lifecycle hook. It runs after the existing superclass call and before Application.onCreate.")
                     Hint("Select only ABIs actually supported by the target APK. Gadget is downloaded at build time and its archive checksum and ELF architecture are verified.")
                     listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").forEach { abi ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -173,14 +179,14 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 RiflingOffer(
                     purpose = "Build the patched APK",
                     labels = OfferLabels(if (state.result != null) "Rebuild patched APK" else "Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
-                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias), gadgetApplication.takeIf { gadgetEnabled }, if (gadgetEnabled) gadgetAbis else emptySet()) },
+                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias), gadgetApplication.takeIf { gadgetEnabled && gadgetHookSelected }, if (gadgetEnabled) gadgetAbis else emptySet()) },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
                     progress = state.task.of(PatchTaskKind.Build)?.fraction,
                     blocked = !ready,
                     fullWidth = true,
                 )
-                if (!ready) Hint(if (gadgetEnabled && !gadgetReady) "Enter the manifest Application class and select at least one ABI, or turn Gadget off." else "Choose an APK and a valid patch set first.")
+                if (!ready) Hint(if (gadgetEnabled && !gadgetReady) "Enter the manifest Application class, explicitly select the attachBaseContext hook and at least one ABI, or turn Gadget off." else "Choose an APK and a valid patch set first.")
                 state.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
             }
         }

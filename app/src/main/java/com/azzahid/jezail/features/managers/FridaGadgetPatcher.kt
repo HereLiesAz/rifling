@@ -50,14 +50,18 @@ internal object FridaGadgetPatcher {
         require(selectedAbis.all { it in FridaGadgetAssets.supportedAbis() }) { "The Gadget ABI selection is unsupported" }
         request.settings.validate()
 
+        require(apk.isFile && apk.length() in 1..ApkPatcher.MAX_INPUT_BYTES) { "Unsupported target APK size" }
         val archiveEntries = linkedSetOf<String>()
         val dexEntries = ArrayList<Pair<String, ByteArray>>()
         val nativeAbis = linkedSetOf<String>()
         var manifestBytes: ByteArray? = null
+        var dexBytesTotal = 0L
         ZipFile(apk).use { zip ->
             val entries = zip.entries()
+            var entryCount = 0
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
+                require(++entryCount <= ApkPatcher.MAX_ENTRIES) { "APK contains too many entries" }
                 require(archiveEntries.add(entry.name)) { "APK contains duplicate entry names" }
                 if (entry.name == PatchOp.MANIFEST_PATH) {
                     require(entry.size in 1..(8L * 1024 * 1024)) { "APK manifest exceeds the size limit" }
@@ -65,6 +69,8 @@ internal object FridaGadgetPatcher {
                 }
                 if (dexPath.matches(entry.name)) {
                     require(entry.size in 112..DexSmali.MAX_DEX_BYTES.toLong()) { "Target DEX is outside the supported size limit: ${entry.name}" }
+                    dexBytesTotal += entry.size
+                    require(dexBytesTotal <= 64L * 1024 * 1024) { "Target DEX set exceeds the total size limit" }
                     val bytes = zip.getInputStream(entry).use { it.readBytes() }
                     require(bytes.size.toLong() == entry.size) { "Target DEX was truncated: ${entry.name}" }
                     dexEntries += entry.name to bytes
