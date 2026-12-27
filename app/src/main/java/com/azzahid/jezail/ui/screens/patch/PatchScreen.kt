@@ -109,7 +109,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 )
             }
         }
-        item { ManifestQuickEditorCard(state.apk != null, actions.onGenerateManifestPatch) }
+        item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
         item {
@@ -245,7 +245,8 @@ private fun PatchTaskUi?.words(fallback: String = "Working"): String = if (this 
 
 
 @Composable
-private fun ManifestQuickEditorCard(enabled: Boolean, onGenerate: (ManifestPatchDraft) -> Unit) {
+private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatchDraft) -> Unit) {
+    val enabled = apkName != null
     var label by remember { mutableStateOf("") }
     var versionName by remember { mutableStateOf("") }
     var versionCode by remember { mutableStateOf("") }
@@ -253,6 +254,15 @@ private fun ManifestQuickEditorCard(enabled: Boolean, onGenerate: (ManifestPatch
     var removePermissions by remember { mutableStateOf("") }
     var overrides by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     var values by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    LaunchedEffect(apkName) {
+        label = ""
+        versionName = ""
+        versionCode = ""
+        addPermissions = ""
+        removePermissions = ""
+        overrides = emptyMap()
+        values = emptyMap()
+    }
     val flags = listOf(
         "debuggable" to "Debuggable",
         "allowBackup" to "Allow backup",
@@ -264,7 +274,7 @@ private fun ManifestQuickEditorCard(enabled: Boolean, onGenerate: (ManifestPatch
         addPermissions.isNotBlank() || removePermissions.isNotBlank() || overrides.isNotEmpty()
     RiflingCard {
         SectionHeader("Point-and-click manifest patches")
-        Hint("Generate a patch set from supported manifest edits. The selected APK's exact manifest hash is attached automatically; the original APK is never changed.")
+        Hint("Generate a patch set from supported manifest edits. The selected APK's exact manifest hash is attached automatically; the original APK is never changed. Text values must be printable ASCII.")
         ConveyField(value = label, onValueChange = { label = it }, label = "Application label")
         ConveyField(value = versionName, onValueChange = { versionName = it }, label = "Version name")
         ConveyField(value = versionCode, onValueChange = { versionCode = it.filter(Char::isDigit) }, label = "Version code")
