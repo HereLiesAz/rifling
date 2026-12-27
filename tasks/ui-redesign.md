@@ -218,3 +218,5 @@ Each phase is independently reviewable and mergeable. Merging releases (the rele
 2. **Look:** monochrome dark, Convey's default Pill shape, one restrained red accent for recording and danger.
 3. **ADB over TCP:** starting it requires the network-exposure switch; hold-to-start with the warning.
 4. **Scope:** UI plus state fixes, string resources and replacement of the two pinned UI tests.
+
+**Navigation order (2026-12-27):** six destinations, in the order the work goes: Bridge, Device, Patch, Record, Assistant, Settings.
