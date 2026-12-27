@@ -160,6 +160,24 @@ class SmaliPatchTest {
         assertEquals(4, method.implementation!!.registerCount)
     }
 
+    @Test fun `Gadget injection refuses a superclass call behind a branch`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method protected attachBaseContext(Landroid/content/Context;)V
+                .locals 0
+                if-eqz p1, :skip
+                invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+                :skip
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        assertThrows(IllegalArgumentException::class.java) {
+            DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
     @Test fun `Gadget injection refuses a static attachBaseContext declaration`() {
         val app = """
             .class public Lp/App;

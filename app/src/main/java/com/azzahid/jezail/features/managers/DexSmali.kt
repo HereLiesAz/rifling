@@ -93,7 +93,7 @@ internal object DexSmali {
                     Regex("\\b(protected|public)\\b").containsMatchIn(methodDeclaration)) {
                     "Application attachBaseContext is not an overridable protected/public instance method"
                 }
-                require(method.none { it.trim().startsWith(".catch ") || it.trim() == ".catchall" }) {
+                require(method.none { it.trim().startsWith(".catch ") || it.trim().startsWith(".catchall") }) {
                     "Application attachBaseContext uses exception handlers; refusing to alter their coverage"
                 }
                 require(method.none { it.contains("Ljava/lang/System;->loadLibrary") && it.contains("\"gadget\"") }) {
