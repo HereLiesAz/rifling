@@ -58,7 +58,7 @@ object AdaptiveIconPatchSetGenerator {
                 }
                 val family = densityFamilies.singleOrNull { it.type == type && it.name == name }
                 val paths = when {
-                    family != null -> family.paths
+                    family != null && matching.toSet() == family.paths.toSet() -> family.paths
                     matching.size == 1 -> matching
                     else -> emptyList()
                 }
