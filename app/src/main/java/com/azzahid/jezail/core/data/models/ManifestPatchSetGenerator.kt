@@ -16,9 +16,19 @@ object ManifestPatchSetGenerator {
     fun manifestSha256(apk: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         ZipFile(apk).use { zip ->
-            val manifests = zip.entries().asSequence().filter { it.name == PatchOp.MANIFEST_PATH }.toList()
-            require(manifests.size == 1) { "The APK must contain exactly one compiled AndroidManifest.xml" }
-            val entry = manifests.single()
+            var match: java.util.zip.ZipEntry? = null
+            val entries = zip.entries()
+            var inspected = 0
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                inspected++
+                require(inspected <= 10_000) { "The APK has too many entries to inspect" }
+                if (entry.name == PatchOp.MANIFEST_PATH) {
+                    require(match == null) { "The APK contains duplicate compiled manifests" }
+                    match = entry
+                }
+            }
+            val entry = requireNotNull(match) { "The APK has no compiled AndroidManifest.xml" }
             require(entry.size in 1..MAX_MANIFEST_BYTES.toLong()) { "The compiled manifest is empty or exceeds the 8 MiB editor limit" }
             var total = 0L
             zip.getInputStream(entry).use { input ->
