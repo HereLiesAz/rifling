@@ -215,6 +215,7 @@ internal object AxmlEditor {
 
     /** The framework resource id of `android:name`. */
     const val NAME_ID = 0x01010003
+    private const val DRAWABLE_ID = 0x01010119
 
     data class ApplicationDeclaration(val packageName: String?, val className: String?, val classNamePresent: Boolean)
 
@@ -312,6 +313,35 @@ internal object AxmlEditor {
         require(existing.single().enabled != enabled) { "The component already has the requested enabled state" }
         val raw = setTyped(manifest, componentType, "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, componentName)
         return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
+    }
+
+    data class AdaptiveIconLayer(val element: String, val resourceId: Int)
+
+    /** Read resource-backed drawable references from an existing compiled adaptive-icon XML document. */
+    fun adaptiveIconLayers(xml: ByteArray): List<AdaptiveIconLayer> {
+        require(xml.size in 40..MAX_BYTES) { "Adaptive icon XML is outside the editor size limit" }
+        val doc = Document(xml)
+        val pool = doc.pool
+        val uri = doc.uri()
+        val root = doc.chunks.firstOrNull { it.type == START_ELEMENT }
+            ?: throw IllegalArgumentException("Adaptive icon XML has no root element")
+        require(pool.text(buffer(root.bytes).getInt(20)) == "adaptive-icon") {
+            "The selected XML is not an adaptive-icon resource"
+        }
+        val layers = doc.chunks.mapNotNull { chunk ->
+            if (chunk.type != START_ELEMENT) return@mapNotNull null
+            val element = pool.text(buffer(chunk.bytes).getInt(20)) ?: return@mapNotNull null
+            if (element !in setOf("background", "foreground", "monochrome")) return@mapNotNull null
+            val index = findAttribute(chunk.bytes, uri, DRAWABLE_ID, doc.ids, pool, "drawable") ?: return@mapNotNull null
+            val at = 16 + attributeStart(chunk.bytes) + index * ATTRIBUTE_BYTES
+            val type = chunk.bytes[at + 15].toInt() and 255
+            if (type != TYPE_REFERENCE && type != 0x07) return@mapNotNull null
+            val resourceId = buffer(chunk.bytes).getInt(at + 16)
+            if (resourceId == 0) return@mapNotNull null
+            AdaptiveIconLayer(element, resourceId)
+        }
+        require(layers.size <= 3) { "Adaptive icon contains too many drawable layers" }
+        return layers
     }
 
     data class ManifestComponents(val activities: Set<String>, val providers: Set<String>)
