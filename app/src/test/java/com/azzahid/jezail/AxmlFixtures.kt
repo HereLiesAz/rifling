@@ -105,13 +105,20 @@ internal object AxmlFixtures {
     }
 
     /** A compiled manifest with a custom Application, Activity declarations and ContentProvider declarations. */
-    fun manifestWithComponents(applicationClass: String, activities: List<String>, providers: List<String>): ByteArray {
+    fun manifestWithComponents(
+        applicationClass: String, activities: List<String>, providers: List<String>,
+        services: List<String> = emptyList(), receivers: List<String> = emptyList(),
+    ): ByteArray {
         val activityStart = 13
         val providerStart = activityStart + activities.size
+        val serviceTag = providerStart + providers.size
+        val receiverTag = serviceTag + 1
+        val serviceStart = receiverTag + 1
+        val receiverStart = serviceStart + services.size
         val strings = listOf(
             "label", "allowBackup", "name", "android", ns, "manifest", "application", "package",
             "example.app", "App", applicationClass, "activity", "provider",
-        ) + activities + providers
+        ) + activities + providers + listOf("service", "receiver") + services + receivers
         val body = Out()
         body.bytes(pool(strings))
         body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID, AxmlEditor.NAME_ID)))
@@ -125,6 +132,14 @@ internal object AxmlFixtures {
         providers.forEachIndexed { i, _ ->
             body.bytes(startElement(12, attr(4, 2, providerStart + i, 3, providerStart + i)))
             body.bytes(endElement(12))
+        }
+        services.forEachIndexed { i, _ ->
+            body.bytes(startElement(serviceTag, attr(4, 2, serviceStart + i, 3, serviceStart + i)))
+            body.bytes(endElement(serviceTag))
+        }
+        receivers.forEachIndexed { i, _ ->
+            body.bytes(startElement(receiverTag, attr(4, 2, receiverStart + i, 3, receiverStart + i)))
+            body.bytes(endElement(receiverTag))
         }
         body.bytes(endElement(6)); body.bytes(endElement(5))
         body.bytes(node(0x101) { u32(3); u32(4) })
