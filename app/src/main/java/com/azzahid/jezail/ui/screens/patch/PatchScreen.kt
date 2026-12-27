@@ -25,10 +25,12 @@ import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
+import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -78,6 +80,7 @@ data class PatchActions(
     val onChooseAdaptiveIconLayer: (List<String>) -> Unit = {},
     val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
     val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
+    val onGenerateIntentFilter: (ManifestIntentFilterDraft) -> Unit = {},
 )
 
 /**
@@ -125,6 +128,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         }
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
         item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
+        item { ManifestIntentFilterQuickEditorCard(state.apk?.selectionId, state.manifestIntentFilterComponents, actions.onGenerateIntentFilter) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
         item { ResourceDensityFamilyCard(state.apk?.selectionId, state.resourceFamilies, actions.onChooseResourceFamily) }
         item { AdaptiveIconLayerCard(state.apk?.selectionId, state.adaptiveIconLayers, actions.onChooseAdaptiveIconLayer) }
@@ -373,6 +377,100 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
     }
 }
 
+
+@Composable
+private fun ManifestIntentFilterQuickEditorCard(
+    selectionId: String?, components: List<ManifestIntentFilterComponentUi>,
+    onGenerate: (ManifestIntentFilterDraft) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    var selectedKey by remember(selectionId) { mutableStateOf("") }
+    val matches = components.filter { it.key.contains(query, ignoreCase = true) }.take(30)
+    val selected = components.firstOrNull { it.key == selectedKey } ?: matches.firstOrNull() ?: components.firstOrNull()
+    var mode by remember(selectionId, selected?.key) { mutableStateOf("add") }
+    var filterIndex by remember(selectionId, selected?.key) { mutableStateOf(0) }
+    var actionsText by remember(selectionId, selected?.key) { mutableStateOf("android.intent.action.VIEW") }
+    var categoriesText by remember(selectionId, selected?.key) { mutableStateOf("android.intent.category.DEFAULT") }
+    var dataText by remember(selectionId, selected?.key) { mutableStateOf("scheme=https;host=example.com") }
+    var error by remember(selectionId, selected?.key) { mutableStateOf<String?>(null) }
+    RiflingCard {
+        SectionHeader("Intent filters")
+        Hint("Add, replace or remove an exact intent-filter on an existing activity, alias, service, receiver or provider. Actions and categories are comma-separated; each data rule is one line of semicolon-separated key=value pairs.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (components.isEmpty()) {
+            Hint("No unambiguous literal manifest components were found.")
+        } else {
+            KeyValueRow("Components", components.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find a manifest component")
+            matches.forEach { component ->
+                TextButton(onClick = { selectedKey = component.key }) {
+                    Text((if (selected?.key == component.key) "● " else "") + component.key + " · ${component.filterCount} filter(s)", style = RiflingType.Caption)
+                }
+            }
+            selected?.let { component ->
+                KeyValueRow("Selected component", component.key)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("add", "replace", "remove").forEach { option ->
+                        TextButton(
+                            onClick = { mode = option; error = null },
+                            enabled = option == "add" || component.filterCount > 0,
+                        ) { Text((if (mode == option) "● " else "") + option.uppercase()) }
+                    }
+                }
+                if (mode == "add") {
+                    KeyValueRow("New filter index", component.filterCount.toString())
+                    filterIndex = component.filterCount
+                } else {
+                    KeyValueRow("Existing filters", component.filterCount.toString())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (0 until component.filterCount).forEach { index ->
+                            TextButton(onClick = { filterIndex = index }) {
+                                Text((if (filterIndex == index) "● " else "") + "Filter $index")
+                            }
+                        }
+                    }
+                }
+                if (mode != "remove") {
+                    ConveyField(value = actionsText, onValueChange = { actionsText = it }, label = "Actions (comma-separated)")
+                    ConveyField(value = categoriesText, onValueChange = { categoriesText = it }, label = "Categories (comma-separated)")
+                    com.azzahid.jezail.ui.components.RiflingTextArea(
+                        dataText, { dataText = it }, label = "Data rules (one per line)", minHeight = 100.dp, maxLength = 2_000,
+                    )
+                }
+                error?.let { Text(it, color = RiflingPalette.Danger, style = RiflingType.Caption) }
+                RiflingOffer(
+                    purpose = "Generate manifest intent-filter patch",
+                    labels = OfferLabels("Prepare ${mode.uppercase()} filter"),
+                    onInvoke = {
+                        runCatching {
+                            fun splitValues(value: String) = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                            val dataRules = if (mode == "remove") emptyList() else dataText.lineSequence().map { it.trim() }
+                                .filter { it.isNotEmpty() }.map { line ->
+                                    line.split(';').associate { pair ->
+                                        val equals = pair.indexOf('=')
+                                        require(equals in 1 until pair.lastIndex) { "Use key=value pairs separated by semicolons." }
+                                        pair.substring(0, equals).trim() to pair.substring(equals + 1).trim()
+                                    }
+                                }.toList()
+                            ManifestIntentFilterDraft(
+                                component.type, component.name, filterIndex, mode,
+                                if (mode == "remove") emptyList() else splitValues(actionsText),
+                                if (mode == "remove") emptyList() else splitValues(categoriesText),
+                                dataRules,
+                            )
+                        }.onSuccess { onGenerate(it); error = null }
+                            .onFailure { error = it.message ?: "Invalid intent-filter values" }
+                    },
+                    blocked = mode != "add" && (component.filterCount == 0 || filterIndex !in 0 until component.filterCount),
+                    fullWidth = true,
+                )
+            }
+            if (matches.isEmpty()) Hint("No components match that search.")
+            if (components.size > matches.size) Hint("Showing up to 30 components. Narrow the search to find a specific target.")
+        }
+    }
+}
 
 @Composable
 private fun ManifestComponentQuickEditorCard(
