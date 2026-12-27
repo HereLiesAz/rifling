@@ -9,6 +9,7 @@ import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
 import com.azzahid.jezail.features.managers.ApkPatcher
+import com.azzahid.jezail.features.managers.AxmlEditor
 import com.azzahid.jezail.features.managers.DexSmali
 import com.azzahid.jezail.features.managers.FridaGadgetPatcher
 import com.azzahid.jezail.features.managers.FridaGadgetRequest
@@ -257,6 +258,8 @@ class SmaliPatchTest {
             assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libgadget.so").method)
             assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libgadget.config.so").method)
             assertTrue(zip.getEntry("lib/arm64-v8a/libgadget.config.so").size > 0)
+            val patchedManifest = zip.getInputStream(zip.getEntry("AndroidManifest.xml")).readBytes()
+            assertTrue(AxmlEditor.hasPermission(patchedManifest, "android.permission.INTERNET"))
             val patchedDex = zip.getInputStream(zip.getEntry("classes.dex")).readBytes()
             val methods = DexBackedDexFile(Opcodes.forApi(24), patchedDex).classes.single().methods
             assertTrue(methods.any { it.name == "attachBaseContext" })
@@ -273,7 +276,14 @@ class SmaliPatchTest {
             zip.write(dex(".class public Lexample/app/CustomApp;\n.super Landroid/app/Application;"))
             zip.closeEntry()
         }
-        val base = PatchBundle(PatchSet("base", "base", listOf(PatchOp.AddEntry("assets/base", "c0"))), mapOf("c0" to byteArrayOf(1)))
+        val manifest = AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp")
+        val base = PatchBundle(
+            PatchSet("base", "base", listOf(
+                PatchOp.AddEntry("assets/base", "c0"),
+                PatchOp.SetManifestPermission(ApkPatcher.sha256(manifest), "android.permission.INTERNET", true),
+            )),
+            mapOf("c0" to byteArrayOf(1)),
+        )
         assertThrows(IllegalArgumentException::class.java) {
             FridaGadgetPatcher.prepare(
                 input, base,

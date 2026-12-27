@@ -159,6 +159,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                         Text("Inject from Application.attachBaseContext(Context)", style = RiflingType.Body)
                     }
                     Hint("This is the only currently supported lifecycle hook. It runs after the existing superclass call and before Application.onCreate.")
+                    Hint("The target must already declare android.permission.INTERNET or the patch set must add it. Gadget listen mode uses a local socket.")
                     Hint("Select only ABIs actually supported by the target APK. Gadget is downloaded at build time and its archive checksum and ELF architecture are verified.")
                     listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").forEach { abi ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

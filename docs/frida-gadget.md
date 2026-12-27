@@ -44,3 +44,8 @@ The Gadget addition is a new patch operation/version. Existing patch format v1 s
 When enabled in the Patch workspace, Gadget acquisition runs during the build. The operator explicitly supplies the manifest Application class and ABI selection. If the APK already contains native libraries, every selected ABI must be evidenced by a native-library path in the APK; if no native libraries are present, the explicit selection is still required. Existing Gadget destination paths and conflicts with patch-set DEX edits are refused.
 
 The injector changes the target DEX, adds libgadget.so and the JSON companion for each selected ABI, and records the hook class, version, selected ABIs and pinned archive digests in the provenance notes. Added .so entries are stored and 16 KiB aligned; APK signing preserves that alignment. The input APK is never modified. The integration has regression tests, but they are not considered verified until CI reports a passing run. Device validation remains pending.
+
+
+## Required Android permission
+
+The Gadget listener opens a local network socket. The target must declare android.permission.INTERNET already, or the supplied patch set must add it with a manifestPermission operation. Rifling refuses Gadget injection if the resulting permission state would not include INTERNET, and it refuses raw manifest replacement while Gadget injection is enabled.
