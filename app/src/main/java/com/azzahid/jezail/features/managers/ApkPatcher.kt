@@ -245,7 +245,7 @@ internal object ApkPatcher {
                                 details.joinToString("; ") + ", DEX checksum and signature updated"
                             )
                         }
-                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission -> {
+                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission, is PatchOp.SetManifestComponentEnabled -> {
                             val original = readBounded(zip, entry)
                             val before = sha256(original)
                             var current = original
@@ -282,6 +282,13 @@ internal object ApkPatcher {
                                         require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
                                         current = AxmlEditor.setPermission(current, m.name, m.present)
                                         details += "<uses-permission ${m.name}> " + if (m.present) "added" else "removed"
+                                    }
+                                    is PatchOp.SetManifestComponentEnabled -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setComponentEnabled(current, m.componentType, m.componentName, m.enabled)
+                                        current = edited.bytes
+                                        details += "<${m.componentType} ${m.componentName}> android:enabled = ${m.enabled}" +
+                                            if (edited.inserted) " (added)" else " (was ${edited.before})"
                                     }
                                     else -> error("unreachable")
                                 }
