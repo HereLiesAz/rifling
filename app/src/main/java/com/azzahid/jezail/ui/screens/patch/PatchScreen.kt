@@ -27,6 +27,7 @@ import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
+import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -72,6 +73,7 @@ data class PatchActions(
     val onUseSuggestedPatchSet: () -> Unit = {},
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
     val onChooseResourceImage: (String) -> Unit = {},
+    val onChooseResourceFamily: (List<String>) -> Unit = {},
     val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
     val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
 )
@@ -122,6 +124,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
         item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
+        item { ResourceDensityFamilyCard(state.apk?.selectionId, state.resourceFamilies, actions.onChooseResourceFamily) }
         item { ResourceValueQuickEditorCard(state.apk?.selectionId, state.resourceValues, actions.onGenerateResourceValue) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
@@ -406,6 +409,33 @@ private fun ManifestComponentQuickEditorCard(
                 blocked = changes.isEmpty(),
                 fullWidth = true,
             )
+        }
+    }
+}
+
+@Composable
+private fun ResourceDensityFamilyCard(
+    selectionId: String?, families: List<ResourceDensityFamilyUi>, onChoose: (List<String>) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    val matches = families.filter { it.label.contains(query, ignoreCase = true) }.take(20)
+    RiflingCard {
+        SectionHeader("Density variant families")
+        Hint("Choose one matching drawable/mipmap family. The selected image is resized to each existing density's exact pixel dimensions, encoded in the original format, and patched as one operation set.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (families.isEmpty()) {
+            Hint("No multi-density raster families were found.")
+        } else {
+            KeyValueRow("Families found", families.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find a density family")
+            matches.forEach { family ->
+                TextButton(onClick = { onChoose(family.paths) }) {
+                    Text(family.label + " · " + family.paths.joinToString { it.substringAfter("res/").substringBefore('/') }, style = RiflingType.Caption)
+                }
+            }
+            if (matches.isEmpty()) Hint("No density families match that search.")
+            if (families.size > matches.size) Hint("Showing up to 20 families. Narrow the search to find a specific resource.")
         }
     }
 }
