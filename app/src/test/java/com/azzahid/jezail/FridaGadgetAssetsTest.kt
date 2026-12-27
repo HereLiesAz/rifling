@@ -60,6 +60,9 @@ class FridaGadgetAssetsTest {
         assertThrows(IllegalArgumentException::class.java) {
             FridaGadgetAssets.verifyElfHeader(ByteArray(19), "x86_64")
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetAssets.verifyElfHeader(elfHeader(2, 183).also { it[16] = 2 }, "arm64-v8a")
+        }
     }
 
     @Test
@@ -77,6 +80,7 @@ class FridaGadgetAssetsTest {
             this[4] = elfClass.toByte()
             this[5] = (if (littleEndian) 1 else 2).toByte()
             this[6] = 1.toByte()
+            this[16] = 3.toByte()
             this[18] = (machine and 0xff).toByte()
             this[19] = ((machine ushr 8) and 0xff).toByte()
         }
