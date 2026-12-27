@@ -113,3 +113,25 @@ class LiveTextTest {
         assertEquals(com.azzahid.jezail.ui.model.TerminalText.MAX_CHARS, com.azzahid.jezail.ui.model.TerminalText.append("", big).first.length)
     }
 }
+
+class FridaExtensionTest {
+    private val ext = com.azzahid.jezail.core.data.models.FridaExtension
+
+    @Test fun disabledOrBlankLeavesTheBundleAlone() {
+        assertEquals("B", ext.compose("B", "x()", enabled = false))
+        assertEquals("B", ext.compose("B", "  \n", enabled = true))
+    }
+
+    @Test fun enabledAppendsAfterAStatementBreak() {
+        val out = ext.compose("(function(){})()\n", "rifling.emit({k:'java'})", enabled = true)
+        assertTrue(out.startsWith("(function(){})()\n;\n"))
+        assertTrue(out.endsWith("rifling.emit({k:'java'})\n"))
+    }
+
+    @Test fun oversizeAndNulAreRefused() {
+        assertTrue(ext.problem("a".repeat(ext.MAX_CHARS + 1)) != null)
+        assertTrue(ext.problem("a\u0000b") != null)
+        assertEquals(null, ext.problem(""))
+        assertEquals(null, ext.problem(ext.EXAMPLE))
+    }
+}

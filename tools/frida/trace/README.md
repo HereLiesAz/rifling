@@ -16,3 +16,7 @@ frida-inject -p <pid> -s full.js
 ~~~
 
 No bodies, headers or payloads are read. Not run on Android by its author.
+
+## The operator's own script
+
+`index.js` ends by freezing `globalThis.rifling = { Java, emit, clip, show, warn, config }`. The app can append the operator's hook script after the compiled bundle (Patch, "Frida script"; `FridaExtension.compose`), so a hook runs as plain JavaScript with those helpers and needs no compiler on the phone. Events it emits with `k: "java"`, `cls`, `m` and `args` appear in the call timeline; they go through the same rate limit, line parser, field caps and redaction as the bundle's own. The script runs inside the recorded app and is the operator's code. A script error does not fail the recording; it shows up as a warning in the call notes.

@@ -48,6 +48,9 @@ data class PatchActions(
     val onSaveApk: () -> Unit,
     val onSaveProvenance: () -> Unit,
     val onDiscard: () -> Unit,
+    val onFridaEnabled: (Boolean) -> Unit = {},
+    val onFridaSave: (String) -> Unit = {},
+    val onFridaExport: () -> Unit = {},
     val onApplyPatchSet: (String) -> Unit = {},
 )
 
@@ -125,6 +128,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 }
             }
         }
+        state.fridaScript?.let { script -> item { FridaScriptCard(script, actions) } }
         item {
             RiflingCard {
                 SectionHeader("4  Build")
@@ -203,5 +207,30 @@ private fun DiscardCard(unsavedResult: Boolean, onDiscard: () -> Unit) {
             Hint("Deletes the working copies of the files you chose.")
             RiflingOffer("Discard the workspace", OfferLabels("Discard workspace"), onDiscard)
         }
+    }
+}
+
+/**
+ * The operator's own Frida hook script for call capture. Nothing is compiled on the phone: the capture bundle exposes `rifling`
+ * (Java bridge, emit, clip, show, warn, config) and this text runs after it as plain JavaScript inside the recorded app.
+ */
+@Composable
+private fun FridaScriptCard(script: com.azzahid.jezail.ui.model.FridaScriptUi, actions: PatchActions) {
+    var edited by remember(script.text) { mutableStateOf(script.text) }
+    RiflingCard {
+        SectionHeader("Frida script")
+        Hint("Your own hooks for call capture. They run after Rifling's capture script, inside the recorded app, when Record has call capture on. Events they emit with k \"java\" appear in the call timeline.")
+        com.azzahid.jezail.ui.components.SwitchRow(
+            title = "Add this script to call capture",
+            hint = if (script.enabled) "On: appended at the next recording." else "Off: call capture runs without it.",
+            checked = script.enabled,
+            onCheckedChange = actions.onFridaEnabled,
+        )
+        com.azzahid.jezail.ui.components.RiflingTextArea(edited, { edited = it }, label = "Hook script (JavaScript)", minHeight = 200.dp, maxLength = com.azzahid.jezail.core.data.models.FridaExtension.MAX_CHARS)
+        script.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
+        RiflingOffer("Insert the example", OfferLabels("Insert example"), { edited = com.azzahid.jezail.core.data.models.FridaExtension.EXAMPLE })
+        if (edited != script.text) RiflingOffer("Save the script", OfferLabels("Save script"), { actions.onFridaSave(edited) })
+        RiflingOffer("Save the assembled script to a file", OfferLabels("Save assembled"), actions.onFridaExport, blocked = script.text.isBlank())
+        Hint("A mistake in the script shows up as a warning in the recording's call notes, not as a build error here.")
     }
 }
