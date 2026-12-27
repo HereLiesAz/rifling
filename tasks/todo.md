@@ -430,3 +430,16 @@ The owner approved a broad App Cloner-inspired patch catalog with a strict requi
 ### Results review
 
 Documentation and architecture are recorded in docs/patch-catalog.md. The native catalog, first manifest editor and hash-bound patch generation have production callers. Tests are authored but not executed. The Android CI workflow runs on main pushes and pull requests targeting main; this working branch has not had a CI run. Device verification remains pending. The branch includes the current main version bump and has no commits behind main.
+
+
+## Native point-and-click resource replacement (2026-12-27)
+
+- [x] Discover unique existing PNG/WebP entries under res/mipmap* and res/drawable* in the selected APK.
+- [x] Add a native Android picker for the target resource and replacement image.
+- [x] Validate image decoding, identical format and pixel dimensions, bounded bytes and exact original-entry SHA-256.
+- [x] Generate a strict ReplaceEntry bundle and pass it through the existing patch pipeline.
+- [ ] Execute the new JVM regression tests and inspect the Android UI/build in CI.
+- [ ] Device-check PNG/WebP replacement across density variants and install/signature behavior.
+
+### Results review
+The native editor handles one existing raster resource per generated patch set. It intentionally does not create resource-table entries, resize assets, rewrite adaptive-icon XML or batch all density variants. Tests are authored; no execution result is claimed.

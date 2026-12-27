@@ -162,7 +162,7 @@ The following are not patching goals:
 
 Privacy and test controls must be transparent, explicitly configured and constrained by Android's supported APIs. A feature that Android does not permit an APK to control must be shown as unsupported, not simulated as if it worked.
 
-## Native Android interaction model
+## First native resource editor: raster icon and drawable replacement\n\nThe native Patch screen discovers existing, unambiguous `res/mipmap*` and `res/drawable*` PNG/WebP entries. The operator chooses one and selects a replacement image from Android's document picker. Rifling validates that both images decode, have the same format and identical pixel dimensions, then generates a strict `ReplaceEntry` patch bound to the original entry SHA-256. The input APK remains unchanged and the generated operation is reviewed in the existing patch-set editor before build.\n\nThis first slice does not add new resources or edit `resources.arsc`; adaptive-icon XML, nine-patch images, strings, colors, fonts, layouts, vector drawables and splash resources remain planned. It does not update every density/variant automatically: each archive entry is an explicit selection.\n\n## Native Android interaction model
 
 The Patch destination will expose:
 

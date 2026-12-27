@@ -56,3 +56,8 @@ Patterns that cost time once. Review at session start.
 - Keep one typed patch contract and one APK rewrite engine. Native editors should generate validated existing operations rather than writing APKs independently.
 - Every editor-generated operation must bind to the selected artifact's actual source fingerprint, show a preview, resolve conflicts before writing and leave the original untouched.
 - Catalog claims require a production caller, regression coverage and observed CI; runtime behavior also requires device verification.
+
+
+## Resource replacement
+- A ZIP entry replacement is not a complete Android resource editor. Restrict the first native UI to existing raster entries with unique archive paths, same image format and identical dimensions; keep resource-table, XML and density-family editing explicitly separate.
+- Hash the original uncompressed ZIP entry and re-check it in the patch engine immediately before replacement. Never trust a path or fingerprint supplied by UI state alone.

@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +67,7 @@ data class PatchActions(
     val onChooseRecording: () -> Unit = {},
     val onUseSuggestedPatchSet: () -> Unit = {},
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
+    val onChooseResourceImage: (String) -> Unit = {},
 )
 
 /**
@@ -110,6 +114,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
             }
         }
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
+        item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
         item {
@@ -320,6 +325,46 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
         if (!enabled) Hint("Choose an APK first.")
         else if (!hasChanges) Hint("Choose at least one field or flag to change.")
         else Hint("The generated patch set replaces the currently selected patch set. Review it before building.")
+    }
+}
+
+
+@Composable
+private fun ResourceQuickEditorCard(apkName: String?, candidates: List<String>, onChooseImage: (String) -> Unit) {
+    var selected by remember(apkName, candidates) { mutableStateOf(candidates.firstOrNull().orEmpty()) }
+    var query by remember(apkName) { mutableStateOf("") }
+    var expanded by remember(apkName) { mutableStateOf(false) }
+    val matches = candidates.filter { it.contains(query, ignoreCase = true) }.take(100)
+    RiflingCard {
+        SectionHeader("Icon and image resources")
+        Hint("Replace an existing PNG or WebP drawable/mipmap entry. The replacement must match the original format and pixel dimensions. Adaptive-icon XML and resource-table edits are not included in this first editor.")
+        if (apkName == null) {
+            Hint("Choose an APK first.")
+        } else if (candidates.isEmpty()) {
+            Hint("No unambiguous PNG/WebP drawable or mipmap resources were found in this APK.")
+        } else {
+            KeyValueRow("Eligible resources", candidates.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Filter resource paths")
+            TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selected.ifBlank { "Select an image resource" }, style = RiflingType.Body)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                matches.forEach { path ->
+                    DropdownMenuItem(
+                        text = { Text(path, style = RiflingType.Body) },
+                        onClick = { selected = path; expanded = false },
+                    )
+                }
+            }
+            if (matches.isEmpty()) Hint("No resource paths match that filter.")
+            RiflingOffer(
+                purpose = "Choose a replacement image",
+                labels = OfferLabels("Choose replacement image"),
+                onInvoke = { onChooseImage(selected) },
+                blocked = selected !in candidates,
+                fullWidth = true,
+            )
+        }
     }
 }
 

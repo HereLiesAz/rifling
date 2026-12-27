@@ -5,6 +5,7 @@ import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.PatchCatalog
+import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchOp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +62,49 @@ class PatchCatalogTest {
                 zip.closeEntry()
             }
             assertEquals(PatchFixtures.sha(manifest), ManifestPatchSetGenerator.manifestSha256(apk))
+        } finally {
+            apk.delete()
+        }
+    }
+
+
+    @Test fun `resource replacement is a strict hash-bound replace operation with inline content`() {
+        val original = byteArrayOf(1, 2, 3, 4)
+        val replacement = byteArrayOf(9, 8, 7, 6, 5)
+        val path = "res/mipmap-hdpi/ic_launcher.png"
+        val text = ResourcePatchSetGenerator.render(path, PatchFixtures.sha(original), replacement)
+        val bundle = PatchBundleReader.read(text.toByteArray())
+        val op = bundle.patchSet.ops.single() as PatchOp.ReplaceEntry
+        assertEquals(path, op.path)
+        assertEquals(PatchFixtures.sha(original), op.expectedOriginalSha256)
+        assertTrue(bundle.contents.getValue(op.contentId).contentEquals(replacement))
+    }
+
+    @Test fun `resource replacement refuses paths outside existing raster resource directories`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ResourcePatchSetGenerator.render("assets/ic_launcher.png", sha, byteArrayOf(1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ResourcePatchSetGenerator.render("res/mipmap-hdpi/ic_launcher.xml", sha, byteArrayOf(1))
+        }
+    }
+
+    @Test fun `resource discovery excludes duplicate entries and non-image resources`() {
+        val apk = Files.createTempFile("resource-candidates", ".apk").toFile()
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                listOf(
+                    "res/mipmap-hdpi/ic_launcher.png",
+                    "res/drawable/logo.webp",
+                    "res/drawable/icon.xml",
+                    "assets/logo.png",
+                    "res/mipmap-xhdpi/duplicate.webp",
+                    "res/mipmap-xhdpi/duplicate.webp",
+                ).forEach { path ->
+                    zip.putNextEntry(ZipEntry(path)); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+                }
+            }
+            assertEquals(listOf("res/drawable/logo.webp", "res/mipmap-hdpi/ic_launcher.png"), ResourcePatchSetGenerator.discover(apk))
         } finally {
             apk.delete()
         }

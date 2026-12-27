@@ -13,6 +13,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.model.UiMessage
 import com.azzahid.jezail.ui.screens.patch.PatchActions
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
 import com.azzahid.jezail.ui.viewmodels.PatchWorkspaceViewModel
 
@@ -34,6 +37,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val fridaVm: com.azzahid.jezail.ui.viewmodels.FridaScriptViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val fridaScript by fridaVm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
+    var pendingResourcePath by remember { mutableStateOf<String?>(null) }
     val assembledSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/javascript")) { uri ->
         if (uri != null) {
             val saved = runCatching {
@@ -53,6 +57,11 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val bundlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseBundle(uri)) }
     val recordingPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.generateSuggestions(uri)) }
     val keystorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) started(model.chooseKeystore(uri)) }
+    val resourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val path = pendingResourcePath
+        pendingResourcePath = null
+        if (uri != null && path != null) started(model.generateResourceReplacement(path, uri))
+    }
     val apkSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) started(model.saveApk(uri))
     }
@@ -79,6 +88,10 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onChooseRecording = { recordingPicker.launch(AnyType) },
             onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
             onGenerateManifestPatch = { draft -> started(model.generateManifestPatchSet(draft)) },
+            onChooseResourceImage = { path ->
+                pendingResourcePath = path
+                resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
+            },
             onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
