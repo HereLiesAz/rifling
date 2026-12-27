@@ -117,7 +117,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
             }
         }
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
-        item { ManifestComponentQuickEditorCard(state.apk?.name, state.manifestComponents, actions.onGenerateComponentPatch) }
+        item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
@@ -373,7 +373,7 @@ private fun ManifestComponentQuickEditorCard(
     val visible = components.filter { "${it.type} ${it.name}".contains(query, ignoreCase = true) }.take(200)
     RiflingCard {
         SectionHeader("Manifest components")
-        Hint("Enable or disable an existing activity, service, broadcast receiver or content provider. Only unique, literal class declarations are editable. Exported access and intent filters are left unchanged.")
+        Hint("Enable or disable an existing activity, activity alias, service, broadcast receiver or content provider. Only unique, literal declarations are editable. Exported access and intent filters are left unchanged.")
         if (apkName == null) {
             Hint("Choose an APK first.")
         } else if (components.isEmpty()) {
