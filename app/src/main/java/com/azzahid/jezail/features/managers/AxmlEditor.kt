@@ -69,6 +69,8 @@ internal object AxmlEditor {
     }
 
     private const val TYPE_INT_DEC = 0x10
+    private const val ENABLED_ID = 0x0101000e
+    private val PATCHABLE_COMPONENT_TYPES = setOf("activity", "service", "receiver", "provider")
     private const val MAX_STRING_VALUE = 200
 
     private class Raw(val bytes: ByteArray, val beforeType: Int?, val beforeData: Int, val beforeText: String?, val inserted: Boolean)
@@ -146,7 +148,10 @@ internal object AxmlEditor {
         return EditedValue(raw.bytes, if (raw.beforeType == TYPE_STRING) raw.beforeText else raw.beforeType?.let { "type 0x%02x".format(it) }, raw.inserted)
     }
 
-    private fun setTyped(manifest: ByteArray, element: String, attribute: String, resourceId: Int, type: Int, data: Int, text: String?): Raw {
+    private fun setTyped(
+        manifest: ByteArray, element: String, attribute: String, resourceId: Int, type: Int, data: Int, text: String?,
+        componentName: String? = null,
+    ): Raw {
         require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
         val doc = Document(manifest)
         val chunks = doc.chunks
@@ -154,10 +159,25 @@ internal object AxmlEditor {
         val ids = doc.ids
         val uri = doc.uri()
 
-        val target = chunks.indexOfFirst { chunk ->
-            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
+        val candidates = chunks.indices.filter { index ->
+            val chunk = chunks[index]
+            if (chunk.type != START_ELEMENT || pool.text(buffer(chunk.bytes).getInt(20)) != element) return@filter false
+            if (componentName == null) return@filter true
+            val nameAttribute = findAttribute(chunk.bytes, uri, NAME_ID, ids, pool, "name") ?: return@filter false
+            val at = 16 + attributeStart(chunk.bytes) + nameAttribute * ATTRIBUTE_BYTES
+            if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
+            val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
+            val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+            val resolvedName = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            resolvedName == componentName
         }
-        require(target >= 0) { "No <$element> element" }
+        require(candidates.isNotEmpty()) { if (componentName == null) "No <$element> element" else "No <$element> named $componentName" }
+        require(candidates.size == 1) { "The <$element> named $componentName is ambiguous" }
+        val target = candidates.single()
 
         // Existing attribute: change only its typed value.
         val existing = findAttribute(chunks[target].bytes, uri, resourceId, ids, pool, attribute)
@@ -225,6 +245,60 @@ internal object AxmlEditor {
         val appName = attribute(applicationElement.bytes, "name", androidUri)
         return ApplicationDeclaration(packageName, appName.second, appName.first)
     }
+    data class PatchableManifestComponent(val type: String, val name: String, val enabled: Boolean)
+
+    /** Existing literal components that can be safely toggled by their exact manifest class name. */
+    fun patchableComponentDeclarations(manifest: ByteArray): List<PatchableManifestComponent> {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val androidUri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+
+        fun attribute(element: ByteArray, name: String): Pair<Int, String?>? {
+            val b = buffer(element)
+            val start = 16 + attributeStart(element)
+            val stride = b.getShort(26).toInt() and 0xffff
+            val count = b.getShort(28).toInt() and 0xffff
+            require(stride == ATTRIBUTE_BYTES && start + count * stride <= element.size) { "Unexpected manifest attribute layout" }
+            for (i in 0 until count) {
+                val at = start + i * stride
+                if (b.getInt(at) != androidUri || pool.text(b.getInt(at + 4)) != name) continue
+                val type = element[at + 15].toInt() and 255
+                return type to if (type == TYPE_STRING) pool.text(b.getInt(at + 16)) else null
+            }
+            return null
+        }
+
+        return doc.chunks.mapNotNull { chunk ->
+            if (chunk.type != START_ELEMENT) return@mapNotNull null
+            val type = pool.text(buffer(chunk.bytes).getInt(20)) ?: return@mapNotNull null
+            if (type !in PATCHABLE_COMPONENT_TYPES) return@mapNotNull null
+            val rawName = attribute(chunk.bytes, "name")?.takeIf { it.first == TYPE_STRING }?.second ?: return@mapNotNull null
+            val name = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            val enabledValue = attribute(chunk.bytes, "enabled")
+            val enabled = when (enabledValue?.first) {
+                TYPE_BOOLEAN -> enabledValue.second?.toBooleanStrictOrNull() ?: true
+                else -> true
+            }
+            PatchableManifestComponent(type, name, enabled)
+        }
+    }
+
+    /** Change android:enabled on one unique existing activity, service, receiver or provider. */
+    fun setComponentEnabled(manifest: ByteArray, componentType: String, componentName: String, enabled: Boolean): Edited {
+        require(componentType in PATCHABLE_COMPONENT_TYPES) { "Unsupported manifest component type" }
+        require(componentName.length in 1..255 && componentName.all { it.isLetterOrDigit() || it in "_.$" }) {
+            "Unsupported component class name"
+        }
+        val raw = setTyped(manifest, componentType, "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, componentName)
+        return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
+    }
+
     data class ManifestComponents(val activities: Set<String>, val providers: Set<String>)
 
     /** Resolve literal Activity and ContentProvider class names from the compiled manifest. */
