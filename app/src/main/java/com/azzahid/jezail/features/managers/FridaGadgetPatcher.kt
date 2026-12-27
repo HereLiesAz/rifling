@@ -8,7 +8,6 @@ import com.azzahid.jezail.core.data.models.PatchSet
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 /** Explicit, fail-closed request to add Gadget to one manifest-declared Application class and selected target ABIs. */

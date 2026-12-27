@@ -36,3 +36,7 @@ Patterns that cost time once. Review at session start.
 
 ## Bounded DEX class extraction
 - DEX class metadata, encoded class data and method instruction arrays live in separate, non-contiguous ranges. Preserve each source offset and length; do not describe a concatenation as a standalone JVM class file. Parse method code offsets first, then enforce per-class, per-APK and per-split-set byte budgets before copying instruction arrays. A post-allocation size check is too late for adversarial or unusually large DEX files.
+
+
+## Smali register accounting
+- For an instance method, DEX registerCount includes both local registers and parameter words (including the receiver). When adding a local to a method declared with .registers, increment the total and use the previous total minus parameter words as the new local v-register. Test both .locals and .registers forms; do not infer local count from the declaration alone.

@@ -144,6 +144,37 @@ class SmaliPatchTest {
         assertEquals(2, method.implementation!!.registerCount - method.parameterTypes.size - 1)
     }
 
+    @Test fun `Gadget injection expands register-count methods without overwriting parameter registers`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method protected attachBaseContext(Landroid/content/Context;)V
+                .registers 3
+                invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        val method = DexBackedDexFile(Opcodes.forApi(24), result.bytes).classes.single().methods.single { it.name == "attachBaseContext" }
+        assertEquals(4, method.implementation!!.registerCount)
+    }
+
+    @Test fun `Gadget injection refuses a static attachBaseContext declaration`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method public static attachBaseContext(Landroid/content/Context;)V
+                .registers 1
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        assertThrows(IllegalArgumentException::class.java) {
+            DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
     @Test fun `Gadget injection refuses an Application with an indirect superclass`() {
         val app = """
             .class public Lp/App;
