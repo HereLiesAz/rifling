@@ -2,8 +2,11 @@ package com.azzahid.jezail.ui.screens.patch
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.ui.components.Hint
@@ -44,7 +48,7 @@ data class PatchActions(
     val onChooseApk: () -> Unit,
     val onChoosePatchSet: () -> Unit,
     val onChooseKeystore: () -> Unit,
-    val onBuild: (SigningSecrets) -> Unit,
+    val onBuild: (SigningSecrets, String?, Set<String>) -> Unit,
     val onSaveApk: () -> Unit,
     val onSaveProvenance: () -> Unit,
     val onDiscard: () -> Unit,
@@ -67,7 +71,11 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
     // The passphrase is cleared only once a build has actually started; a refused tap keeps what was typed.
     LaunchedEffect(state.working) { if (state.working) typed = "" }
     var alias by remember { mutableStateOf("") }
-    val ready = state.apk != null && state.patchSet != null
+    var gadgetEnabled by remember { mutableStateOf(false) }
+    var gadgetApplication by remember { mutableStateOf("") }
+    var gadgetAbis by remember { mutableStateOf(emptySet<String>()) }
+    val gadgetReady = !gadgetEnabled || (gadgetApplication.isNotBlank() && gadgetAbis.isNotEmpty())
+    val ready = state.apk != null && state.patchSet != null && gadgetReady
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -131,6 +139,33 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 }
             }
         }
+        item {
+            RiflingCard {
+                SectionHeader("Optional  Frida Gadget")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Checkbox(checked = gadgetEnabled, onCheckedChange = { gadgetEnabled = it })
+                    Text("Inject Frida Gadget 17.32.3", style = RiflingType.Body)
+                }
+                if (gadgetEnabled) {
+                    ConveyField(
+                        value = gadgetApplication,
+                        onValueChange = { gadgetApplication = it },
+                        label = "Manifest Application class (fully qualified)",
+                    )
+                    Hint("Must exactly match the manifest's custom Application class. Current injector supports classes that directly extend android.app.Application; other hierarchies are refused.")
+                    Hint("Select only ABIs actually supported by the target APK. Gadget is downloaded at build time and its archive checksum and ELF architecture are verified.")
+                    listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").forEach { abi ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Checkbox(checked = abi in gadgetAbis, onCheckedChange = { checked ->
+                                gadgetAbis = if (checked) gadgetAbis + abi else gadgetAbis - abi
+                            })
+                            Text(abi, style = RiflingType.Body)
+                        }
+                    }
+                    Hint("Gadget uses its documented listen mode on 127.0.0.1:27042 and waits for a controller by default.")
+                }
+            }
+        }
         state.fridaScript?.let { script -> item { FridaScriptCard(script, actions) } }
         item {
             RiflingCard {
@@ -138,14 +173,14 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 RiflingOffer(
                     purpose = "Build the patched APK",
                     labels = OfferLabels(if (state.result != null) "Rebuild patched APK" else "Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
-                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias)) },
+                    onInvoke = { actions.onBuild(SigningSecrets(typed, alias), gadgetApplication.takeIf { gadgetEnabled }, if (gadgetEnabled) gadgetAbis else emptySet()) },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
                     progress = state.task.of(PatchTaskKind.Build)?.fraction,
                     blocked = !ready,
                     fullWidth = true,
                 )
-                if (!ready) Hint("Choose an APK and a valid patch set first.")
+                if (!ready) Hint(if (gadgetEnabled && !gadgetReady) "Enter the manifest Application class and select at least one ABI, or turn Gadget off." else "Choose an APK and a valid patch set first.")
                 state.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
             }
         }

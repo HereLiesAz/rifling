@@ -13,6 +13,7 @@ import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.features.managers.KeystoreSigner
 import com.azzahid.jezail.features.managers.PatchBuild
+import com.azzahid.jezail.features.managers.FridaGadgetRequest
 import com.azzahid.jezail.features.managers.PatchWorkspace
 import com.azzahid.jezail.features.managers.SplitApkMerger
 import com.azzahid.jezail.ui.app.DocumentTooLargeException
@@ -332,7 +333,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
      * The caller hands over the passphrase array; it is cleared here whatever happens. Neither it nor the alias is stored, logged or
      * audited, and no message built from a failure contains them.
      */
-    fun build(passphrase: CharArray, alias: String) {
+    fun build(passphrase: CharArray, alias: String, gadgetApplicationClass: String? = null, gadgetAbis: Set<String> = emptySet()) {
         val input = apk
         val bundle = bundleBytes
         val key = keystore
@@ -346,7 +347,20 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             try {
                 discardBuild()
                 // The APK is written straight into the directory that survives process death; the provenance follows once it exists.
-                val result = PatchWorkspace.build(input, bundle, key, if (key != null) passphrase else null, alias, resultDir)
+                val gadget = if (gadgetApplicationClass != null || gadgetAbis.isNotEmpty()) {
+                    require(!gadgetApplicationClass.isNullOrBlank() && gadgetAbis.isNotEmpty()) {
+                        "Gadget injection needs the manifest Application class and at least one ABI"
+                    }
+                    FridaGadgetRequest(
+                        applicationClass = gadgetApplicationClass,
+                        abis = gadgetAbis,
+                        cacheRoot = File(getApplication<Application>().cacheDir, "frida-gadget-cache"),
+                        onProgress = ::progress,
+                    )
+                } else null
+                val result = PatchWorkspace.build(
+                    input, bundle, key, if (key != null) passphrase else null, alias, resultDir, gadget = gadget
+                )
                 build = result
                 // Keeping the result across a restart is a convenience: if it cannot be written, the build itself still stands.
                 try {
