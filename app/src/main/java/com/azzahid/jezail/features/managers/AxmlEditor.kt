@@ -651,6 +651,45 @@ internal object AxmlEditor {
         throw IllegalArgumentException("Manifest element has no matching end tag")
     }
 
+    fun isVectorDrawable(xml: ByteArray): Boolean {
+        if (xml.size !in 40..MAX_BYTES) return false
+        return runCatching {
+            val doc = Document(xml)
+            val root = doc.chunks.firstOrNull { it.type == START_ELEMENT } ?: return@runCatching false
+            doc.pool.text(buffer(root.bytes).getInt(20)) == "vector"
+        }.getOrDefault(false)
+    }
+
+    /** Repoint one adaptive-icon layer at a different existing or newly-added drawable resource ID. */
+    fun setAdaptiveIconLayerReference(xml: ByteArray, layer: String, resourceId: Int): EditedValue {
+        require(layer in setOf("background", "foreground", "monochrome")) { "Unsupported adaptive-icon layer" }
+        require(resourceId != 0) { "Invalid drawable resource ID" }
+        val doc = Document(xml)
+        val pool = doc.pool
+        val root = doc.chunks.firstOrNull { it.type == START_ELEMENT }
+            ?: throw IllegalArgumentException("Adaptive icon XML has no root element")
+        require(pool.text(buffer(root.bytes).getInt(20)) == "adaptive-icon") { "The selected XML is not an adaptive-icon resource" }
+        val uri = doc.uri()
+        val targets = doc.chunks.indices.filter { index ->
+            val chunk = doc.chunks[index]
+            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == layer
+        }
+        require(targets.size == 1) { if (targets.isEmpty()) "No <$layer> layer exists" else "The <$layer> layer is ambiguous" }
+        val chunk = doc.chunks[targets.single()]
+        val attribute = findAttribute(chunk.bytes, uri, DRAWABLE_ID, doc.ids, pool, "drawable")
+            ?: throw IllegalArgumentException("The <$layer> layer has no android:drawable attribute")
+        val copy = chunk.bytes.copyOf()
+        val at = 16 + attributeStart(copy) + attribute * ATTRIBUTE_BYTES
+        val type = copy[at + 15].toInt() and 255
+        require(type == TYPE_REFERENCE || type == 0x07) { "The <$layer> drawable is not a resource reference" }
+        val before = buffer(copy).getInt(at + 16)
+        require(before != resourceId) { "The adaptive-icon layer already references that resource" }
+        buffer(copy).putInt(at + 16, resourceId)
+        copy[at + 15] = TYPE_REFERENCE.toByte()
+        doc.chunks[targets.single()].bytes = copy
+        return EditedValue(doc.toBytes(), "resource 0x%08x".format(before), inserted = false)
+    }
+
     data class AdaptiveIconLayer(val element: String, val resourceId: Int)
 
     /** Read resource-backed drawable references from an existing compiled adaptive-icon XML document. */
