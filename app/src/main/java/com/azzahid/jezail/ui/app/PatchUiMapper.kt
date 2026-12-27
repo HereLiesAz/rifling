@@ -6,6 +6,7 @@ import com.azzahid.jezail.core.data.models.ApkSignatureVerification
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import com.azzahid.jezail.core.data.models.PatchProvenance
+import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.ui.model.PatchResultUi
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.PatchSetUi
@@ -47,6 +48,9 @@ data class PatchWorkspaceState(
     val task: PatchTaskUi? = null,
     val suggestedPatchSetText: String? = null,
     val suggestionCount: Int = 0,
+    val gadgetApplicationClass: String? = null,
+    val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
+    val gadgetDiscoveryError: String? = null,
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -80,6 +84,9 @@ internal object PatchUiMapper {
         patchSetText = state.bundleText,
         suggestedPatchSetText = state.suggestedPatchSetText,
         suggestionCount = state.suggestionCount,
+        gadgetApplicationClass = state.gadgetApplicationClass,
+        gadgetCandidates = state.gadgetCandidates,
+        gadgetDiscoveryError = state.gadgetDiscoveryError?.let { clip(it, MAX_MESSAGE) },
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,

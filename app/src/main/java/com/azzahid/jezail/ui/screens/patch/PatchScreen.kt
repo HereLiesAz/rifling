@@ -73,15 +73,16 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
     LaunchedEffect(state.working) { if (state.working) typed = "" }
     var alias by remember { mutableStateOf("") }
     var gadgetEnabled by remember { mutableStateOf(false) }
-    var gadgetApplication by remember { mutableStateOf("") }
-    var gadgetHookKinds by remember { mutableStateOf(setOf(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT)) }
-    var gadgetActivityClass by remember { mutableStateOf("") }
-    var gadgetProviderClass by remember { mutableStateOf("") }
+    var gadgetSelectedHooks by remember { mutableStateOf<Set<FridaLifecycleHook>>(emptySet()) }
     var gadgetAbis by remember { mutableStateOf(emptySet<String>()) }
-    val needsActivity = gadgetHookKinds.any { it == FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE || it == FridaLifecycleHook.Kind.ACTIVITY_ON_START || it == FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME }
-    val needsProvider = FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE in gadgetHookKinds
-    val gadgetReady = !gadgetEnabled || (gadgetApplication.isNotBlank() && gadgetHookKinds.isNotEmpty() &&
-        (!needsActivity || gadgetActivityClass.isNotBlank()) && (!needsProvider || gadgetProviderClass.isNotBlank()) && gadgetAbis.isNotEmpty())
+    LaunchedEffect(state.apk?.name, state.gadgetCandidates) {
+        gadgetSelectedHooks = state.gadgetCandidates.firstOrNull {
+            it.kind == FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT
+        }?.let(::setOf).orEmpty()
+    }
+    val gadgetReady = !gadgetEnabled || (
+        state.gadgetApplicationClass != null && gadgetSelectedHooks.isNotEmpty() && gadgetAbis.isNotEmpty()
+    )
     val ready = state.apk != null && state.patchSet != null && gadgetReady
     LazyColumn(
         modifier.fillMaxSize(),
@@ -154,36 +155,34 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                     Text("Inject Frida Gadget 17.32.3", style = RiflingType.Body)
                 }
                 if (gadgetEnabled) {
-                    ConveyField(
-                        value = gadgetApplication,
-                        onValueChange = { gadgetApplication = it },
-                        label = "Manifest Application class (fully qualified)",
-                    )
-                    Hint("Must exactly match the manifest's custom Application class. Indirect custom Application base classes are supported when their complete hierarchy is present in the APK.")
-                    FridaLifecycleHook.Kind.values().forEach { kind ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Checkbox(checked = kind in gadgetHookKinds, onCheckedChange = { checked ->
-                                gadgetHookKinds = if (checked) gadgetHookKinds + kind else gadgetHookKinds - kind
-                            })
-                            Text(when (kind) {
+                    Hint("Manifest Application: ${state.gadgetApplicationClass ?: "not resolved"}")
+                    state.gadgetDiscoveryError?.let { Text("Lifecycle discovery unavailable: $it", style = RiflingType.Body, color = RiflingPalette.Danger) }
+                    if (state.gadgetCandidates.isEmpty()) {
+                        Hint("No eligible manifest-declared lifecycle classes were discovered. Choose a supported APK with a custom Application class and compiled DEX metadata.")
+                    } else {
+                        SectionHeader("Discovered lifecycle hooks")
+                        state.gadgetCandidates.forEach { candidate ->
+                            val className = candidate.classDescriptor.removePrefix("L").removeSuffix(";").replace('/', '.')
+                            val label = when (candidate.kind) {
                                 FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT -> "Application.attachBaseContext(Context)"
                                 FridaLifecycleHook.Kind.APPLICATION_ON_CREATE -> "Application.onCreate()"
                                 FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE -> "Activity.onCreate(Bundle)"
                                 FridaLifecycleHook.Kind.ACTIVITY_ON_START -> "Activity.onStart()"
                                 FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME -> "Activity.onResume()"
                                 FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE -> "ContentProvider.onCreate()"
-                            }, style = RiflingType.Body)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Checkbox(
+                                    checked = candidate in gadgetSelectedHooks,
+                                    onCheckedChange = { checked ->
+                                        gadgetSelectedHooks = if (checked) gadgetSelectedHooks + candidate else gadgetSelectedHooks - candidate
+                                    },
+                                )
+                                Text("$label · $className", style = RiflingType.Body)
+                            }
                         }
                     }
-                    if (needsActivity) {
-                        ConveyField(value = gadgetActivityClass, onValueChange = { gadgetActivityClass = it }, label = "Activity class (fully qualified)")
-                        Hint("Enter an Activity class declared in the manifest. The same class is used for the selected Activity hooks.")
-                    }
-                    if (needsProvider) {
-                        ConveyField(value = gadgetProviderClass, onValueChange = { gadgetProviderClass = it }, label = "ContentProvider class (fully qualified)")
-                        Hint("Enter a ContentProvider class declared in the manifest.")
-                    }
-                    Hint("Every selected class and its full superclass chain are validated across all DEX files. Gadget loads from each selected lifecycle method; select only hooks you need.")
+                    Hint("Candidates are limited to classes declared by the compiled manifest and verified against the complete DEX superclass hierarchy. Select only the hooks you need.")
                     Hint("The target must already declare android.permission.INTERNET or the patch set must add it. Gadget listen mode uses a local socket.")
                     Hint("Select only ABIs actually supported by the target APK. Gadget is downloaded at build time and its archive checksum and ELF architecture are verified.")
                     listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").forEach { abi ->
@@ -207,22 +206,9 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                     labels = OfferLabels(if (state.result != null) "Rebuild patched APK" else "Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
                     onInvoke = { actions.onBuild(
                         SigningSecrets(typed, alias),
-                        gadgetApplication.takeIf { gadgetEnabled },
+                        state.gadgetApplicationClass.takeIf { gadgetEnabled },
                         if (gadgetEnabled) gadgetAbis else emptySet(),
-                        if (gadgetEnabled) buildSet {
-                            gadgetHookKinds.forEach { kind ->
-                                val target = when (kind) {
-                                    FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT,
-                                    FridaLifecycleHook.Kind.APPLICATION_ON_CREATE -> gadgetApplication
-                                    FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE,
-                                    FridaLifecycleHook.Kind.ACTIVITY_ON_START,
-                                    FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME -> gadgetActivityClass
-                                    FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE -> gadgetProviderClass
-                                }
-                                val descriptor = "L" + target.trim().removePrefix("L").removeSuffix(";").replace('.', '/') + ";"
-                                add(FridaLifecycleHook(kind, descriptor))
-                            }
-                        } else emptySet(),
+                        if (gadgetEnabled) gadgetSelectedHooks else emptySet(),
                     ) },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
@@ -230,7 +216,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                     blocked = !ready,
                     fullWidth = true,
                 )
-                if (!ready) Hint(if (gadgetEnabled && !gadgetReady) "Enter the Application class, select lifecycle hooks, provide Activity/ContentProvider classes when required, and select at least one ABI, or turn Gadget off." else "Choose an APK and a valid patch set first.")
+                if (!ready) Hint(if (gadgetEnabled && !gadgetReady) "Select at least one discovered lifecycle hook and one ABI, or turn Gadget off." else "Choose an APK and a valid patch set first.")
                 state.error?.let { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) }
             }
         }

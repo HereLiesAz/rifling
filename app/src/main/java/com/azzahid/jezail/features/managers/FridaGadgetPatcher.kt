@@ -20,6 +20,12 @@ internal data class FridaGadgetRequest(
     val onProgress: (String, Float?) -> Unit = { _, _ -> },
 )
 
+/** Lifecycle hook candidates proven against the APK manifest and DEX hierarchy. */
+internal data class FridaGadgetCandidates(
+    val applicationClass: String,
+    val hooks: List<FridaLifecycleHook>,
+)
+
 /**
  * Converts a normal patch bundle into one that also injects Gadget. The caller explicitly names the manifest Application,
  * selected lifecycle hooks and ABIs. The complete hierarchy is resolved across DEX files before any class is changed.
@@ -27,6 +33,66 @@ internal data class FridaGadgetRequest(
 internal object FridaGadgetPatcher {
     private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
     private val abiPath = Regex("lib/([A-Za-z0-9_-]+)/[^/]+\\.so")
+
+    /**
+     * Finds selectable hooks from the exact APK being patched. Candidate classes must be declared manifest components and
+     * have a complete, unambiguous DEX superclass chain to the relevant Android framework class.
+     */
+    fun discoverCandidates(apk: File): FridaGadgetCandidates {
+        require(apk.isFile && apk.length() in 1..ApkPatcher.MAX_INPUT_BYTES) { "Unsupported target APK size" }
+        val dexEntries = ArrayList<Pair<String, ByteArray>>()
+        var manifest: ByteArray? = null
+        var dexTotal = 0L
+        ZipFile(apk).use { zip ->
+            val entries = zip.entries()
+            var count = 0
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                require(++count <= ApkPatcher.MAX_ENTRIES) { "APK contains too many entries" }
+                if (entry.name == PatchOp.MANIFEST_PATH) {
+                    require(entry.size in 1..(8L * 1024 * 1024)) { "APK manifest exceeds the size limit" }
+                    manifest = zip.getInputStream(entry).use { readBounded(it, 8L * 1024 * 1024) }
+                } else if (dexPath.matches(entry.name)) {
+                    require(entry.size in 112..DexSmali.MAX_DEX_BYTES.toLong()) { "Target DEX is outside the supported size limit: ${entry.name}" }
+                    dexTotal += entry.size
+                    require(dexTotal <= 64L * 1024 * 1024) { "Target DEX set exceeds the total size limit" }
+                    val bytes = zip.getInputStream(entry).use { readBounded(it, DexSmali.MAX_DEX_BYTES.toLong()) }
+                    require(bytes.size.toLong() == entry.size) { "Target DEX was truncated: ${entry.name}" }
+                    dexEntries += entry.name to bytes
+                }
+            }
+        }
+        val xml = requireNotNull(manifest) { "APK has no readable AndroidManifest.xml" }
+        val declaration = AxmlEditor.applicationDeclaration(xml)
+        val declared = requireNotNull(declaration.className) {
+            "The manifest does not declare a literal Application class; Gadget injection cannot replace Android's default Application"
+        }
+        val packageName = requireNotNull(declaration.packageName) { "The manifest package name is missing" }
+        val applicationName = when {
+            declared.startsWith(".") -> packageName + declared
+            '.' !in declared -> "$packageName.$declared"
+            else -> declared
+        }
+        val applicationDescriptor = "L" + applicationName.replace('.', '/') + ";"
+        val components = AxmlEditor.componentDeclarations(xml)
+        val definitions = dexEntries.flatMap { (name, bytes) ->
+            DexBackedDexFile(Opcodes.forApi(DexSmali.apiLevelFor(bytes)), bytes).classes.map { it.type to name }
+        }.groupBy({ it.first }, { it.second })
+        require(definitions[applicationDescriptor]?.size == 1) {
+            "The manifest Application class is missing or duplicated across the target DEX files"
+        }
+        val hooks = FridaLifecycleInjector.discover(dexEntries).filter { hook ->
+            when (hook.kind) {
+                FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT,
+                FridaLifecycleHook.Kind.APPLICATION_ON_CREATE -> hook.classDescriptor == applicationDescriptor
+                FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE,
+                FridaLifecycleHook.Kind.ACTIVITY_ON_START,
+                FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME -> hook.classDescriptor in components.activities
+                FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE -> hook.classDescriptor in components.providers
+            }
+        }
+        return FridaGadgetCandidates(applicationName, hooks)
+    }
 
     fun prepare(apk: File, bundle: PatchBundle, request: FridaGadgetRequest): PatchBundle =
         prepareInternal(apk, bundle, request) { abi, report ->

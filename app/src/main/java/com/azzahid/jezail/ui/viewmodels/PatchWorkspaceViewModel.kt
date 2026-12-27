@@ -13,6 +13,7 @@ import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.features.managers.KeystoreSigner
 import com.azzahid.jezail.features.managers.PatchBuild
+import com.azzahid.jezail.features.managers.FridaGadgetPatcher
 import com.azzahid.jezail.features.managers.FridaGadgetRequest
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.features.managers.PatchWorkspace
@@ -227,7 +228,15 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         apk = target
         discardBuild()
         val label = if (merged.merged) "${names.first()} (${merged.summary()})" else names.first()
-        _state.update { it.copy(apkName = label) }
+        val discovery = runCatching { FridaGadgetPatcher.discoverCandidates(target) }
+        _state.update {
+            it.copy(
+                apkName = label,
+                gadgetApplicationClass = discovery.getOrNull()?.applicationClass,
+                gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
+                gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
+            )
+        }
     }
 
     fun chooseBundle(uri: Uri): Boolean = run("Could not read the patch set", task = PatchTaskKind.PatchSet) {

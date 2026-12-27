@@ -1,5 +1,7 @@
 package com.azzahid.jezail.ui.model
 
+import com.azzahid.jezail.features.managers.FridaLifecycleHook
+
 /** A chosen input file. */
 data class PickedFile(val name: String)
 
@@ -42,6 +44,9 @@ data class PatchUiState(
     /** Draft patch-set text generated from a capture's discoveries, offered separately from the chosen patch set; null when none. */
     val suggestedPatchSetText: String? = null,
     val suggestionCount: Int = 0,
+    val gadgetApplicationClass: String? = null,
+    val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
+    val gadgetDiscoveryError: String? = null,
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */

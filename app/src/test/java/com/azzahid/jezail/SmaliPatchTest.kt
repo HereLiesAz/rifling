@@ -540,4 +540,35 @@ class SmaliPatchTest {
             FridaLifecycleInjector.discover(listOf("classes.dex" to cyclic))
         }
     }
+
+    @Test fun `Gadget candidate discovery is limited to manifest components and the declared Application`() {
+        val target = File(dir, "candidate-target.apk")
+        val dexBytes = dex(
+            ".class public Lexample/app/CustomApp;\n.super Landroid/app/Application;",
+            ".class public Lexample/app/HomeActivity;\n.super Landroid/app/Activity;",
+            ".class public Lexample/app/StartupProvider;\n.super Landroid/content/ContentProvider;",
+            ".class public Lexample/app/UndeclaredActivity;\n.super Landroid/app/Activity;",
+        )
+        ZipOutputStream(target.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(AxmlFixtures.manifestWithComponents(
+                "example.app.CustomApp", listOf(".HomeActivity"), listOf(".StartupProvider"),
+            ))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex")); zip.write(dexBytes); zip.closeEntry()
+        }
+        val discovered = FridaGadgetPatcher.discoverCandidates(target)
+        assertEquals("example.app.CustomApp", discovered.applicationClass)
+        assertTrue(discovered.hooks.any {
+            it.kind == FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT && it.classDescriptor == "Lexample/app/CustomApp;"
+        })
+        assertTrue(discovered.hooks.any {
+            it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME && it.classDescriptor == "Lexample/app/HomeActivity;"
+        })
+        assertTrue(discovered.hooks.any {
+            it.kind == FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE && it.classDescriptor == "Lexample/app/StartupProvider;"
+        })
+        assertFalse(discovered.hooks.any { it.classDescriptor == "Lexample/app/UndeclaredActivity;" })
+    }
+
 }

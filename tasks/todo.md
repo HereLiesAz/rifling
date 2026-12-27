@@ -398,7 +398,10 @@ The production patch path now downloads only selected pinned release assets, ver
 - [x] Inject into multiple DEX files without replacing the manifest Application class or changing class superclasses.
 - [x] Validate Activity and ContentProvider targets against compiled manifest declarations, including activity-alias targetActivity.
 - [x] Add regression coverage for indirect Application inheritance, cross-DEX resolution, discovery and all six hook types.
-- [ ] Replace manual Activity/ContentProvider class entry with a candidate picker backed by lifecycle discovery.
+- [x] Replace manual Activity/ContentProvider class entry with a candidate picker backed by lifecycle discovery. Candidates are read from the selected APK's compiled manifest and full DEX inventory; Application hooks are limited to the manifest Application, and Activity/Provider hooks to declared components.
 - [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
 - [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
-- Status: implementation staged on feature branch; test execution and device validation remain pending.
+- [ ] Add regression coverage that generated and existing ContentProvider overrides preserve the exact superclass boolean result and that multiple selected hooks do not duplicate methods.
+- [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
+- [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
+- Status: candidate picker and production discovery are implemented on main; code-side verification remains pending CI. Device startup, controller attachment, per-process single-load behavior, APK signing/alignment on target devices, and compatibility with real applications remain unverified and are assigned to owner device checks.

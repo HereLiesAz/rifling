@@ -48,3 +48,4 @@ Patterns that cost time once. Review at session start.
 - Test both discovered candidates and explicit selection validation; a class can inherit a lifecycle method without declaring it, so the injector must add a delegating override that calls its immediate superclass.
 - A lifecycle hook must not be reported as discovered merely because its class name resembles an Android component; prove ancestry from DEX class metadata.
 - Preserve non-void lifecycle superclass results: ContentProvider.onCreate() returns boolean, so keep its move-result adjacent to invoke-super and return that exact value after Gadget loading.
+- Candidate lists must be derived from the selected APK's compiled manifest plus its complete DEX inventory; never offer undeclared Activity/Provider classes or infer Application classes from naming.
