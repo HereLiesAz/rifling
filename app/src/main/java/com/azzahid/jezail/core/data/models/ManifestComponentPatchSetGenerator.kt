@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 data class ManifestComponentEnabledDraft(val type: String, val name: String, val enabled: Boolean)
 
 /** Discovers and generates hash-bound, validated component enabled-state operations. */
-object ManifestComponentPatchSetGenerator {
+internal object ManifestComponentPatchSetGenerator {
     private const val MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 
     fun discover(apk: File): List<AxmlEditor.PatchableManifestComponent> {
