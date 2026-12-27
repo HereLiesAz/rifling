@@ -24,6 +24,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticTarget
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.ComparisonToleranceInput
 import com.azzahid.jezail.core.data.ArchiveEntry
 import com.azzahid.jezail.core.data.ArchiveRetentionInput
 import com.azzahid.jezail.core.data.DiagnosticArchiveStore
@@ -43,6 +44,7 @@ import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticSessionComparison
+import com.azzahid.jezail.core.data.models.Tolerance
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
 import com.google.gson.Gson
 import com.topjohnwu.superuser.Shell
@@ -758,7 +760,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     // Both sides of the comparison are redacted, so labels agree and the stored comparison is safe to keep.
                     val result = redacted(snapshot)
                     val previous = previousArchived(snapshot)
-                    val comparison = previous?.let { DiagnosticSessionComparison.compare(it, result.session) }
+                    val comparison = previous?.let { DiagnosticSessionComparison.compare(it, result.session, Tolerance(relative = ComparisonToleranceInput.fraction(Preferences.comparisonTolerancePercent))) }
                     checkNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
                         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
                             Gson().toJson(
