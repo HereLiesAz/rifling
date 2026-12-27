@@ -87,6 +87,20 @@ sealed class PatchOp {
         override val path: String get() = MANIFEST_PATH
     }
 
+    /** Add, replace or remove one exact intent-filter on an existing uniquely named manifest component. */
+    data class SetManifestIntentFilter(
+        val expectedOriginalSha256: String,
+        val componentType: String,
+        val componentName: String,
+        val filterIndex: Int,
+        val mode: String,
+        val actions: List<String>,
+        val categories: List<String>,
+        val dataRules: List<Map<String, String>>,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
     /** Enable or disable one uniquely named existing activity, service, receiver or provider. */
     data class SetManifestComponentEnabled(
         val expectedOriginalSha256: String, val componentType: String, val componentName: String, val enabled: Boolean,
@@ -203,6 +217,34 @@ data class PatchSet(
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
                     require(op.name.length <= 128 && PERMISSION.matches(op.name)) { "Invalid permission name" }
                 }
+                is PatchOp.SetManifestIntentFilter -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(op.componentType in setOf("activity", "activity-alias", "service", "receiver", "provider")) { "Unsupported component type" }
+                    require(op.componentName.length in 1..255 && op.componentName.split('.').all { part ->
+                        part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+                    }) { "Invalid component name" }
+                    require(op.filterIndex in 0..100) { "Invalid intent-filter index" }
+                    require(op.mode in setOf("add", "replace", "remove")) { "Invalid intent-filter operation" }
+                    require(op.actions.size <= 32 && op.actions.distinct().size == op.actions.size &&
+                        op.actions.all { it.length in 1..127 && it.matches(INTENT_VALUE) }) { "Invalid intent-filter actions" }
+                    require(op.categories.size <= 32 && op.categories.distinct().size == op.categories.size &&
+                        op.categories.all { it.length in 1..127 && it.matches(INTENT_VALUE) }) { "Invalid intent-filter categories" }
+                    require(op.dataRules.size <= 16 && op.dataRules.distinct().size == op.dataRules.size) { "Invalid intent-filter data rules" }
+                    val allowedData = setOf("mimeType", "scheme", "host", "port", "path", "pathPrefix", "pathPattern")
+                    op.dataRules.forEach { rule ->
+                        require(rule.isNotEmpty() && rule.keys.all { it in allowedData } &&
+                            rule.values.all { it.length in 1..127 && it.all { ch -> ch.code in 33..126 } }) {
+                            "Invalid intent-filter data rule"
+                        }
+                    }
+                    if (op.mode == "remove") {
+                        require(op.actions.isEmpty() && op.categories.isEmpty() && op.dataRules.isEmpty()) {
+                            "Removing an intent filter cannot carry replacement contents"
+                        }
+                    } else {
+                        require(op.actions.isNotEmpty()) { "An intent filter needs at least one action" }
+                    }
+                }
                 is PatchOp.SetManifestComponentEnabled -> {
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
                     require(op.componentType in setOf("activity", "service", "receiver", "provider", "activity-alias")) { "Unsupported component type" }
@@ -248,9 +290,11 @@ data class PatchSet(
             is PatchOp.SetManifestPermission -> op.expectedOriginalSha256
             is PatchOp.SetManifestMetaData -> op.expectedOriginalSha256
             is PatchOp.SetManifestComponentEnabled -> op.expectedOriginalSha256
+            is PatchOp.SetManifestIntentFilter -> op.expectedOriginalSha256
             else -> null
         }
         private val META_NAME = Regex("[A-Za-z0-9_.:-]+")
+        private val INTENT_VALUE = Regex("[A-Za-z0-9_.:-]+")
         private val PERMISSION = Regex("[A-Za-z0-9_.]+")
                 private val CLASS_DESCRIPTOR = Regex("L[A-Za-z0-9_$/]{1,200};")
         private val METHOD = Regex("[A-Za-z0-9_.$<>]+")
