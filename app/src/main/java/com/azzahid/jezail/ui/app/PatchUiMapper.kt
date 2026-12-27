@@ -12,7 +12,7 @@ import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
-import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
+import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi\nimport com.azzahid.jezail.ui.model.ManifestActivityAliasTargetsUi
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.PatchSetUi
 import com.azzahid.jezail.ui.model.PatchUiState
@@ -62,7 +62,7 @@ data class PatchWorkspaceState(
     val resourceValues: List<ResourceValueUi> = emptyList(),
     val resourceFamilies: List<ResourceDensityFamilyUi> = emptyList(),
     val adaptiveIconLayers: List<AdaptiveIconLayerUi> = emptyList(),
-    val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),
+    val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),\n    val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -104,7 +104,7 @@ internal object PatchUiMapper {
         resourceValues = state.resourceValues,
         resourceFamilies = state.resourceFamilies,
         adaptiveIconLayers = state.adaptiveIconLayers,
-        manifestIntentFilterComponents = state.manifestIntentFilterComponents,
+        manifestIntentFilterComponents = state.manifestIntentFilterComponents,\n        manifestActivityAliasTargets = state.manifestActivityAliasTargets,
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,
