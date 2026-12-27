@@ -110,6 +110,52 @@ class PatchCatalogTest {
         }
     }
 
+    @Test fun `component editor supports activity aliases and valid Unicode class names`() {
+        val apk = Files.createTempFile("manifest-aliases", ".apk").toFile()
+        val manifest = AxmlFixtures.manifestWithComponents(
+            "example.app.App", emptyList(), emptyList(), activityAliases = listOf(".Alias", "example.app.ÜnicodeActivity"),
+        )
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(manifest); zip.closeEntry()
+            }
+            val discovered = ManifestComponentPatchSetGenerator.discover(apk)
+            assertEquals(2, discovered.size)
+            assertTrue(discovered.all { it.type == "activity-alias" })
+            val text = ManifestComponentPatchSetGenerator.render(
+                apk, listOf(ManifestComponentEnabledDraft("activity-alias", "example.app.ÜnicodeActivity", false)),
+            )
+            val op = PatchBundleReader.read(text.toByteArray()).patchSet.ops.single() as PatchOp.SetManifestComponentEnabled
+            assertEquals("activity-alias", op.componentType)
+            assertEquals("example.app.ÜnicodeActivity", op.componentName)
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test fun `unrelated duplicate component declarations do not block a unique selected component`() {
+        val apk = Files.createTempFile("manifest-duplicate-components", ".apk").toFile()
+        val manifest = AxmlFixtures.manifestWithComponents(
+            "example.app.App", listOf(".Duplicate", "example.app.Duplicate", ".Unique"), emptyList(),
+        )
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(manifest); zip.closeEntry()
+            }
+            val text = ManifestComponentPatchSetGenerator.render(
+                apk, listOf(ManifestComponentEnabledDraft("activity", "example.app.Unique", false)),
+            )
+            assertEquals(1, PatchBundleReader.read(text.toByteArray()).patchSet.ops.size)
+            assertThrows(IllegalArgumentException::class.java) {
+                ManifestComponentPatchSetGenerator.render(
+                    apk, listOf(ManifestComponentEnabledDraft("activity", "example.app.Duplicate", false)),
+                )
+            }
+        } finally {
+            apk.delete()
+        }
+    }
+
     @Test fun `manifest fingerprint hashes the exact bounded zip entry bytes`() {
         val apk = Files.createTempFile("manifest-fingerprint", ".apk").toFile()
         val manifest = byteArrayOf(1, 2, 3, 4, 5)
