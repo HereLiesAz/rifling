@@ -471,8 +471,8 @@ class SmaliPatchTest {
         }
         val providerInstructions = classes.getValue("Lp/AppProvider;").methods.single { it.name == "onCreate" }
             .implementation!!.instructions.map { it.opcode.name }
-        assertTrue(providerInstructions.indexOf("INVOKE_SUPER") < providerInstructions.indexOf("MOVE_RESULT"))
-        assertTrue(providerInstructions.indexOf("MOVE_RESULT") < providerInstructions.indexOf("CONST_STRING"))
+        assertTrue("Provider opcodes: $providerInstructions", providerInstructions.indexOf("INVOKE_SUPER") < providerInstructions.indexOf("MOVE_RESULT"))
+        assertTrue("Provider opcodes: $providerInstructions", providerInstructions.indexOf("MOVE_RESULT") < providerInstructions.indexOf("CONST_STRING"))
         assertEquals("RETURN", providerInstructions.last())
     }
 
@@ -603,7 +603,7 @@ class SmaliPatchTest {
             .single { it.type == "Lp/AppProvider;" }.methods.single { it.name == "onCreate" }
         val instructions = method.implementation!!.instructions.toList()
         val superIndex = instructions.indexOfFirst { it.opcode.name == "INVOKE_SUPER" }
-        assertTrue(superIndex >= 0)
+        assertTrue("Provider opcodes: ${instructions.map { it.opcode.name }}", superIndex >= 0)
         assertEquals("MOVE_RESULT", instructions[superIndex + 1].opcode.name)
         val resultRegister = (instructions[superIndex + 1] as OneRegisterInstruction).registerA
         val returnInstruction = instructions.last { it.opcode.name == "RETURN" } as OneRegisterInstruction
