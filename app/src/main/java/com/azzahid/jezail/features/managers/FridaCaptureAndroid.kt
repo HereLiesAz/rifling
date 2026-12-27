@@ -42,7 +42,12 @@ internal object FridaCaptureHub {
         shell = LibsuShellRunner,
         launcher = LibsuCaptureLauncher,
         binaryPath = FridaInjectManager.binaryPath.absolutePath,
-        traceScript = { app.assets.open("frida/trace.js").bufferedReader().use { it.readText() } },
+        traceScript = {
+            val bundle = app.assets.open("frida/trace.js").bufferedReader().use { it.readText() }
+            com.azzahid.jezail.core.data.models.FridaExtension.compose(
+                bundle, com.azzahid.jezail.core.data.Preferences.fridaExtension, com.azzahid.jezail.core.data.Preferences.fridaExtensionOn,
+            )
+        },
         writeScript = { path, text ->
             runBlocking {
                 withRootFS { fs ->

@@ -225,6 +225,11 @@ function networkNative() {
   }
 }
 
+// ---- extension point ---------------------------------------------------------------------------------------------------
+// The app appends the operator's own hook script after this bundle (Patch, "Frida script"), so it can run without a compiler. It sees
+// `rifling`: the Java bridge, `emit` (one RIFLING event per call, rate limited like every other), `clip`, `show`, `warn` and the config.
+globalThis.rifling = Object.freeze({ Java, emit, clip, show, warn, config });
+
 // ---- start -------------------------------------------------------------------------------------------------------------
 if (config.network) networkNative();
 

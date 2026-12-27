@@ -311,3 +311,7 @@ Request: everything the web interface shows is also in the app. Decision: a sixt
 - [x] 8 Live log stream, keycode entry, shared-preferences write (also routed through the bridge, now escaped and validated), folder save as zip, package APK save and backup, screen mirror, root terminal
 
 Not verified on a device. Slice 1 is JVM-tested for the row mapping only; the screens have not been rendered.
+
+## Frida script in the Patch screen
+
+Added a hook-script card to Patch (editor, switch, example, save, save assembled). The capture bundle now exposes a frozen `rifling` object and the app appends the saved script after it when call capture starts. Not done: embedding a Frida gadget in a patched APK. Not verified on a device.

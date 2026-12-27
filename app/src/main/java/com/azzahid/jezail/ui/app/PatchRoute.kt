@@ -30,6 +30,18 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     val model: PatchWorkspaceViewModel = viewModel()
     val state by model.state.collectAsState()
     val report by rememberUpdatedState(onMessage)
+    val fridaVm: com.azzahid.jezail.ui.viewmodels.FridaScriptViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val fridaScript by fridaVm.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val assembledSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/javascript")) { uri ->
+        if (uri != null) {
+            val saved = runCatching {
+                val bundle = context.assets.open("frida/trace.js").bufferedReader().use { it.readText() }
+                checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(fridaVm.assembled(bundle).toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+            report(UiMessage(if (saved) UiMessage.Kind.Done else UiMessage.Kind.Problem, if (saved) "Saved the assembled Frida script." else "Could not save the assembled script."))
+        }
+    }
 
     // A step is refused while another runs; say so instead of ignoring the tap.
     fun started(accepted: Boolean) {
@@ -54,7 +66,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    val ui = remember(state) { PatchUiMapper.map(state) }
+    val ui = remember(state, fridaScript) { PatchUiMapper.map(state).copy(fridaScript = fridaScript) }
     PatchScreen(
         state = ui,
         actions = PatchActions(

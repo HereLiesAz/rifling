@@ -24,6 +24,8 @@ object Preferences {
     private const val KEY_UPDATE_SKIPPED = "update_skipped_version"
     private const val KEY_TLS_PASSWORD = "bridge_tls_password"
     private const val KEY_TLS_SHA256 = "bridge_tls_sha256"
+    private const val KEY_FRIDA_EXT = "frida_extension"
+    private const val KEY_FRIDA_EXT_ON = "frida_extension_on"
     private const val KEY_FRIDA_PORT = "frida_port"
     private const val KEY_FRIDA_BINARY_NAME = "frida_binary_name"
     private const val DEFAULT_PORT = 8080
@@ -117,4 +119,13 @@ object Preferences {
     var bridgeTlsSha256: String
         get() = prefs.getString(KEY_TLS_SHA256, "") ?: ""
         set(value) = prefs.edit().putString(KEY_TLS_SHA256, value).apply()
+
+    /** The operator's own Frida hook script, appended to the call-capture bundle while [fridaExtensionOn]. Empty when none is saved. */
+    var fridaExtension: String
+        get() = prefs.getString(KEY_FRIDA_EXT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_FRIDA_EXT, value).apply()
+
+    var fridaExtensionOn: Boolean
+        get() = prefs.getBoolean(KEY_FRIDA_EXT_ON, false)
+        set(value) = prefs.edit().putBoolean(KEY_FRIDA_EXT_ON, value).apply()
 }
