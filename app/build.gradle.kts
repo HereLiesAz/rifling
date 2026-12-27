@@ -197,6 +197,58 @@ val extractWebAssets = tasks.register<Copy>("extractWebAssets") {
     into(layout.buildDirectory.dir("generated/assets/web"))
 }
 
+// The pinned web interface is third-party. Once it is verified and extracted, give it Rifling's name, text, link and icons.
+// Each replacement must find either the original or the branded text, so a newer pinned release that moves a string fails the
+// build instead of quietly losing the branding.
+val brandWebAssets = tasks.register("brandWebAssets") {
+    group = "assets"
+    description = "Applies Rifling branding to the extracted web interface"
+    dependsOn(extractWebAssets)
+    val webDir = layout.buildDirectory.dir("generated/assets/web")
+    val brandingDir = layout.projectDirectory.dir("src/webBranding")
+    inputs.dir(brandingDir)
+    outputs.upToDateWhen { false }
+    doLast {
+        val root = webDir.get().asFile
+        fun rewrite(name: String, vararg pairs: Pair<String, String>) {
+            val file = File(root, name)
+            var text = file.readText(Charsets.UTF_8)
+            for ((old, branded) in pairs) {
+                text = when {
+                    text.contains(old) -> text.replace(old, branded)
+                    text.contains(branded) -> text
+                    else -> throw GradleException("Web interface branding: '$old' not found in $name; the pinned release changed.")
+                }
+            }
+            file.writeText(text, Charsets.UTF_8)
+        }
+        rewrite(
+            "index.html",
+            "content=\"jezail_ui\"" to "content=\"Rifling\"",
+            "<title>jezail_ui</title>" to "<title>Rifling</title>",
+            "content=\"A new Flutter project.\"" to "content=\"Rifling: record, patch and inspect an Android app on a rooted device.\"",
+        )
+        rewrite(
+            "manifest.json",
+            "\"name\": \"jezail_ui\"" to "\"name\": \"Rifling\"",
+            "\"short_name\": \"jezail_ui\"" to "\"short_name\": \"Rifling\"",
+            "\"A new Flutter project.\"" to "\"Rifling: record, patch and inspect an Android app on a rooted device.\"",
+            "#0175C2\",\n    \"theme_color\": \"#0175C2\"" to "#0B0B0C\",\n    \"theme_color\": \"#0B0B0C\"",
+        )
+        rewrite("version.json", "\"app_name\":\"jezail_ui\"" to "\"app_name\":\"Rifling\"", "\"package_name\":\"jezail_ui\"" to "\"package_name\":\"com.hereliesaz.rifling\"")
+        rewrite(
+            "main.dart.js",
+            "\"JEZAIL\"" to "\"RIFLING\"",
+            "An Android penetration testing toolkit that transforms your rooted device into a comprehensive security testing platform. Provides complete device control, system monitoring, application management, and dynamic analysis capabilities through REST API and web interface." to
+                "An Android toolkit that turns a rooted device into a place to record, patch and inspect an app: device control, system monitoring, application management, call capture and patching, through a REST API and this web interface.",
+            "https://github.com/zahidaz/jezail\"" to "https://github.com/hereliesaz/rifling\"",
+        )
+        val branding = brandingDir.asFile
+        File(branding, "favicon.png").copyTo(File(root, "favicon.png"), overwrite = true)
+        File(branding, "icons").listFiles { f -> f.extension == "png" }!!.forEach { it.copyTo(File(root, "icons/${it.name}"), overwrite = true) }
+    }
+}
+
 val downloadRefrida = tasks.register<Download>("downloadRefrida") {
     group = "assets"
     description = "Downloads the pinned Refrida release from GitHub"
@@ -225,15 +277,15 @@ val extractRefrida = tasks.register<Copy>("extractRefrida") {
 
 afterEvaluate {
     tasks.named("mergeDebugAssets") {
-        dependsOn(extractWebAssets, extractRefrida)
+        dependsOn(brandWebAssets, extractRefrida)
     }
 
     tasks.named("mergeReleaseAssets") {
-        dependsOn(extractWebAssets, extractRefrida)
+        dependsOn(brandWebAssets, extractRefrida)
     }
 
     // Every lint task reads the source sets, which include the generated assets directory.
     tasks.matching { it.name.contains("lint", ignoreCase = true) }.configureEach {
-        dependsOn(extractWebAssets, extractRefrida)
+        dependsOn(brandWebAssets, extractRefrida)
     }
 }
