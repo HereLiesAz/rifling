@@ -58,7 +58,7 @@ internal object ManifestComponentPatchSetGenerator {
             require(change.type in setOf("activity", "service", "receiver", "provider", "activity-alias")) { "Unsupported component type" }
             val key = change.type to change.name
             require(counts[key] == 1) { "The requested component is missing or ambiguous: ${change.name}" }
-            val current = discovered.single { it.type to it.name == key }
+            val current = discovered.single { (it.type to it.name) == key }
             require(current.enabled != change.enabled) { "The component already has the requested enabled state: ${change.name}" }
         }
         val manifestSha = ManifestPatchSetGenerator.manifestSha256(apk)
