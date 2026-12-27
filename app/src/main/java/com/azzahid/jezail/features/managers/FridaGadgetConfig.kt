@@ -72,7 +72,7 @@ internal object FridaGadgetConfig {
 
     /**
      * Writes one config for each ABI selected by the operator. No ABI is guessed, and path components are allowlisted.
-     * Existing files are replaced atomically so a failed write cannot leave a truncated config in the staging tree.
+     * Files are staged before replacement; if finalization fails, the previous config is restored.
      */
     fun writeForAbis(root: File, abis: Collection<String>, settings: FridaGadgetSettings = FridaGadgetSettings()): List<File> {
         require(abis.isNotEmpty()) { "Select at least one supported ABI for Gadget" }
@@ -85,12 +85,24 @@ internal object FridaGadgetConfig {
             require(directory.canonicalPath.startsWith(rootPath)) { "Invalid Gadget output path" }
             require(directory.exists() || directory.mkdirs()) { "Cannot create Gadget ABI directory" }
             val target = File(directory, FILE_NAME)
+            require(!target.exists() || target.isFile) { "Gadget config target is not a file" }
             val temporary = File(directory, ".$FILE_NAME.tmp")
+            val backup = File(directory, ".$FILE_NAME.bak")
             try {
                 temporary.writeBytes(bytes)
-                require(temporary.renameTo(target)) { "Cannot finalize Gadget config" }
+                if (backup.exists()) require(backup.delete()) { "Cannot clear previous Gadget config backup" }
+                val hadTarget = target.exists()
+                if (hadTarget) require(target.renameTo(backup)) { "Cannot stage previous Gadget config" }
+                try {
+                    require(temporary.renameTo(target)) { "Cannot finalize Gadget config" }
+                    if (hadTarget) backup.delete()
+                } catch (e: Exception) {
+                    if (hadTarget && backup.exists()) backup.renameTo(target)
+                    throw e
+                }
             } finally {
                 temporary.delete()
+                if (backup.exists() && target.exists()) backup.delete()
             }
             target
         }
