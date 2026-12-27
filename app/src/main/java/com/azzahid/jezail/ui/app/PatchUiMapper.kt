@@ -8,7 +8,7 @@ import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import com.azzahid.jezail.core.data.models.PatchProvenance
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.ui.model.PatchResultUi
-import com.azzahid.jezail.ui.model.ManifestComponentUi\nimport com.azzahid.jezail.ui.model.ResourceValueUi
+import com.azzahid.jezail.ui.model.ManifestComponentUi\nimport com.azzahid.jezail.ui.model.ResourceValueUi\nimport com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.PatchSetUi
 import com.azzahid.jezail.ui.model.PatchUiState
@@ -53,7 +53,7 @@ data class PatchWorkspaceState(
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
     val resourceCandidates: List<String> = emptyList(),
-    val manifestComponents: List<ManifestComponentUi> = emptyList(),\n    val resourceValues: List<ResourceValueUi> = emptyList(),
+    val manifestComponents: List<ManifestComponentUi> = emptyList(),\n    val resourceValues: List<ResourceValueUi> = emptyList(),\n    val resourceFamilies: List<ResourceDensityFamilyUi> = emptyList(),
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -91,7 +91,7 @@ internal object PatchUiMapper {
         gadgetCandidates = state.gadgetCandidates,
         gadgetDiscoveryError = state.gadgetDiscoveryError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
         resourceCandidates = state.resourceCandidates,
-        manifestComponents = state.manifestComponents,\n        resourceValues = state.resourceValues,
+        manifestComponents = state.manifestComponents,\n        resourceValues = state.resourceValues,\n        resourceFamilies = state.resourceFamilies,
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,
