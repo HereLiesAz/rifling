@@ -2,6 +2,10 @@ package com.azzahid.jezail.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.azzahid.jezail.JezailApp
+import com.azzahid.jezail.core.services.withRootFSFile
 import com.azzahid.jezail.features.managers.FileManager
 import com.azzahid.jezail.ui.model.FileRows
 import com.azzahid.jezail.ui.model.FilesUiState
@@ -59,6 +63,33 @@ class FilesViewModel : ViewModel() {
     fun chmod(path: String, octal: String) {
         if (!octal.matches(Regex("[0-7]{3,4}"))) return problem("A mode is three or four octal digits, for example 644.")
         run("Mode of ${path.substringAfterLast('/')} is now $octal.", "Could not change the mode", reload = true) { FileManager.changePermissions(path, octal) }
+    }
+
+    /** Copies the chosen document into the folder shown. An existing file is never overwritten, as with the bridge's upload. */
+    fun upload(uri: Uri) {
+        val dir = _state.value.path
+        run("Uploaded.", "Could not upload", reload = true) {
+            val resolver = JezailApp.appContext.contentResolver
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }.orEmpty()
+            require(FileRows.validName(name)) { "The chosen file has no usable name" }
+            val target = FileRows.child(dir, name)
+            withRootFSFile(target) { df ->
+                require(!df.exists()) { "File exists: $target" }
+                val input = requireNotNull(resolver.openInputStream(uri)) { "The chosen file cannot be read" }
+                input.use { i -> df.newOutputStream().use { o -> i.copyTo(o) } }
+            }
+        }
+    }
+
+    /** Copies one file out to the chosen document. A folder is refused: the web interface zips it, the app does not. */
+    fun download(path: String, uri: Uri) = run("Saved ${path.substringAfterLast('/')}.", "Could not save $path") {
+        withRootFSFile(path) { src ->
+            require(src.isFile) { "Only a single file can be saved; a folder is not zipped here" }
+            val out = requireNotNull(JezailApp.appContext.contentResolver.openOutputStream(uri)) { "The destination cannot be written" }
+            src.newInputStream().use { i -> out.use { o -> i.copyTo(o) } }
+        }
     }
 
     private fun problem(text: String) = _state.update { it.copy(problem = text, done = null) }

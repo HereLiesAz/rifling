@@ -31,6 +31,8 @@ data class FilesActions(
     val onRename: (from: String, to: String) -> Unit,
     val onChmod: (path: String, octal: String) -> Unit,
     val onDelete: (String) -> Unit,
+    val onUpload: () -> Unit = {},
+    val onDownload: (String) -> Unit = {},
 )
 
 /** The Files section: a directory listing with per-entry actions, or the open text file. Hold-to-confirm guards deletion. */
@@ -49,6 +51,7 @@ fun LazyListScope.filesPanel(state: FilesUiState, actions: FilesActions) {
         }
     }
     item(key = "mkdir") { NewFolder(actions.onMkdir) }
+    item(key = "upload") { RiflingOffer("Upload a file here", OfferLabels("Choose"), actions.onUpload) }
     if (state.entries.isEmpty() && !state.loading) item { Hint("Empty, or not readable. Press Refresh to list ${state.path}.") }
     items(state.entries, key = { it.path }) { row -> Entry(row, actions) }
 }
@@ -73,6 +76,7 @@ private fun Entry(row: FileRow, actions: FilesActions) {
         }
         if (expanded) {
             if (!row.directory) RiflingOffer("View or edit", OfferLabels("Open"), { actions.onView(row.path) })
+            if (!row.directory) RiflingOffer("Save a copy", OfferLabels("Save"), { actions.onDownload(row.path) })
             ConveyField(value = rename, onValueChange = { rename = it.take(120) }, label = "Rename to")
             if (rename != row.name) RiflingOffer("Rename", OfferLabels("Rename"), { actions.onRename(row.path, rename) })
             ConveyField(value = mode, onValueChange = { mode = it.filter(Char::isDigit).take(4) }, label = "Mode (octal, for example 644)")

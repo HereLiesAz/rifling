@@ -116,9 +116,11 @@ data class PackageDetail(
     val debuggable: Boolean,
     val permissions: List<Pair<String, Boolean>>,
     val signatures: List<Pair<String, String>>,
+    val appOps: List<String> = emptyList(),
 )
 
 data class PackagesUiState(
+    val installing: Boolean = false,
     val scope: PackageScope = PackageScope.User,
     val query: String = "",
     val all: List<PackageRow> = emptyList(),

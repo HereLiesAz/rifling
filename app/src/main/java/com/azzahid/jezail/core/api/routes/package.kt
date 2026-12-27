@@ -275,49 +275,7 @@ fun Route.packageRoutes() {
 
                 require(fileReceived) { "No file provided in the request" }
 
-                val header = ByteArray(2)
-                tempFile.inputStream().use { it.read(header) }
-                val isZip = header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
-
-                if (isZip) {
-                    val hasManifest = try {
-                        java.util.zip.ZipFile(tempFile).use { zip ->
-                            zip.getEntry("manifest.json") != null
-                        }
-                    } catch (e: Exception) {
-                        false
-                    }
-
-                    if (hasManifest) {
-                        MyPackageManager.tryInstallXapk(tempFile, forceInstall, grantPermissions)
-                    } else {
-                        val extractDir = File(JezailApp.appContext.cacheDir, "splits_${System.currentTimeMillis()}")
-                        try {
-                            extractDir.mkdirs()
-                            java.util.zip.ZipFile(tempFile).use { zip ->
-                                zip.entries().asSequence()
-                                    .filter { !it.isDirectory && it.name.endsWith(".apk") }
-                                    .forEach { entry ->
-                                        val outFile = File(extractDir, File(entry.name).name)
-                                        zip.getInputStream(entry).use { input ->
-                                            outFile.outputStream().use { output -> input.copyTo(output) }
-                                        }
-                                    }
-                            }
-                            val apks = extractDir.listFiles()?.filter { it.extension == "apk" } ?: emptyList()
-                            check(apks.isNotEmpty()) { "No APK files found in zip" }
-                            if (apks.size == 1) {
-                                MyPackageManager.tryInstallApp(apks.first(), forceInstall, grantPermissions)
-                            } else {
-                                MyPackageManager.tryInstallMultiApk(apks, forceInstall, grantPermissions)
-                            }
-                        } finally {
-                            extractDir.deleteRecursively()
-                        }
-                    }
-                } else {
-                    MyPackageManager.tryInstallApp(tempFile, forceInstall, grantPermissions)
-                }
+                MyPackageManager.installAny(tempFile, forceInstall, grantPermissions)
 
                 call.respond(Success("App installed successfully"))
             } finally {

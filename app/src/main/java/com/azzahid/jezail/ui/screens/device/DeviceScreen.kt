@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,11 @@ data class DeviceActions(
     val onKill: (Int) -> Unit,
     val onSelinux: (Boolean) -> Unit,
     val onCopy: (label: String, text: String) -> Unit,
+    val onSetProxy: (String, String) -> Unit = { _, _ -> },
+    val onClearProxy: () -> Unit = {},
+    val onSetDns: (String, String) -> Unit = { _, _ -> },
+    val onClearDns: () -> Unit = {},
+    val onSetProperty: (String, String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -84,6 +91,7 @@ fun DeviceScreen(
         when (state.section) {
             DeviceSection.Info, DeviceSection.System -> {
                 if (state.section == DeviceSection.Info) item { SelinuxRow(state, actions) }
+                if (state.section == DeviceSection.System) item { SystemEdits(actions) }
                 state.groups.forEach { g ->
                     item(key = "h-${state.section}-${g.title}") { SectionHeader(g.title) }
                     item(key = "c-${state.section}-${g.title}") {
@@ -149,5 +157,30 @@ private fun LogBlock(lines: List<String>) {
     if (lines.isEmpty()) { Hint("No lines. Press Refresh."); return }
     RiflingCard {
         lines.takeLast(200).forEach { MonoText(it, style = RiflingType.Caption) }
+    }
+}
+
+@Composable
+private fun SystemEdits(actions: DeviceActions) {
+    var host by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var port by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var dns1 by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var dns2 by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var key by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var value by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    SectionHeader("Change")
+    RiflingCard {
+        ConveyField(value = host, onValueChange = { host = it.take(200) }, label = "Proxy host")
+        ConveyField(value = port, onValueChange = { port = it.filter(Char::isDigit).take(5) }, label = "Proxy port")
+        RiflingOffer("Set proxy", OfferLabels("Set"), { actions.onSetProxy(host, port) }, blocked = host.isBlank() || port.isBlank())
+        RiflingOffer("Clear proxy", OfferLabels("Clear"), actions.onClearProxy)
+        ConveyField(value = dns1, onValueChange = { dns1 = it.take(60) }, label = "Primary DNS")
+        ConveyField(value = dns2, onValueChange = { dns2 = it.take(60) }, label = "Secondary DNS (optional)")
+        RiflingOffer("Set DNS", OfferLabels("Set"), { actions.onSetDns(dns1, dns2) }, blocked = dns1.isBlank())
+        RiflingOffer("Clear DNS", OfferLabels("Clear"), actions.onClearDns)
+        ConveyField(value = key, onValueChange = { key = it.take(92) }, label = "System property name")
+        ConveyField(value = value, onValueChange = { value = it.take(92) }, label = "Value")
+        Hint("A property change lasts until the phone restarts, and a wrong value can break the system.")
+        com.azzahid.jezail.ui.components.HoldAction("Hold to set property", "Set $key", { actions.onSetProperty(key, value) })
     }
 }
