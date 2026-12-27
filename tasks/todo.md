@@ -549,3 +549,11 @@ The first repair pass addresses the deterministic fixture and validation defects
 - [ ] Preserve stable trace-category identifiers in related-event filter haystacks.
 - [ ] Resolve the remaining Frida lifecycle-injection assertions from the latest merged-main CI report.
 - [ ] Run full unit tests, lint, release build, and emulator checks where enabled; record exact run evidence.
+
+
+## Regression follow-up corrections (2026-12-27)
+- [ ] Refresh ARSCLib table/package chunks before serializing resource fixtures; load the resulting bytes and assert package presence.
+- [ ] Keep strict attribute-name validation separate from string-pool value encoding.
+- [ ] Match the flame graph toggle labels to the established UI/test contract.
+- [ ] Add post-assembly lifecycle-hook invariants and resolve the exact emitted-opcode mismatch in CI.
+- [ ] Run all JVM tests, lint, release build, and emulator checks where enabled.
