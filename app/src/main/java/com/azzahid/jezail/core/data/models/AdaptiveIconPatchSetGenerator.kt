@@ -48,9 +48,9 @@ object AdaptiveIconPatchSetGenerator {
             val layers = runCatching { AxmlEditor.adaptiveIconLayers(xml) }.getOrDefault(emptyList())
             layers.forEach layerLoop@ { layer ->
                 val resource = table.getResource(layer.resourceId) ?: return@layerLoop
-                val type = resource.type
-                val name = resource.name
-                if (type !in setOf("drawable", "mipmap") || name.isNullOrBlank()) return@layerLoop
+                val type = resource.getType()
+                val name = resource.getName() ?: return@layerLoop
+                if (type !in setOf("drawable", "mipmap") || name.isBlank()) return@layerLoop
                 val matching = rasterPaths.filter { path ->
                     val folder = path.substringAfter("res/").substringBefore('/')
                     (folder == type || folder.startsWith("$type-")) &&
