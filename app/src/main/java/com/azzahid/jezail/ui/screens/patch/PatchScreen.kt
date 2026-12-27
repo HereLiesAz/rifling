@@ -47,6 +47,9 @@ data class PatchActions(
     val onSaveApk: () -> Unit,
     val onSaveProvenance: () -> Unit,
     val onDiscard: () -> Unit,
+    val onFridaEnabled: (Boolean) -> Unit = {},
+    val onFridaSave: (String) -> Unit = {},
+    val onFridaExport: () -> Unit = {},
 )
 
 /**

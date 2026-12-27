@@ -77,6 +77,9 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
             onDiscard = { if (!model.clear()) report(UiMessage(UiMessage.Kind.Attention, PatchMessages.DISCARD_BUSY)) },
+            onFridaEnabled = fridaVm::setEnabled,
+            onFridaSave = { text -> if (fridaVm.save(text)) report(UiMessage(UiMessage.Kind.Done, "Saved the Frida script.")) },
+            onFridaExport = { assembledSaver.launch("rifling-trace.js") },
         ),
         modifier = modifier,
     )
