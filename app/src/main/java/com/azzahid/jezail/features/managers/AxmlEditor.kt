@@ -236,6 +236,28 @@ internal object AxmlEditor {
      * entry and resource id are reused. Declaring a permission that is already declared, or dropping one that is not,
      * is refused. Dropping removes only an empty `<uses-permission>`; its strings stay in the pool, unused.
      */
+    /** True only when the compiled manifest contains the exact android:name permission declaration. */
+    fun hasPermission(manifest: ByteArray, name: String): Boolean {
+        require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it == '_' || it == '.') }) {
+            "Unsupported permission name"
+        }
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val chunks = readChunks(manifest)
+        val poolChunk = chunks.firstOrNull { it.type == POOL } ?: throw IllegalArgumentException("No string pool")
+        val pool = readPool(poolChunk.bytes)
+        val uri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+            ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
+        val ids = chunks.firstOrNull { it.type == RESOURCE_MAP }?.let { readMap(it.bytes) } ?: mutableListOf()
+        val nameIndex = (0 until minOf(ids.size, pool.strings.size)).firstOrNull {
+            ids[it] == NAME_ID && pool.text(it) == "name"
+        } ?: return false
+        return chunks.any { chunk ->
+            chunk.type == START_ELEMENT &&
+                pool.text(buffer(chunk.bytes).getInt(20)) == PERMISSION_ELEMENT &&
+                declaredName(chunk.bytes, uri, nameIndex, pool) == name
+        }
+    }
+
     fun setPermission(manifest: ByteArray, name: String, present: Boolean): ByteArray {
         require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it == '_' || it == '.') }) { "Unsupported permission name" }
         require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }

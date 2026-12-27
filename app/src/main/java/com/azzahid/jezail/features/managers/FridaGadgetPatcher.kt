@@ -87,9 +87,18 @@ internal object FridaGadgetPatcher {
         }) {
             "The patch set changes raw manifest bytes; Gadget injection cannot prove the selected Application declaration remains intact"
         }
-        val declaration = AxmlEditor.applicationDeclaration(
-            requireNotNull(manifestBytes) { "APK has no readable AndroidManifest.xml" }
-        )
+        val originalManifest = requireNotNull(manifestBytes) { "APK has no readable AndroidManifest.xml" }
+        val alreadyHasInternet = AxmlEditor.hasPermission(originalManifest, "android.permission.INTERNET")
+        val internetOps = bundle.patchSet.ops.filterIsInstance<PatchOp.SetManifestPermission>()
+            .filter { it.name == "android.permission.INTERNET" }
+        require(internetOps.size <= 1 && internetOps.none { alreadyHasInternet && it.present }) {
+            "The patch set conflicts with the target's INTERNET permission declaration"
+        }
+        val grantsInternet = if (alreadyHasInternet) internetOps.none { !it.present } else internetOps.singleOrNull()?.present == true
+        require(grantsInternet) {
+            "Frida Gadget listen mode requires android.permission.INTERNET. Add it as a manifestPermission operation in the patch set."
+        }
+        val declaration = AxmlEditor.applicationDeclaration(originalManifest)
         val declared = requireNotNull(declaration.className) {
             "The manifest does not declare a literal Application class; refusing to replace Android's default Application"
         }

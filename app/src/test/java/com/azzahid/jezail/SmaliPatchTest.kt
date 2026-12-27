@@ -222,8 +222,12 @@ class SmaliPatchTest {
             zip.write(ByteArray(128) { 7 })
             zip.closeEntry()
         }
+        val manifest = AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp")
         val base = PatchBundle(
-            PatchSet("base", "base patch", listOf(PatchOp.AddEntry("assets/base.txt", "c0"))),
+            PatchSet("base", "base patch", listOf(
+                PatchOp.AddEntry("assets/base.txt", "c0"),
+                PatchOp.SetManifestPermission(ApkPatcher.sha256(manifest), "android.permission.INTERNET", true),
+            )),
             mapOf("c0" to byteArrayOf(1)),
         )
         val gadget = File(dir, "libgadget.so").also { it.writeBytes(ByteArray(4096) { 9 }) }
