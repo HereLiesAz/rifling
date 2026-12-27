@@ -35,7 +35,7 @@ object AdaptiveIconPatchSetGenerator {
     private const val MAX_TABLE_BYTES = 8 * 1024 * 1024
     private val ICON_XML = Regex("res/(?:mipmap|drawable)-anydpi-v[0-9]+/[a-z0-9_]+\\.xml")
     private val RESOURCE_XML = Regex("res/(mipmap|drawable)(?:-[A-Za-z0-9+-]+)?/[a-z0-9_]+\\.xml")
-    private val DENSITIES = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+    val DENSITIES = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
 
     fun discover(apk: File): List<AdaptiveIconLayerCandidate> {
         val rasterPaths = ResourcePatchSetGenerator.discover(apk)
@@ -143,7 +143,7 @@ object AdaptiveIconPatchSetGenerator {
             buildJsonObject {
                 put("type", "add")
                 put("path", path)
-                put("content", Base64.encode(requireNotNull(replacements[path]) { "Missing adaptive-icon image for $density" }))
+                put("content", Base64.encode(requireNotNull(replacements[density]) { "Missing adaptive-icon image for $density" }))
             }
         }
         val updatedTable = table.getBytes()
