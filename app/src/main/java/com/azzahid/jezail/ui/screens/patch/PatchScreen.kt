@@ -26,11 +26,13 @@ import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
+import com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
 import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
 import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
 import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
+import com.azzahid.jezail.ui.model.ManifestActivityAliasTargetsUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -81,6 +83,7 @@ data class PatchActions(
     val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
     val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
     val onGenerateIntentFilter: (ManifestIntentFilterDraft) -> Unit = {},
+    val onGenerateActivityAlias: (ManifestActivityAliasDraft) -> Unit = {},
 )
 
 /**
@@ -128,6 +131,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         }
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
         item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
+        item { ManifestActivityAliasQuickEditorCard(state.apk?.selectionId, state.manifestActivityAliasTargets, actions.onGenerateActivityAlias) }
         item { ManifestIntentFilterQuickEditorCard(state.apk?.selectionId, state.manifestIntentFilterComponents, actions.onGenerateIntentFilter) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
         item { ResourceDensityFamilyCard(state.apk?.selectionId, state.resourceFamilies, actions.onChooseResourceFamily) }
@@ -377,6 +381,95 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
     }
 }
 
+
+@Composable
+private fun ManifestActivityAliasQuickEditorCard(
+    selectionId: String?, targets: ManifestActivityAliasTargetsUi?, onGenerate: (ManifestActivityAliasDraft) -> Unit,
+) {
+    var mode by remember(selectionId) { mutableStateOf("add") }
+    var aliasName by remember(selectionId, mode) { mutableStateOf("") }
+    var selectedAlias by remember(selectionId) { mutableStateOf("") }
+    var targetActivity by remember(selectionId) { mutableStateOf("") }
+    var enabled by remember(selectionId) { mutableStateOf(true) }
+    var exported by remember(selectionId) { mutableStateOf(false) }
+    var label by remember(selectionId) { mutableStateOf("") }
+    var permission by remember(selectionId) { mutableStateOf("") }
+    var error by remember(selectionId) { mutableStateOf<String?>(null) }
+    val activities = targets?.activities.orEmpty()
+    val aliases = targets?.aliases.orEmpty()
+    val activeAlias = aliases.firstOrNull { it == selectedAlias } ?: aliases.firstOrNull()
+    val effectiveName = if (mode == "add") aliasName else activeAlias.orEmpty()
+    if (mode != "add" && aliasName != effectiveName) aliasName = effectiveName
+    if (targetActivity.isBlank() && activities.isNotEmpty()) targetActivity = activities.first()
+    RiflingCard {
+        SectionHeader("Activity aliases")
+        Hint("Create an alias for an existing activity, update its target/visibility/label/permission, or remove the alias and its nested filters. Use the intent-filter editor below to add filters after creating an alias.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (targets == null) {
+            Hint("Manifest component discovery failed for this APK.")
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("add", "update", "remove").forEach { option ->
+                    TextButton(onClick = { mode = option; error = null }) {
+                        Text((if (mode == option) "● " else "") + option.uppercase())
+                    }
+                }
+            }
+            if (mode != "add") {
+                KeyValueRow("Existing aliases", aliases.size.toString())
+                aliases.take(30).forEach { alias ->
+                    TextButton(onClick = { selectedAlias = alias; aliasName = alias }) {
+                        Text((if (activeAlias == alias) "● " else "") + alias)
+                    }
+                }
+            }
+            if (mode == "add") {
+                ConveyField(value = aliasName, onValueChange = { aliasName = it }, label = "New alias class name")
+            } else {
+                KeyValueRow("Alias", effectiveName.ifBlank { "Select an alias" })
+            }
+            if (mode != "remove") {
+                KeyValueRow("Target activity", targetActivity.ifBlank { "Select an activity" })
+                activities.take(30).forEach { activity ->
+                    TextButton(onClick = { targetActivity = activity }) {
+                        Text((if (targetActivity == activity) "● " else "") + activity)
+                    }
+                }
+                com.azzahid.jezail.ui.components.SwitchRow(
+                    title = "Alias enabled", hint = "Controls whether Android can launch this alias.",
+                    checked = enabled, onCheckedChange = { enabled = it },
+                )
+                com.azzahid.jezail.ui.components.SwitchRow(
+                    title = "Exported", hint = "Controls whether other apps can launch the alias.",
+                    checked = exported, onCheckedChange = { exported = it },
+                )
+                ConveyField(value = label, onValueChange = { label = it }, label = "Optional label")
+                ConveyField(value = permission, onValueChange = { permission = it }, label = "Optional permission")
+            }
+            error?.let { Text(it, color = RiflingPalette.Danger, style = RiflingType.Caption) }
+            RiflingOffer(
+                purpose = "Generate activity-alias patch",
+                labels = OfferLabels("Prepare ${mode.uppercase()} alias"),
+                onInvoke = {
+                    val draft = if (mode == "remove") {
+                        ManifestActivityAliasDraft("remove", effectiveName)
+                    } else {
+                        ManifestActivityAliasDraft(
+                            mode, effectiveName, targetActivity, enabled, exported,
+                            label.trim().ifEmpty { null }, permission.trim().ifEmpty { null },
+                        )
+                    }
+                    runCatching { onGenerate(draft) }.onFailure { error = it.message ?: "Could not prepare activity-alias patch" }
+                },
+                blocked = effectiveName.isBlank() || (mode != "remove" && (activities.isEmpty() || targetActivity.isBlank())) ||
+                    (mode != "add" && aliases.isEmpty()),
+                fullWidth = true,
+            )
+            if (targets.activities.size > 30 || aliases.size > 30) Hint("Showing the first 30 targets in each list.")
+        }
+    }
+}
 
 @Composable
 private fun ManifestIntentFilterQuickEditorCard(
