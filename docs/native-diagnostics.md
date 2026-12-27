@@ -99,3 +99,10 @@ A `DiagnosticBackend` interface (`prepare`, `isReady`, `cancel`, `cleanup`) name
 goes through, independent of what captures. Today's only backend is a thin adapter over the sampler's existing
 methods (no behavior change); `DiagnosticRecorder.serviceDestroyed` now calls `backend.cleanup()` instead of `stop()`
 directly, though `cleanup()` still just calls `stop()`. `DiagnosticBackendTest` covers the contract with a fake.
+
+## Drawn flame graph
+
+The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
+shaded by depth only) above the existing text outline, both behind the same reveal toggle. `FlameGraphBounds.prune` bounds
+the tree first (depth, children per row, a minimum share of the total), folding anything cut into one grey remainder bar
+of the same combined width, so the drawn view never lays out an unbounded tree and never silently loses width.

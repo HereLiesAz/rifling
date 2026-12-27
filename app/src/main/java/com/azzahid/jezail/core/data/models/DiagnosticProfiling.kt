@@ -107,6 +107,33 @@ object DiagnosticProfileLabels {
  * first, with each frame's share of the root. Depth, children per frame and the smallest share shown are bounded so a
  * large profile stays readable; a line says how many lighter frames were left out. Weights are the import's units.
  */
+/**
+ * Bounds a flame tree to what a drawn flame graph can show in a reasonable space, so the UI never lays out an unbounded tree:
+ * the heaviest [maxChildren] children of every node (ties broken by label, same order as [FlameGraphText]), nothing below
+ * [minPercent] of the root's total weight, and nothing past [maxDepth]. Children removed either way are folded into one
+ * synthetic "remainder" child carrying their summed weight, so a row's visible width still adds up to its parent's: the bar
+ * never silently loses width. The returned tree has no more nodes than [maxDepth] x [maxChildren] bars wide at any row.
+ */
+object FlameGraphBounds {
+    const val REMAINDER_LABEL = "…"
+
+    fun prune(root: FlameNode, maxDepth: Int = 4, maxChildren: Int = 8, minPercent: Double = 1.0): FlameNode {
+        require(maxDepth in 1..16 && maxChildren in 1..50 && minPercent in 0.0..100.0)
+        val total = root.totalWeight.coerceAtLeast(1)
+        fun walk(node: FlameNode, depth: Int): FlameNode {
+            if (depth >= maxDepth || node.children.isEmpty()) return node.copy(children = emptyList())
+            val ordered = node.children.sortedWith(compareByDescending<FlameNode> { it.totalWeight }.thenBy { it.label })
+            val eligible = ordered.filter { it.totalWeight * 100.0 / total >= minPercent }
+            val shown = eligible.take(maxChildren)
+            val hiddenWeight = node.children.sumOf { it.totalWeight } - shown.sumOf { it.totalWeight }
+            val children = shown.map { walk(it, depth + 1) } +
+                if (hiddenWeight > 0) listOf(FlameNode(REMAINDER_LABEL, hiddenWeight, hiddenWeight, emptyList())) else emptyList()
+            return node.copy(children = children)
+        }
+        return walk(root, 0)
+    }
+}
+
 object FlameGraphText {
     const val MAX_LINES = 200
 
