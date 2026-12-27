@@ -176,9 +176,12 @@ internal object FridaGadgetAssets {
         val asset = assetFor(abi)
         require(header[0] == 0x7f.toByte() && header[1] == 'E'.code.toByte() &&
             header[2] == 'L'.code.toByte() && header[3] == 'F'.code.toByte()) { "Extracted Gadget has no ELF header" }
-        require((header[4].toInt() and 0xff) == asset.elfClass && (header[5].toInt() and 0xff) == 1) {
-            "Extracted Gadget has the wrong ELF class or byte order for $abi"
+        require((header[4].toInt() and 0xff) == asset.elfClass && (header[5].toInt() and 0xff) == 1 &&
+            (header[6].toInt() and 0xff) == 1) {
+            "Extracted Gadget has the wrong ELF class, byte order or version for $abi"
         }
+        val type = (header[16].toInt() and 0xff) or ((header[17].toInt() and 0xff) shl 8)
+        require(type == 3) { "Extracted Gadget is not an ELF shared object for $abi" }
         val machine = (header[18].toInt() and 0xff) or ((header[19].toInt() and 0xff) shl 8)
         require(machine == asset.machine) { "Extracted Gadget has the wrong ELF machine for $abi" }
     }
