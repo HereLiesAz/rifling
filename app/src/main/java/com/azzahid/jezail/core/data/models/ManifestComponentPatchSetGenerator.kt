@@ -52,13 +52,13 @@ internal object ManifestComponentPatchSetGenerator {
         require(changes.isNotEmpty()) { "Choose at least one component change" }
         require(changes.size <= PatchSet.MAX_OPS) { "Too many component changes" }
         val discovered = discover(apk)
-        val duplicateKeys = discovered.groupingBy { it.type to it.name }.eachCount().filterValues { it != 1 }.keys
-        require(duplicateKeys.isEmpty()) { "The manifest contains ambiguous component declarations" }
+        val counts = discovered.groupingBy { it.type to it.name }.eachCount()
         require(changes.map { it.type to it.name }.distinct().size == changes.size) { "A component may be changed only once" }
-        val byKey = discovered.associateBy { it.type to it.name }
         changes.forEach { change ->
-            require(change.type in setOf("activity", "service", "receiver", "provider")) { "Unsupported component type" }
-            val current = requireNotNull(byKey[change.type to change.name]) { "Choose a component discovered in the selected APK" }
+            require(change.type in setOf("activity", "service", "receiver", "provider", "activity-alias")) { "Unsupported component type" }
+            val key = change.type to change.name
+            require(counts[key] == 1) { "The requested component is missing or ambiguous: ${change.name}" }
+            val current = discovered.single { it.type to it.name == key }
             require(current.enabled != change.enabled) { "The component already has the requested enabled state: ${change.name}" }
         }
         val manifestSha = ManifestPatchSetGenerator.manifestSha256(apk)
