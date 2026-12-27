@@ -148,6 +148,17 @@ class AxmlEditorTest {
         )
     }
 
+    @Test fun `all four component kinds are discoverable`() {
+        val bytes = AxmlFixtures.manifestWithComponents(
+            "example.app.App", listOf(".HomeActivity"), listOf(".StoreProvider"),
+            services = listOf(".SyncService"), receivers = listOf(".BootReceiver"),
+        )
+        assertEquals(
+            setOf("activity", "service", "receiver", "provider"),
+            AxmlEditor.patchableComponentDeclarations(bytes).map { it.type }.toSet(),
+        )
+    }
+
     @Test fun `component enabled state is changed on the exact named declaration`() {
         val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), listOf("example.app.StoreProvider"))
         val edited = AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.HomeActivity", false)
