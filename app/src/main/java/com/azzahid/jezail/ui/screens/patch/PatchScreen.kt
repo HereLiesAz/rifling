@@ -79,7 +79,7 @@ data class PatchActions(
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
     val onChooseResourceImage: (String) -> Unit = {},
     val onChooseResourceFamily: (List<String>) -> Unit = {},
-    val onChooseAdaptiveIconLayer: (List<String>) -> Unit = {},
+    val onChooseAdaptiveIconLayer: (AdaptiveIconLayerUi) -> Unit = {},
     val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
     val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
     val onGenerateIntentFilter: (ManifestIntentFilterDraft) -> Unit = {},
@@ -608,7 +608,7 @@ private fun ManifestComponentQuickEditorCard(
 
 @Composable
 private fun AdaptiveIconLayerCard(
-    selectionId: String?, layers: List<AdaptiveIconLayerUi>, onChoose: (List<String>) -> Unit,
+    selectionId: String?, layers: List<AdaptiveIconLayerUi>, onChoose: (AdaptiveIconLayerUi) -> Unit,
 ) {
     var query by remember(selectionId) { mutableStateOf("") }
     val matches = layers.filter { it.label.contains(query, ignoreCase = true) }.take(20)
