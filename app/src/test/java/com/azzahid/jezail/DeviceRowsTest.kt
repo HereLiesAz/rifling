@@ -82,3 +82,11 @@ class CertRowsTest {
         assertEquals("Failed to parse: x", r[0].problem)
     }
 }
+
+class IntentFieldsTest {
+    @Test fun blankFieldsAreLeftOut() {
+        val s = com.azzahid.jezail.ui.model.ControlsUiState(action = " android.intent.action.VIEW ", pkg = "", data = "https://x")
+        assertEquals(mapOf("action" to "android.intent.action.VIEW", "data" to "https://x"), com.azzahid.jezail.ui.model.IntentFields.toMap(s))
+        assertTrue(com.azzahid.jezail.ui.model.IntentFields.toMap(com.azzahid.jezail.ui.model.ControlsUiState()).isEmpty())
+    }
+}

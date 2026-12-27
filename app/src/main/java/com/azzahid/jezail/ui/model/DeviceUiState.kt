@@ -8,6 +8,7 @@ enum class DeviceSection(val label: String) {
     Packages("Packages"),
     AppData("App data"),
     Certs("Certs"),
+    Controls("Controls"),
     Processes("Processes"),
     System("System"),
 }
@@ -181,3 +182,36 @@ data class AppDataUiState(
     val problem: String? = null,
     val done: String? = null,
 )
+
+enum class IntentKind(val label: String, val command: String) {
+    Activity("Activity", "am start"),
+    Broadcast("Broadcast", "am broadcast"),
+    Service("Service", "am startservice"),
+}
+
+data class ControlsUiState(
+    val text: String = "",
+    val clipboard: String = "",
+    val kind: IntentKind = IntentKind.Activity,
+    val action: String = "",
+    val pkg: String = "",
+    val cls: String = "",
+    val data: String = "",
+    val shot: ByteArray? = null,
+    val output: String = "",
+    val problem: String? = null,
+    val done: String? = null,
+) {
+    override fun equals(other: Any?) = other is ControlsUiState && copy(shot = null) == other.copy(shot = null) && (shot?.contentHashCode() == other.shot?.contentHashCode())
+    override fun hashCode() = copy(shot = null).toString().hashCode() * 31 + (shot?.contentHashCode() ?: 0)
+}
+
+object IntentFields {
+    /** The `intent` map the bridge's `buildAmCommand` takes: blank fields are left out, so an empty form builds nothing. */
+    fun toMap(s: ControlsUiState): Map<String, Any?> = buildMap {
+        s.action.trim().takeIf { it.isNotEmpty() }?.let { put("action", it) }
+        s.pkg.trim().takeIf { it.isNotEmpty() }?.let { put("package", it) }
+        s.cls.trim().takeIf { it.isNotEmpty() }?.let { put("class", it) }
+        s.data.trim().takeIf { it.isNotEmpty() }?.let { put("data", it) }
+    }
+}

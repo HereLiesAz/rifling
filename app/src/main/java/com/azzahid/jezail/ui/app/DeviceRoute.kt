@@ -16,6 +16,8 @@ import com.azzahid.jezail.ui.viewmodels.FilesViewModel
 import com.azzahid.jezail.ui.viewmodels.PackagesViewModel
 import com.azzahid.jezail.ui.viewmodels.AppDataViewModel
 import com.azzahid.jezail.ui.viewmodels.CertsViewModel
+import com.azzahid.jezail.ui.viewmodels.ControlsViewModel
+import com.azzahid.jezail.ui.screens.device.ControlsActions
 import com.azzahid.jezail.ui.screens.device.AppDataActions
 import com.azzahid.jezail.ui.screens.device.CertsActions
 import com.azzahid.jezail.ui.screens.device.PackagesActions
@@ -33,6 +35,8 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val dataState by data.state.collectAsState()
     val certs: CertsViewModel = viewModel()
     val certState by certs.state.collectAsState()
+    val controls: ControlsViewModel = viewModel()
+    val controlState by controls.state.collectAsState()
     val pickCert = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readNBytes(64 * 1024 + 1) } }.getOrNull()
@@ -57,6 +61,10 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     LaunchedEffect(dataState.done, dataState.problem) {
         dataState.done?.let { notice.done(it) }
         dataState.problem?.let { notice.problem(it) }
+    }
+    LaunchedEffect(controlState.done, controlState.problem) {
+        controlState.done?.let { notice.done(it) }
+        controlState.problem?.let { notice.problem(it) }
     }
     LaunchedEffect(certState.done, certState.problem) {
         certState.done?.let { notice.done(it) }
@@ -109,6 +117,12 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         ),
         certState,
         CertsActions(onScope = certs::setSystem, onInstall = { pickCert.launch(arrayOf("*/*")) }, onRemove = certs::remove),
+        controlState,
+        ControlsActions(
+            onEdit = controls::edit, onKey = controls::key, onType = controls::type, onReadClipboard = controls::readClipboard,
+            onWriteClipboard = controls::writeClipboard, onClearClipboard = controls::clearClipboard, onScreenshot = controls::screenshot,
+            onSendIntent = controls::sendIntent,
+        ),
         modifier,
     )
 }
