@@ -3,6 +3,9 @@ package com.azzahid.jezail.ui.viewmodels
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -18,6 +21,7 @@ import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator
+import com.azzahid.jezail.core.data.models.AdaptiveIconLayerCandidate
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import com.azzahid.jezail.core.data.models.ManifestActivityAliasPatchSetGenerator
@@ -323,6 +327,81 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                     bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
                     bundleError = null, bundleText = text,
                     notice = notice(UiMessage.Kind.Done, "Prepared the ${draft.mode} intent-filter operation for ${draft.componentName}. Review it before building."),
+                )
+            }
+        }
+
+    /** Replaces a vector-backed adaptive-icon layer with a newly registered five-density raster resource. */
+    fun generateAdaptiveIconLayerReplacement(layer: AdaptiveIconLayerUi, uri: Uri): Boolean =
+        run("Could not prepare the adaptive-icon replacement", task = PatchTaskKind.PatchSet) {
+            val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+            require(layer.isVector) { "The selected adaptive-icon layer is not vector-backed" }
+            val sourceBytes = checkNotNull(resolver().openInputStream(uri)).use {
+                readBounded(it, ResourcePatchSetGenerator.MAX_RESOURCE_BYTES.toLong())
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                bounds.outWidth.toLong() * bounds.outHeight <= MAX_RESOURCE_PIXELS) {
+                "The selected file is not a supported image or exceeds the 16-megapixel limit"
+            }
+            val mime = bounds.outMimeType
+            require(mime == "image/png" || mime == "image/webp") { "Choose a PNG or WebP image" }
+            var sampleSize = 1
+            while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > MAX_RESOURCE_DECODE_PIXELS) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, options)
+                ?: throw IllegalArgumentException("The selected image could not be decoded")
+            val extension = if (mime == "image/png") "png" else "webp"
+            val replacements = LinkedHashMap<String, ByteArray>()
+            try {
+                val scales = mapOf("mdpi" to 1f, "hdpi" to 1.5f, "xhdpi" to 2f, "xxhdpi" to 3f, "xxxhdpi" to 4f)
+                AdaptiveIconPatchSetGenerator.DENSITIES.forEach { density ->
+                    val size = (108 * scales.getValue(density)).toInt()
+                    val target = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    try {
+                        val scale = if (layer.layer == "background") {
+                            maxOf(size.toFloat() / source.width, size.toFloat() / source.height)
+                        } else {
+                            minOf(size.toFloat() / source.width, size.toFloat() / source.height)
+                        }
+                        val width = source.width * scale
+                        val height = source.height * scale
+                        val destination = RectF(
+                            (size - width) / 2f, (size - height) / 2f,
+                            (size + width) / 2f, (size + height) / 2f,
+                        )
+                        Canvas(target).drawBitmap(source, null, destination, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                        val output = ByteArrayOutputStream()
+                        val format = if (extension == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.WEBP
+                        require(target.compress(format, 100, output)) { "Could not encode the $density adaptive-icon image" }
+                        replacements[density] = output.toByteArray()
+                    } finally {
+                        target.recycle()
+                    }
+                }
+            } finally {
+                source.recycle()
+            }
+            val candidate = AdaptiveIconLayerCandidate(
+                layer.iconPath, layer.iconName, layer.layer, layer.resourceType, layer.resourceName,
+                layer.resourceId, layer.paths, layer.isVector,
+            )
+            val text = AdaptiveIconPatchSetGenerator.renderNewRasterLayer(input, candidate, extension, replacements)
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val bundle = PatchBundleReader.read(bytes)
+            discardBuild()
+            bundleBytes = bytes
+            _state.update {
+                it.copy(
+                    bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                    bundleError = null, bundleText = null,
+                    notice = notice(UiMessage.Kind.Done, "Prepared a new adaptive-icon raster layer with five density variants. Review the patch set before building."),
                 )
             }
         }
