@@ -320,7 +320,6 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                     require(sourceMime == expectedMime && bounds.outMimeType == expectedMime) {
                         "The replacement must match the PNG/WebP format of every density variant"
                     }
-                    val scaled = BitmapFactory.decodeByteArray(original, 0, original.size)?.let { it.recycle(); null }
                     val target = android.graphics.Bitmap.createScaledBitmap(source, bounds.outWidth, bounds.outHeight, true)
                     val output = ByteArrayOutputStream()
                     val format = if (expectedMime == "image/png") android.graphics.Bitmap.CompressFormat.PNG
