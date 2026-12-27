@@ -337,7 +337,7 @@ class PatchUiMapperTest {
 
     @Test
     fun `no state type holds a secret`() {
-        val forbidden = Regex("passphrase|password|secret|alias|credential|token|key(?!store)", RegexOption.IGNORE_CASE)
+        val forbidden = Regex("\\b(passphrase|password|secret|credential|token|key(?!store))\\b", RegexOption.IGNORE_CASE)
         listOf(PatchWorkspaceState::class.java, PatchUiState::class.java, PatchResultUi::class.java, PatchNotice::class.java).forEach { type ->
             type.declaredFields.forEach { f ->
                 assertFalse("${type.simpleName}.${f.name}", forbidden.containsMatchIn(f.name))

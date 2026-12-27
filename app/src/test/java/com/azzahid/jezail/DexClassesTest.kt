@@ -175,8 +175,9 @@ class DexClassesTest {
     @Test
     fun `an overlong class data header is refused`() {
         val bad = dex()
-        val offset = bad.size - 4
-        bad[offset] = 0x80.toByte(); bad[offset + 1] = 0x80.toByte(); bad[offset + 2] = 0x80.toByte(); bad[offset + 3] = 0x80.toByte()
+        val classDefs = ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).getInt(100)
+        val offset = ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).getInt(classDefs + 24)
+        repeat(6) { bad[offset + it] = 0x80.toByte() }
         assertThrows(IllegalArgumentException::class.java) { StaticArtifactReader.dexClasses(bad, "classes.dex", 10) }
     }
 

@@ -104,3 +104,10 @@ Patterns that cost time once. Review at session start.
 - Treat warnings separately from the actual failing diagnostics; use the Gradle task failure and unresolved symbols to identify the blocker rather than chasing every compiler-prefixed warning line.
 
 - Intent filters support the full set of common URI/MIME data matchers, including advanced path and scheme-specific-part patterns. Keep resource IDs explicit and add parser round-trip tests whenever extending the allowlist.
+
+
+## Test fixture serialization and encoded names
+- ARSCLib 1.4.0's mutable `TableBlock.bytes` view is not a reliable serialized resource-table fixture; use `TableBlock.getBytes()` when writing a fixture APK.
+- Binary XML UTF-8 string pools store UTF-16 character length and UTF-8 byte length separately. Fixtures must encode both lengths independently or Unicode names become unreadable and tests misdiagnose component matching.
+- Relative Android component names beginning with one dot (for example `.Shortcut`) are valid Java class names after package resolution. Validate the remainder, while rejecting empty segments and repeated/trailing dots.
+- Corrupt DEX encoded class data at the class_def_item's class_data_off, not at an arbitrary end-of-file offset; malformed-input tests must mutate the structure they claim to exercise.
