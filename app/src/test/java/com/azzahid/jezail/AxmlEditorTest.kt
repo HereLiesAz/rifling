@@ -136,6 +136,46 @@ class AxmlEditorTest {
         assertThrows(IllegalArgumentException::class.java) { AxmlEditor.setBoolean(badChunk, "application", "debuggable", true) }
     }
 
+    @Test fun `component declarations expose literal activities and providers with default enabled state`() {
+        val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), listOf("example.app.StoreProvider"))
+        val components = AxmlEditor.patchableComponentDeclarations(bytes)
+        assertEquals(
+            listOf(
+                AxmlEditor.PatchableManifestComponent("activity", "example.app.HomeActivity", true),
+                AxmlEditor.PatchableManifestComponent("provider", "example.app.StoreProvider", true),
+            ),
+            components,
+        )
+    }
+
+    @Test fun `component enabled state is changed on the exact named declaration`() {
+        val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), listOf("example.app.StoreProvider"))
+        val edited = AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.HomeActivity", false)
+        assertTrue(edited.inserted)
+        assertNull(edited.before)
+        val component = AxmlEditor.patchableComponentDeclarations(edited.bytes)
+            .single { it.type == "activity" }
+        assertFalse(component.enabled)
+        assertTrue(AxmlEditor.patchableComponentDeclarations(edited.bytes).single { it.type == "provider" }.enabled)
+        val again = AxmlEditor.setComponentEnabled(edited.bytes, "activity", "example.app.HomeActivity", true)
+        assertEquals(false, again.before)
+        assertFalse(again.inserted)
+        assertTrue(AxmlEditor.patchableComponentDeclarations(again.bytes).single { it.type == "activity" }.enabled)
+    }
+
+    @Test fun `component editor refuses missing ambiguous and unsupported targets`() {
+        val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity", "example.app.HomeActivity"), emptyList())
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.MissingActivity", false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.HomeActivity", false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setComponentEnabled(bytes, "application", "example.app.App", false)
+        }
+    }
+
     @Test fun `the input array is never modified`() {
         val before = manifest()
         val copy = before.copyOf()
