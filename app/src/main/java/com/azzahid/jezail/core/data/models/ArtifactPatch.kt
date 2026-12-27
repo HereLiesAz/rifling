@@ -266,7 +266,7 @@ data class PatchSet(
                     require(op.categories.size <= 32 && op.categories.distinct().size == op.categories.size &&
                         op.categories.all { it.length in 1..127 && it.matches(INTENT_VALUE) }) { "Invalid intent-filter categories" }
                     require(op.dataRules.size <= 16 && op.dataRules.distinct().size == op.dataRules.size) { "Invalid intent-filter data rules" }
-                    val allowedData = setOf("mimeType", "scheme", "host", "port", "path", "pathPrefix", "pathPattern")
+                    val allowedData = setOf("mimeType", "scheme", "host", "port", "path", "pathPrefix", "pathPattern", "schemeSpecificPart", "sspPrefix", "sspPattern", "pathAdvancedPattern", "pathSuffix", "sspAdvancedPattern", "sspSuffix")
                     op.dataRules.forEach { rule ->
                         require(rule.isNotEmpty() && rule.keys.all { it in allowedData } &&
                             rule.values.all { it.length in 1..127 && it.all { ch -> ch.code in 33..126 } }) {
