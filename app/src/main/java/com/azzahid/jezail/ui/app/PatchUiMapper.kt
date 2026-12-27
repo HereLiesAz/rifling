@@ -8,6 +8,12 @@ import com.azzahid.jezail.core.data.models.BuildEntryChangeKind
 import com.azzahid.jezail.core.data.models.PatchProvenance
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.ui.model.PatchResultUi
+import com.azzahid.jezail.ui.model.ManifestComponentUi
+import com.azzahid.jezail.ui.model.ResourceValueUi
+import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
+import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
+import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
+import com.azzahid.jezail.ui.model.ManifestActivityAliasTargetsUi
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.PatchSetUi
 import com.azzahid.jezail.ui.model.PatchUiState
@@ -31,6 +37,7 @@ data class PatchNotice(val seq: Long, val kind: UiMessage.Kind, val text: String
  */
 data class PatchWorkspaceState(
     val apkName: String? = null,
+    val apkSelectionId: String? = null,
     val bundle: PatchSetUi? = null,
     val bundleError: String? = null,
     /** The chosen patch-set document as text, when it is small enough to edit on screen; null otherwise. */
@@ -52,6 +59,12 @@ data class PatchWorkspaceState(
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
     val resourceCandidates: List<String> = emptyList(),
+    val manifestComponents: List<ManifestComponentUi> = emptyList(),
+    val resourceValues: List<ResourceValueUi> = emptyList(),
+    val resourceFamilies: List<ResourceDensityFamilyUi> = emptyList(),
+    val adaptiveIconLayers: List<AdaptiveIconLayerUi> = emptyList(),
+    val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),
+    val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -79,7 +92,7 @@ internal object PatchUiMapper {
     private const val MAX_PERMISSIONS = 5
 
     fun map(state: PatchWorkspaceState): PatchUiState = PatchUiState(
-        apk = state.apkName?.let(::PickedFile),
+        apk = state.apkName?.let { PickedFile(it, state.apkSelectionId.orEmpty()) },
         patchSet = state.bundle?.let { it.copy(description = clip(it.description, MAX_DESCRIPTION)) },
         patchSetError = state.bundleError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
         patchSetText = state.bundleText,
@@ -89,6 +102,12 @@ internal object PatchUiMapper {
         gadgetCandidates = state.gadgetCandidates,
         gadgetDiscoveryError = state.gadgetDiscoveryError?.let { clip(it, PatchMessages.MAX_MESSAGE) },
         resourceCandidates = state.resourceCandidates,
+        manifestComponents = state.manifestComponents,
+        resourceValues = state.resourceValues,
+        resourceFamilies = state.resourceFamilies,
+        adaptiveIconLayers = state.adaptiveIconLayers,
+        manifestIntentFilterComponents = state.manifestIntentFilterComponents,
+        manifestActivityAliasTargets = state.manifestActivityAliasTargets,
         keystore = state.keystoreName?.let(::PickedFile),
         working = state.building,
         error = state.error,

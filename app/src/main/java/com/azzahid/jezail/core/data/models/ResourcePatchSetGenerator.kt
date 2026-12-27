@@ -36,6 +36,66 @@ object ResourcePatchSetGenerator {
         candidates
     }
 
+    data class DensityFamily(val type: String, val name: String, val extension: String, val paths: List<String>) {
+        val label: String get() = "$type/$name.$extension (${paths.size} density variants)"
+    }
+
+    /** Groups only matching drawable/mipmap resources in distinct density buckets. */
+    fun discoverDensityFamilies(apk: File): List<DensityFamily> {
+        val densities = setOf("ldpi", "mdpi", "tvdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        val grouped = LinkedHashMap<Pair<String, String>, MutableList<Pair<String, String>>>()
+        discover(apk).forEach { path ->
+            val folder = path.substringAfter("res/").substringBefore('/')
+            val match = Regex("(mipmap|drawable)(?:-([a-z0-9-]+))?").matchEntire(folder) ?: return@forEach
+            val qualifier = match.groupValues[2]
+            if (qualifier.isNotEmpty() && qualifier !in densities) return@forEach
+            val file = path.substringAfterLast('/')
+            val name = file.substringBeforeLast('.')
+            val extension = file.substringAfterLast('.')
+            grouped.getOrPut(match.groupValues[1] to "$name.$extension") { mutableListOf() } += qualifier to path
+        }
+        return grouped.mapNotNull { (key, entries) ->
+            if (entries.map { it.first }.distinct().size < 2) return@mapNotNull null
+            DensityFamily(key.first, key.second.substringBeforeLast('.'), key.second.substringAfterLast('.'), entries.map { it.second }.sorted())
+        }.sortedBy { it.label }
+    }
+
+    /** Replace a complete density family in one hash-bound resources archive patch set. */
+    fun renderDensityFamily(apk: File, replacements: Map<String, ByteArray>): String {
+        require(replacements.size in 2..PatchSet.MAX_OPS) { "Choose a density family with at least two variants" }
+        val families = discoverDensityFamilies(apk)
+        val family = families.singleOrNull { it.paths.toSet() == replacements.keys }
+            ?: throw IllegalArgumentException("Choose one complete density family discovered in the selected APK")
+        var total = 0L
+        val operations = family.paths.sorted().map { path ->
+            val original = readOriginal(apk, path)
+            val replacement = requireNotNull(replacements[path]) { "A density replacement is missing: $path" }
+            require(replacement.size in 1..MAX_RESOURCE_BYTES) { "A replacement image is empty or exceeds 8 MiB" }
+            total += replacement.size
+            require(total <= MAX_RESOURCE_BYTES) { "The complete density family exceeds the 8 MiB replacement budget" }
+            buildJsonObject {
+                put("type", "replace")
+                put("path", path)
+                put("expectedSha256", sha256(original))
+                put("content", Base64.encode(replacement))
+            }
+        }
+        val root = buildJsonObject {
+            put("format", PatchBundleReader.FORMAT)
+            put("id", "native-density-family")
+            put("description", "Coordinated replacement of all existing density variants for one raster resource.")
+            put("ops", JsonArray(operations))
+        }
+        val text = root.toString()
+        require(text.toByteArray(Charsets.UTF_8).size <= PatchBundleReader.MAX_BYTES) {
+            "The generated density-family patch set exceeds the 16 MiB document limit"
+        }
+        val bundle = PatchBundleReader.read(text.toByteArray(Charsets.UTF_8))
+        require(bundle.patchSet.ops.size == replacements.size)
+        require(bundle.contents.size == replacements.size)
+        return text
+    }
+
     /** Read the exact existing entry, refusing duplicate names and expansion beyond the resource cap. */
     fun readOriginal(apk: File, path: String): ByteArray = ZipFile(apk).use { zip ->
         require(path.matches(RESOURCE_PATH)) { "Only existing PNG and WebP drawable/mipmap resources can be replaced" }

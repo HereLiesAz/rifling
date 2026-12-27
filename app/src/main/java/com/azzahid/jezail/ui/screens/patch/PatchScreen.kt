@@ -23,6 +23,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
+import com.azzahid.jezail.core.data.models.ResourceValueCandidate
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
+import com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
+import com.azzahid.jezail.ui.model.ManifestComponentUi
+import com.azzahid.jezail.ui.model.ResourceValueUi
+import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
+import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
+import com.azzahid.jezail.ui.model.ManifestIntentFilterComponentUi
+import com.azzahid.jezail.ui.model.ManifestActivityAliasTargetsUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -68,6 +78,12 @@ data class PatchActions(
     val onUseSuggestedPatchSet: () -> Unit = {},
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
     val onChooseResourceImage: (String) -> Unit = {},
+    val onChooseResourceFamily: (List<String>) -> Unit = {},
+    val onChooseAdaptiveIconLayer: (AdaptiveIconLayerUi) -> Unit = {},
+    val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
+    val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
+    val onGenerateIntentFilter: (ManifestIntentFilterDraft) -> Unit = {},
+    val onGenerateActivityAlias: (ManifestActivityAliasDraft) -> Unit = {},
 )
 
 /**
@@ -114,7 +130,13 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
             }
         }
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
+        item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
+        item { ManifestActivityAliasQuickEditorCard(state.apk?.selectionId, state.manifestActivityAliasTargets, actions.onGenerateActivityAlias) }
+        item { ManifestIntentFilterQuickEditorCard(state.apk?.selectionId, state.manifestIntentFilterComponents, actions.onGenerateIntentFilter) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
+        item { ResourceDensityFamilyCard(state.apk?.selectionId, state.resourceFamilies, actions.onChooseResourceFamily) }
+        item { AdaptiveIconLayerCard(state.apk?.selectionId, state.adaptiveIconLayers, actions.onChooseAdaptiveIconLayer) }
+        item { ResourceValueQuickEditorCard(state.apk?.selectionId, state.resourceValues, actions.onGenerateResourceValue) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
         item {
@@ -361,6 +383,328 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
 
 
 @Composable
+private fun ManifestActivityAliasQuickEditorCard(
+    selectionId: String?, targets: ManifestActivityAliasTargetsUi?, onGenerate: (ManifestActivityAliasDraft) -> Unit,
+) {
+    var mode by remember(selectionId) { mutableStateOf("add") }
+    var aliasName by remember(selectionId, mode) { mutableStateOf("") }
+    var selectedAlias by remember(selectionId) { mutableStateOf("") }
+    var targetActivity by remember(selectionId) { mutableStateOf("") }
+    var enabled by remember(selectionId) { mutableStateOf(true) }
+    var exported by remember(selectionId) { mutableStateOf(false) }
+    var label by remember(selectionId) { mutableStateOf("") }
+    var permission by remember(selectionId) { mutableStateOf("") }
+    var error by remember(selectionId) { mutableStateOf<String?>(null) }
+    val activities = targets?.activities.orEmpty()
+    val aliases = targets?.aliases.orEmpty()
+    val activeAlias = aliases.firstOrNull { it == selectedAlias } ?: aliases.firstOrNull()
+    val effectiveName = if (mode == "add") aliasName else activeAlias.orEmpty()
+    val effectiveTargetActivity = targetActivity.ifBlank { activities.firstOrNull().orEmpty() }
+    RiflingCard {
+        SectionHeader("Activity aliases")
+        Hint("Create an alias for an existing activity, update its target/visibility/label/permission, or remove the alias and its nested filters. Use the intent-filter editor below to add filters after creating an alias.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (targets == null) {
+            Hint("Manifest component discovery failed for this APK.")
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("add", "update", "remove").forEach { option ->
+                    TextButton(onClick = { mode = option; error = null }) {
+                        Text((if (mode == option) "● " else "") + option.uppercase())
+                    }
+                }
+            }
+            if (mode != "add") {
+                KeyValueRow("Existing aliases", aliases.size.toString())
+                aliases.take(30).forEach { alias ->
+                    TextButton(onClick = { selectedAlias = alias; aliasName = alias }) {
+                        Text((if (activeAlias == alias) "● " else "") + alias)
+                    }
+                }
+            }
+            if (mode == "add") {
+                ConveyField(value = aliasName, onValueChange = { aliasName = it }, label = "New alias class name")
+            } else {
+                KeyValueRow("Alias", effectiveName.ifBlank { "Select an alias" })
+            }
+            if (mode != "remove") {
+                KeyValueRow("Target activity", effectiveTargetActivity.ifBlank { "Select an activity" })
+                activities.take(30).forEach { activity ->
+                    TextButton(onClick = { targetActivity = activity }) {
+                        Text((if (effectiveTargetActivity == activity) "● " else "") + activity)
+                    }
+                }
+                com.azzahid.jezail.ui.components.SwitchRow(
+                    title = "Alias enabled", hint = "Controls whether Android can launch this alias.",
+                    checked = enabled, onCheckedChange = { enabled = it },
+                )
+                com.azzahid.jezail.ui.components.SwitchRow(
+                    title = "Exported", hint = "Controls whether other apps can launch the alias.",
+                    checked = exported, onCheckedChange = { exported = it },
+                )
+                ConveyField(value = label, onValueChange = { label = it }, label = "Optional label")
+                ConveyField(value = permission, onValueChange = { permission = it }, label = "Optional permission")
+            }
+            error?.let { Text(it, color = RiflingPalette.Danger, style = RiflingType.Caption) }
+            RiflingOffer(
+                purpose = "Generate activity-alias patch",
+                labels = OfferLabels("Prepare ${mode.uppercase()} alias"),
+                onInvoke = {
+                    val draft = if (mode == "remove") {
+                        ManifestActivityAliasDraft("remove", effectiveName)
+                    } else {
+                        ManifestActivityAliasDraft(
+                            mode, effectiveName, effectiveTargetActivity, enabled, exported,
+                            label.trim().ifEmpty { null }, permission.trim().ifEmpty { null },
+                        )
+                    }
+                    runCatching { onGenerate(draft) }.onFailure { error = it.message ?: "Could not prepare activity-alias patch" }
+                },
+                blocked = effectiveName.isBlank() || (mode != "remove" && (activities.isEmpty() || effectiveTargetActivity.isBlank())) ||
+                    (mode != "add" && aliases.isEmpty()),
+                fullWidth = true,
+            )
+            if (targets.activities.size > 30 || aliases.size > 30) Hint("Showing the first 30 targets in each list.")
+        }
+    }
+}
+
+@Composable
+private fun ManifestIntentFilterQuickEditorCard(
+    selectionId: String?, components: List<ManifestIntentFilterComponentUi>,
+    onGenerate: (ManifestIntentFilterDraft) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    var selectedKey by remember(selectionId) { mutableStateOf("") }
+    val matches = components.filter { it.key.contains(query, ignoreCase = true) }.take(30)
+    val selected = components.firstOrNull { it.key == selectedKey } ?: matches.firstOrNull()
+    var mode by remember(selectionId, selected?.key) { mutableStateOf("add") }
+    var filterIndex by remember(selectionId, selected?.key) { mutableStateOf(0) }
+    var actionsText by remember(selectionId, selected?.key) { mutableStateOf("android.intent.action.VIEW") }
+    var categoriesText by remember(selectionId, selected?.key) { mutableStateOf("android.intent.category.DEFAULT") }
+    var dataText by remember(selectionId, selected?.key) { mutableStateOf("scheme=https;host=example.com") }
+    var error by remember(selectionId, selected?.key) { mutableStateOf<String?>(null) }
+    RiflingCard {
+        SectionHeader("Intent filters")
+        Hint("Add, replace or remove an exact intent-filter on an existing activity, alias, service, receiver or provider. Actions and categories are comma-separated; each data rule is one line of semicolon-separated key=value pairs.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (components.isEmpty()) {
+            Hint("No unambiguous literal manifest components were found.")
+        } else {
+            KeyValueRow("Components", components.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find a manifest component")
+            matches.forEach { component ->
+                TextButton(onClick = { selectedKey = component.key }) {
+                    Text((if (selected?.key == component.key) "● " else "") + component.key + " · ${component.filterCount} filter(s)", style = RiflingType.Caption)
+                }
+            }
+            selected?.let { component ->
+                KeyValueRow("Selected component", component.key)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("add", "replace", "remove").forEach { option ->
+                        TextButton(
+                            onClick = { mode = option; error = null },
+                            enabled = option == "add" || component.filterCount > 0,
+                        ) { Text((if (mode == option) "● " else "") + option.uppercase()) }
+                    }
+                }
+                if (mode == "add") {
+                    KeyValueRow("New filter index", component.filterCount.toString())
+                } else {
+                    KeyValueRow("Existing filters", component.filterCount.toString())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (0 until component.filterCount).forEach { index ->
+                            TextButton(onClick = { filterIndex = index }) {
+                                Text((if (filterIndex == index) "● " else "") + "Filter $index")
+                            }
+                        }
+                    }
+                }
+                if (mode != "remove") {
+                    ConveyField(value = actionsText, onValueChange = { actionsText = it }, label = "Actions (comma-separated)")
+                    ConveyField(value = categoriesText, onValueChange = { categoriesText = it }, label = "Categories (comma-separated)")
+                    com.azzahid.jezail.ui.components.RiflingTextArea(
+                        dataText, { dataText = it }, label = "Data rules (one per line)", minHeight = 100.dp, maxLength = 2_000,
+                    )
+                }
+                error?.let { Text(it, color = RiflingPalette.Danger, style = RiflingType.Caption) }
+                RiflingOffer(
+                    purpose = "Generate manifest intent-filter patch",
+                    labels = OfferLabels("Prepare ${mode.uppercase()} filter"),
+                    onInvoke = {
+                        runCatching {
+                            fun splitValues(value: String) = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                            val dataRules = if (mode == "remove") emptyList() else dataText.lineSequence().map { it.trim() }
+                                .filter { it.isNotEmpty() }.map { line ->
+                                    line.split(';').associate { pair ->
+                                        val equals = pair.indexOf('=')
+                                        require(equals in 1 until pair.lastIndex) { "Use key=value pairs separated by semicolons." }
+                                        pair.substring(0, equals).trim() to pair.substring(equals + 1).trim()
+                                    }
+                                }.toList()
+                            ManifestIntentFilterDraft(
+                                component.type, component.name, if (mode == "add") component.filterCount else filterIndex, mode,
+                                if (mode == "remove") emptyList() else splitValues(actionsText),
+                                if (mode == "remove") emptyList() else splitValues(categoriesText),
+                                dataRules,
+                            )
+                        }.onSuccess { onGenerate(it); error = null }
+                            .onFailure { error = it.message ?: "Invalid intent-filter values" }
+                    },
+                    blocked = mode != "add" && (component.filterCount == 0 || filterIndex !in 0 until component.filterCount),
+                    fullWidth = true,
+                )
+            }
+            if (matches.isEmpty()) Hint("No components match that search.")
+            if (components.size > matches.size) Hint("Showing up to 30 components. Narrow the search to find a specific target.")
+        }
+    }
+}
+
+@Composable
+private fun ManifestComponentQuickEditorCard(
+    apkName: String?, selectionId: String?, components: List<ManifestComponentUi>,
+    onGenerate: (List<ManifestComponentEnabledDraft>) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    var desired by remember(selectionId, components) { mutableStateOf(components.associate { (it.type to it.name) to it.enabled }) }
+    val visible = components.filter { "${it.type} ${it.name}".contains(query, ignoreCase = true) }.take(200)
+    RiflingCard {
+        SectionHeader("Manifest components")
+        Hint("Enable or disable an existing activity, activity alias, service, broadcast receiver or content provider. Only unique, literal declarations are editable. Exported access and intent filters are left unchanged.")
+        if (apkName == null) {
+            Hint("Choose an APK first.")
+        } else if (components.isEmpty()) {
+            Hint("No supported literal component declarations were found, or the compiled manifest could not be parsed.")
+        } else {
+            KeyValueRow("Discovered components", components.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Filter component names")
+            visible.forEach { component ->
+                val key = component.type to component.name
+                com.azzahid.jezail.ui.components.SwitchRow(
+                    title = component.name,
+                    hint = "${component.type} · ${if (component.enabled) "enabled" else "disabled"} in source APK",
+                    checked = desired[key] ?: component.enabled,
+                    onCheckedChange = { checked -> desired = desired + (key to checked) },
+                )
+            }
+            if (components.size > visible.size) Hint("Showing ${visible.size} matching entries. Filter to find others.")
+            val changes = components.mapNotNull { component ->
+                val target = desired[component.type to component.name] ?: component.enabled
+                if (target == component.enabled) null else ManifestComponentEnabledDraft(component.type, component.name, target)
+            }
+            RiflingOffer(
+                purpose = "Generate component enabled-state changes",
+                labels = OfferLabels("Generate ${changes.size} component change(s)"),
+                onInvoke = { onGenerate(changes) },
+                blocked = changes.isEmpty(),
+                fullWidth = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveIconLayerCard(
+    selectionId: String?, layers: List<AdaptiveIconLayerUi>, onChoose: (AdaptiveIconLayerUi) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    val matches = layers.filter { it.label.contains(query, ignoreCase = true) }.take(20)
+    RiflingCard {
+        SectionHeader("Adaptive icon layers")
+        Hint("Finds existing adaptive-icon XML and resolves foreground/background/monochrome references. Raster layers can be replaced in place; vector layers can be replaced by adding a new five-density raster resource and redirecting the XML reference.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (layers.isEmpty()) {
+            Hint("No supported raster or vector adaptive-icon layers were found. Color-only backgrounds remain editable in the compiled color editor.")
+        } else {
+            KeyValueRow("Editable layers", layers.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find an adaptive icon layer")
+            matches.forEach { layer ->
+                TextButton(onClick = { onChoose(layer) }) {
+                    Text(layer.label + if (layer.isVector) " · vector, create raster replacement" else " · " + layer.paths.size + " image file(s)", style = RiflingType.Caption)
+                }
+            }
+            if (matches.isEmpty()) Hint("No adaptive icon layers match that search.")
+        }
+    }
+}
+
+@Composable
+private fun ResourceDensityFamilyCard(
+    selectionId: String?, families: List<ResourceDensityFamilyUi>, onChoose: (List<String>) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    val matches = families.filter { it.label.contains(query, ignoreCase = true) }.take(20)
+    RiflingCard {
+        SectionHeader("Density variant families")
+        Hint("Choose one matching drawable/mipmap family. The selected image is resized to each existing density's exact pixel dimensions, encoded in the original format, and patched as one operation set.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (families.isEmpty()) {
+            Hint("No multi-density raster families were found.")
+        } else {
+            KeyValueRow("Families found", families.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find a density family")
+            matches.forEach { family ->
+                TextButton(onClick = { onChoose(family.paths) }) {
+                    Text(family.label + " · " + family.paths.joinToString { it.substringAfter("res/").substringBefore('/') }, style = RiflingType.Caption)
+                }
+            }
+            if (matches.isEmpty()) Hint("No density families match that search.")
+            if (families.size > matches.size) Hint("Showing up to 20 families. Narrow the search to find a specific resource.")
+        }
+    }
+}
+
+@Composable
+private fun ResourceValueQuickEditorCard(
+    selectionId: String?, candidates: List<ResourceValueUi>,
+    onGenerate: (ResourceValueCandidate, String) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    var selectedKey by remember(selectionId) { mutableStateOf("") }
+    val matches = candidates.filter { it.key.contains(query, ignoreCase = true) }.take(30)
+    val selected = candidates.firstOrNull { it.key == selectedKey } ?: matches.firstOrNull() ?: candidates.firstOrNull()
+    var replacement by remember(selectionId, selected?.key) { mutableStateOf(selected?.value.orEmpty()) }
+    RiflingCard {
+        SectionHeader("Compiled strings and colors")
+        Hint("Edit a plain string or literal ARGB8 color in resources.arsc. The selected configuration keeps its resource ID and qualifiers; styled strings, references and other color encodings are excluded.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (candidates.isEmpty()) {
+            Hint("No editable literal string or color resource values were found.")
+        } else {
+            KeyValueRow("Discovered values", candidates.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find a string or color resource")
+            matches.forEach { candidate ->
+                TextButton(onClick = { selectedKey = candidate.key }) {
+                    Text(
+                        (if (selected?.key == candidate.key) "● " else "") + candidate.key + " · " + candidate.value.take(64),
+                        style = RiflingType.Caption,
+                    )
+                }
+            }
+            if (matches.isEmpty()) Hint("No resource values match that search.")
+            selected?.let { candidate ->
+                KeyValueRow("Selected", candidate.key)
+                ConveyField(value = replacement, onValueChange = { replacement = it }, label = if (candidate.type == "color") "New color (#RGB / #ARGB / #RRGGBB / #AARRGGBB)" else "New string value")
+                RiflingOffer(
+                    purpose = "Generate compiled resource-table edit",
+                    labels = OfferLabels("Prepare ${candidate.type} edit"),
+                    onInvoke = { onGenerate(ResourceValueCandidate(candidate.packageName, candidate.type, candidate.name, candidate.qualifiers, candidate.value), replacement) },
+                    blocked = replacement.isBlank() || replacement == candidate.value || matches.isEmpty(),
+                    fullWidth = true,
+                )
+            }
+            if (candidates.size > matches.size) Hint("Showing up to 30 matching values. Narrow the search to find a specific resource.")
+        }
+    }
+}
+
+@Composable
 private fun ResourceQuickEditorCard(apkName: String?, candidates: List<String>, onChooseImage: (String) -> Unit) {
     var selected by remember(apkName, candidates) { mutableStateOf(candidates.firstOrNull().orEmpty()) }
     var query by remember(apkName) { mutableStateOf("") }
@@ -368,7 +712,7 @@ private fun ResourceQuickEditorCard(apkName: String?, candidates: List<String>, 
     val matches = candidates.filter { it.contains(query, ignoreCase = true) }.take(100)
     RiflingCard {
         SectionHeader("Icon and image resources")
-        Hint("Replace an existing PNG or WebP drawable/mipmap entry. The replacement must match the original format and pixel dimensions. Adaptive-icon XML and resource-table edits are not included in this first editor.")
+        Hint("Replace an existing PNG or WebP drawable/mipmap entry. The replacement must match the original format and pixel dimensions. Adaptive-icon layer selection and compiled string/color edits have separate native editors below.")
         if (apkName == null) {
             Hint("Choose an APK first.")
         } else if (candidates.isEmpty()) {

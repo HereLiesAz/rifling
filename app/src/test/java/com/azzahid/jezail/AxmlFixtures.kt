@@ -105,13 +105,22 @@ internal object AxmlFixtures {
     }
 
     /** A compiled manifest with a custom Application, Activity declarations and ContentProvider declarations. */
-    fun manifestWithComponents(applicationClass: String, activities: List<String>, providers: List<String>): ByteArray {
+    fun manifestWithComponents(
+        applicationClass: String, activities: List<String>, providers: List<String>,
+        services: List<String> = emptyList(), receivers: List<String> = emptyList(), activityAliases: List<String> = emptyList(),
+    ): ByteArray {
         val activityStart = 13
         val providerStart = activityStart + activities.size
+        val aliasTag = providerStart + providers.size
+        val serviceTag = aliasTag + 1
+        val receiverTag = serviceTag + 1
+        val serviceStart = receiverTag + 1
+        val receiverStart = serviceStart + services.size
+        val aliasStart = receiverStart + receivers.size
         val strings = listOf(
             "label", "allowBackup", "name", "android", ns, "manifest", "application", "package",
             "example.app", "App", applicationClass, "activity", "provider",
-        ) + activities + providers
+        ) + activities + providers + listOf("activity-alias", "service", "receiver") + services + receivers + activityAliases
         val body = Out()
         body.bytes(pool(strings))
         body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID, AxmlEditor.NAME_ID)))
@@ -126,8 +135,75 @@ internal object AxmlFixtures {
             body.bytes(startElement(12, attr(4, 2, providerStart + i, 3, providerStart + i)))
             body.bytes(endElement(12))
         }
+        services.forEachIndexed { i, _ ->
+            body.bytes(startElement(serviceTag, attr(4, 2, serviceStart + i, 3, serviceStart + i)))
+            body.bytes(endElement(serviceTag))
+        }
+        activityAliases.forEachIndexed { i, _ ->
+            body.bytes(startElement(aliasTag, attr(4, 2, aliasStart + i, 3, aliasStart + i)))
+            body.bytes(endElement(aliasTag))
+        }
+        receivers.forEachIndexed { i, _ ->
+            body.bytes(startElement(receiverTag, attr(4, 2, receiverStart + i, 3, receiverStart + i)))
+            body.bytes(endElement(receiverTag))
+        }
         body.bytes(endElement(6)); body.bytes(endElement(5))
         body.bytes(node(0x101) { u32(3); u32(4) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
+    /** Binary manifest with one existing activity intent-filter and action/category/data children. */
+    fun manifestWithIntentFilter(): ByteArray {
+        val strings = listOf(
+            "label", "allowBackup", "name", "scheme", "host", "android", ns,
+            "manifest", "application", "package", "example.app", "App", "example.app.App",
+            "activity", "example.app.HomeActivity", "intent-filter", "action", "category", "data",
+            "android.intent.action.MAIN", "android.intent.category.LAUNCHER", "https", "example.com",
+        )
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID, AxmlEditor.NAME_ID, 0x01010027, 0x01010028)))
+        body.bytes(node(0x100) { u32(5); u32(6) })
+        body.bytes(startElement(7, attr(-1, 9, 10, 3, 10)))
+        body.bytes(startElement(8, attr(6, 0, 11, 3, 11), attr(6, 1, -1, 0x12, 0)))
+        body.bytes(startElement(13, attr(6, 2, 14, 3, 14)))
+        body.bytes(startElement(15))
+        body.bytes(startElement(16, attr(6, 2, 19, 3, 19))); body.bytes(endElement(16))
+        body.bytes(startElement(17, attr(6, 2, 20, 3, 20))); body.bytes(endElement(17))
+        body.bytes(startElement(18, attr(6, 3, 21, 3, 21), attr(6, 4, 22, 3, 22))); body.bytes(endElement(18))
+        body.bytes(endElement(15)); body.bytes(endElement(13))
+        body.bytes(endElement(8)); body.bytes(endElement(7))
+        body.bytes(node(0x101) { u32(5); u32(6) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
+    /** Minimal compiled vector drawable resource. */
+    fun vectorDrawable(): ByteArray {
+        val strings = listOf("vector")
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(startElement(0))
+        body.bytes(endElement(0))
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
+    /** Binary adaptive-icon XML with resource-backed background and foreground layers. */
+    fun adaptiveIconWithLayers(backgroundResourceId: Int, foregroundResourceId: Int): ByteArray {
+        val strings = listOf("drawable", "android", ns, "adaptive-icon", "background", "foreground")
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(0x01010119)))
+        body.bytes(node(0x100) { u32(1); u32(2) })
+        body.bytes(startElement(3))
+        body.bytes(startElement(4, attr(2, 0, -1, 0x01, backgroundResourceId)))
+        body.bytes(endElement(4))
+        body.bytes(startElement(5, attr(2, 0, -1, 0x01, foregroundResourceId)))
+        body.bytes(endElement(5))
+        body.bytes(endElement(3))
+        body.bytes(node(0x101) { u32(1); u32(2) })
         val all = body.toByteArray()
         return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
     }

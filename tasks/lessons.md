@@ -72,3 +72,35 @@ Patterns that cost time once. Review at session start.
 ## Kotlin test source imports
 - When a test is in a different package from its production model, import every referenced model type explicitly. A file existing in main source does not make it visible to a test in another package.
 - Treat warnings separately from the actual failing diagnostics; use the Gradle task failure and unresolved symbols to identify the blocker rather than chasing every compiler-prefixed warning line.
+
+## Manifest component editing
+- Resolve component names from the compiled manifest package and literal `android:name`; never edit by list position or tag alone. A manifest may declare duplicate component tags, so require one exact (type, resolved name) match before changing it.
+- `android:enabled` defaults to true when absent. If it is resource-backed or otherwise not a literal boolean, omit the component rather than presenting an assumed state or overwriting an unresolved reference.
+- Keep component enablement separate from `android:exported`, permission and intent-filter editing. These have different security consequences and need their own explicit operations and validation.
+
+## Resource replacement
+- A ZIP entry replacement is not a complete Android resource editor. Restrict the first native UI to existing raster entries with unique archive paths, same image format and identical dimensions; keep resource-table, XML and density-family editing explicitly separate.
+- Hash the original uncompressed ZIP entry and re-check it in the patch engine immediately before replacement. Never trust a path or fingerprint supplied by UI state alone.
+
+## Compiled Android resource tables
+- Use the pinned ARSCLib version already declared in the version catalog; verify exact public API signatures against that version before adding code.
+- Resource edits must target one resource ID and one exact ResConfig qualifier. Never update every variant implicitly when the UI selected one.
+- Preserve string styling and reference types by excluding them from literal string editors. For colors, accept only typed literal color values and retain the selected resource configuration.
+- A resources.arsc rewrite replaces the entire ZIP entry, so bind it to the original uncompressed SHA-256 and validate the generated table through the same strict patch bundle reader.
+
+
+## Compose editor state and artifact identity
+- Key draft state to the selected artifact's stable selection identity, not its display name or equal-looking discovered contents. Two different APKs can share both a filename and a component list.
+- When adding an identity key to a composable, verify every call site and the function signature together; a partially threaded key can leave stale state or create a compile-time arity mismatch.
+
+
+## Pinned ARSCLib API compatibility
+- The published ARSCLib 1.4.0 artifact does not expose the newer `DataType` / `getDataAs*` / `setDataAs*` API. Use the pinned version's `ValueType`, `Entry.getResValue()`, `ValueItem.getValueAsString()`, `ValueItem.getData()` and `Entry.setValueAsString()` APIs; verify every mutation method against CI before treating the editor as usable.
+- Do not silently widen color support across ARGB/RGB and 4/8-bit encodings. Preserve the exact value type or explicitly limit the editor to the type its serializer supports.
+
+
+## Kotlin test source imports
+- When a test is in a different package from its production model, import every referenced model type explicitly. A file existing in main source does not make it visible to a test in another package.
+- Treat warnings separately from the actual failing diagnostics; use the Gradle task failure and unresolved symbols to identify the blocker rather than chasing every compiler-prefixed warning line.
+
+- Intent filters support the full set of common URI/MIME data matchers, including advanced path and scheme-specific-part patterns. Keep resource IDs explicit and add parser round-trip tests whenever extending the allowlist.

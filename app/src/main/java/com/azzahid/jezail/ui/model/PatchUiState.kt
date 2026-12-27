@@ -3,10 +3,30 @@ package com.azzahid.jezail.ui.model
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 
 /** A chosen input file. */
-data class PickedFile(val name: String)
+data class PickedFile(val name: String, val selectionId: String = java.util.UUID.randomUUID().toString())
 
 /** A patch set that was read and passed strict validation. */
 data class PatchSetUi(val id: String, val operations: Int, val description: String)
+
+data class ManifestComponentUi(val type: String, val name: String, val enabled: Boolean)
+
+data class ManifestActivityAliasTargetsUi(val activities: List<String>, val aliases: List<String>)
+
+data class ManifestIntentFilterComponentUi(val type: String, val name: String, val filterCount: Int) {
+    val key: String get() = "$type $name"
+}
+
+data class AdaptiveIconLayerUi(val iconPath: String, val iconName: String, val layer: String, val resourceType: String, val resourceName: String, val resourceId: Int, val paths: List<String>, val isVector: Boolean) {
+    val label: String get() = "$iconName · $layer · $resourceType/$resourceName"
+}
+
+data class ResourceDensityFamilyUi(val type: String, val name: String, val extension: String, val paths: List<String>) {
+    val label: String get() = "$type/$name.$extension (${paths.size} variants)"
+}
+
+data class ResourceValueUi(val packageName: String, val type: String, val name: String, val qualifiers: String, val value: String) {
+    val key: String get() = "$packageName:$type/$name [$qualifiers]"
+}
 
 /** What a successful build produced. Hashes are for reproducing and auditing, so they are shown in full, in monospace. */
 data class PatchResultUi(
@@ -48,6 +68,12 @@ data class PatchUiState(
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
     val resourceCandidates: List<String> = emptyList(),
+    val manifestComponents: List<ManifestComponentUi> = emptyList(),
+    val resourceValues: List<ResourceValueUi> = emptyList(),
+    val resourceFamilies: List<ResourceDensityFamilyUi> = emptyList(),
+    val adaptiveIconLayers: List<AdaptiveIconLayerUi> = emptyList(),
+    val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),
+    val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */
