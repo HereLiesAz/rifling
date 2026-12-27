@@ -70,6 +70,39 @@ class AxmlEditorTest {
         return result
     }
 
+    @Test fun `activity aliases can be added updated and removed without losing target components`() {
+        val original = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".Main"), emptyList())
+        val added = AxmlEditor.setActivityAlias(
+            original, "add", ".Shortcut", ".Main", enabled = true, exported = true,
+            label = "Shortcut", permission = "example.permission.LAUNCH",
+        )
+        val alias = AxmlEditor.patchableComponentDeclarations(added.bytes).single { it.type == "activity-alias" }
+        assertEquals("example.app.Shortcut", alias.name)
+        assertTrue(alias.enabled)
+        val updated = AxmlEditor.setActivityAlias(
+            added.bytes, "update", "example.app.Shortcut", "example.app.Main", enabled = false, exported = false,
+            label = "Updated shortcut", permission = "example.permission.UPDATED",
+        )
+        val changed = AxmlEditor.patchableComponentDeclarations(updated.bytes)
+        assertTrue(changed.any { it.type == "activity" && it.name == "example.app.Main" })
+        assertFalse(changed.single { it.type == "activity-alias" }.enabled)
+        val removed = AxmlEditor.setActivityAlias(
+            updated.bytes, "remove", "example.app.Shortcut", null, null, null, null, null,
+        )
+        assertTrue(AxmlEditor.patchableComponentDeclarations(removed.bytes).none { it.type == "activity-alias" })
+        assertTrue(AxmlEditor.patchableComponentDeclarations(removed.bytes).any { it.type == "activity" })
+    }
+
+    @Test fun `activity alias creation rejects missing and ambiguous targets`() {
+        val original = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".Main", "example.app.Main"), emptyList())
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setActivityAlias(original, "add", ".Shortcut", ".Missing", null, null, null, null)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setActivityAlias(original, "add", ".Shortcut", ".Main", null, null, null, null)
+        }
+    }
+
     @Test fun `intent filters can be appended replaced and removed on an exact component`() {
         val original = AxmlFixtures.manifestWithIntentFilter()
         val added = AxmlEditor.setIntentFilter(
