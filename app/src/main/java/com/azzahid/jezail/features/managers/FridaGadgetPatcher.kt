@@ -10,18 +10,19 @@ import java.io.File
 import java.io.InputStream
 import java.util.zip.ZipFile
 
-/** Explicit, fail-closed request to add Gadget to one manifest-declared Application class and selected target ABIs. */
+/** Explicit, fail-closed request to add Gadget to a manifest-declared Application and selected lifecycle classes/ABIs. */
 internal data class FridaGadgetRequest(
     val applicationClass: String,
     val abis: Set<String>,
     val cacheRoot: File,
     val settings: FridaGadgetSettings = FridaGadgetSettings(),
+    val hooks: Set<FridaLifecycleHook> = emptySet(),
     val onProgress: (String, Float?) -> Unit = { _, _ -> },
 )
 
 /**
- * Converts a normal patch bundle into one that also injects Gadget. The caller must explicitly name the hook class and
- * ABIs. This path does not rewrite the manifest or replace the Application class; unsupported startup hierarchies fail.
+ * Converts a normal patch bundle into one that also injects Gadget. The caller explicitly names the manifest Application,
+ * selected lifecycle hooks and ABIs. The complete hierarchy is resolved across DEX files before any class is changed.
  */
 internal object FridaGadgetPatcher {
     private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
@@ -114,13 +115,12 @@ internal object FridaGadgetPatcher {
             "Selected hook class does not match the manifest Application declaration"
         }
 
-        val definitions = dexEntries.mapNotNull { (name, bytes) ->
+        val definitions = dexEntries.flatMap { (name, bytes) ->
             val dex = DexBackedDexFile(Opcodes.forApi(DexSmali.apiLevelFor(bytes)), bytes)
-            if (dex.classes.any { it.type == descriptor }) name to bytes else null
-        }
-        require(definitions.size == 1) {
-            if (definitions.isEmpty()) "The manifest Application class is not present in the target DEX files"
-            else "The manifest Application class is defined in more than one DEX"
+            dex.classes.map { it.type to name }
+        }.groupBy({ it.first }, { it.second })
+        require(definitions[descriptor]?.size == 1) {
+            "The manifest Application class is missing or duplicated across the target DEX files"
         }
         if (nativeAbis.isNotEmpty()) {
             require(selectedAbis.all { it in nativeAbis }) {
@@ -128,16 +128,37 @@ internal object FridaGadgetPatcher {
             }
         }
 
-        val (dexName, originalDex) = definitions.single()
-        val injectedDex = DexSmali.injectApplicationAttachBaseContext(originalDex, descriptor).bytes
+        val selectedHooks = request.hooks.ifEmpty {
+            setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, descriptor))
+        }
+        val declaredComponents = AxmlEditor.componentDeclarations(originalManifest)
+        selectedHooks.forEach { hook ->
+            when (hook.kind) {
+                FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE,
+                FridaLifecycleHook.Kind.ACTIVITY_ON_START,
+                FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME -> require(hook.classDescriptor in declaredComponents.activities) {
+                    "Selected Activity hook class is not declared by the target manifest: ${hook.classDescriptor}"
+                }
+                FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE -> require(hook.classDescriptor in declaredComponents.providers) {
+                    "Selected ContentProvider hook class is not declared by the target manifest: ${hook.classDescriptor}"
+                }
+                else -> require(hook.classDescriptor == descriptor) {
+                    "Application lifecycle hooks must target the manifest-declared Application class"
+                }
+            }
+        }
+        val injectedDexes = FridaLifecycleInjector.validateAndInject(dexEntries, selectedHooks)
         val ops = bundle.patchSet.ops.toMutableList()
         val contents = bundle.contents.toMutableMap()
-        require(ops.none { it.path == dexName }) {
-            "The patch set already changes $dexName; combine the DEX edits before enabling Gadget"
+        injectedDexes.forEach { (dexName, injectedDex) ->
+            val originalDex = dexEntries.single { it.first == dexName }.second
+            require(ops.none { it.path == dexName }) {
+                "The patch set already changes $dexName; combine the DEX edits before enabling Gadget"
+            }
+            val dexContentId = "frida_gadget_dex_${dexName.replace('.', '_')}"
+            contents[dexContentId] = injectedDex
+            ops += PatchOp.ReplaceEntry(dexName, ApkPatcher.sha256(originalDex), dexContentId)
         }
-        val dexContentId = "frida_gadget_dex"
-        contents[dexContentId] = injectedDex
-        ops += PatchOp.ReplaceEntry(dexName, ApkPatcher.sha256(originalDex), dexContentId)
 
         val config = FridaGadgetConfig.generate(request.settings)
         selectedAbis.forEachIndexed { index, abi ->

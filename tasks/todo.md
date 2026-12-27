@@ -389,3 +389,16 @@ The earlier capture-suggestion note declined persistent Gadget injection as out 
 
 ### Results review
 The production patch path now downloads only selected pinned release assets, verifies archive hashes and ELF architecture through FridaGadgetAssets, injects Gadget loading into an explicitly selected manifest Application class, creates companion config entries, packages native libraries with 16 KiB alignment, and records version/hook/ABI/archive digests in provenance. The first supported hook is intentionally limited to a direct android.app.Application subclass. The target must declare android.permission.INTERNET or add it through the selected patch set. Regression tests were added but no CI or device result has been observed; the feature is not marked complete. Binaries remain release-hosted only, not bundled in the app repository.
+
+
+## Frida Gadget lifecycle expansion (2026-12-27)
+
+- [x] Add six selectable lifecycle hook definitions: Application attachBaseContext/onCreate, Activity onCreate/onStart/onResume, ContentProvider onCreate.
+- [x] Resolve app-defined superclass chains across all target DEX files; reject duplicate class definitions, missing selected classes, cycles and incompatible framework ancestry.
+- [x] Inject into multiple DEX files without replacing the manifest Application class or changing class superclasses.
+- [x] Validate Activity and ContentProvider targets against compiled manifest declarations, including activity-alias targetActivity.
+- [x] Add regression coverage for indirect Application inheritance, cross-DEX resolution, discovery and all six hook types.
+- [ ] Replace manual Activity/ContentProvider class entry with a candidate picker backed by lifecycle discovery.
+- [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
+- [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
+- Status: implementation staged on feature branch; test execution and device validation remain pending.

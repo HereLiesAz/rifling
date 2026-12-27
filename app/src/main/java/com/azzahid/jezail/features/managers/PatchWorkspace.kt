@@ -44,6 +44,7 @@ internal object PatchWorkspace {
         val provenance = if (gadget == null) baseProvenance else baseProvenance.copy(
             notes = baseProvenance.notes + buildList {
                 add("Frida Gadget ${FridaGadgetAssets.VERSION} was injected into ${gadget.applicationClass}.")
+                add("Selected lifecycle hooks: ${gadget.hooks.map { it.kind.name + "@" + it.classDescriptor }.sorted().joinToString(", ").ifEmpty { "Application.attachBaseContext@" + gadget.applicationClass }}.")
                 add("Selected Gadget ABIs: ${gadget.abis.sorted().joinToString(", ")}.")
                 gadget.abis.sorted().forEach { abi ->
                     add("Frida Gadget ${abi} release archive SHA-256: ${FridaGadgetAssets.assetFor(abi).sha256}.")

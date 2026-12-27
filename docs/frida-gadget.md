@@ -32,7 +32,7 @@ Rifling downloads Frida Gadget 17.32.3 from the dedicated [Rifling release](http
 
 ## Injection point selection
 
-The patch screen requires the operator to enter the fully qualified class name declared by the target manifest, explicitly select the attachBaseContext hook, and select target ABIs. The build verifies that this class is present in exactly one DEX. The current supported hook is attachBaseContext(Context) on a class that directly extends android.app.Application: if the method exists, Gadget loading is inserted immediately after its single direct superclass call, which must be the first executable instruction and must not be covered by exception handlers; otherwise Rifling adds an override that calls the superclass before loading Gadget. Existing method instructions and the superclass call are preserved. An indirect Application hierarchy, unresolved/resource-based manifest class, missing class, duplicate definition, or ambiguous/missing superclass call is refused. Rifling does not register or replace an Application class and does not currently offer ContentProvider or Activity hooks.
+The patch screen requires the operator to enter the fully qualified class name declared by the target manifest, select one or more lifecycle hooks, and select target ABIs. Activity and ContentProvider hooks also require their target class names. The build resolves the selected classes through the complete APK DEX inventory, including indirect custom Application base classes and cross-DEX superclass definitions. If a selected method is inherited, Rifling adds an override that delegates to the immediate superclass before loading Gadget. Existing methods are retained; the load is inserted after a safe leading superclass call, or at method entry when no direct call is present. Methods with exception handlers or ambiguous control flow are refused. Rifling does not register or replace an Application class.
 
 ## Patch compatibility
 
@@ -43,9 +43,27 @@ The Gadget addition is a new patch operation/version. Existing patch format v1 s
 
 When enabled in the Patch workspace, Gadget acquisition runs during the build. The operator explicitly supplies the manifest Application class and ABI selection. If the APK already contains native libraries, every selected ABI must be evidenced by a native-library path in the APK; if no native libraries are present, the explicit selection is still required. Existing Gadget destination paths and conflicts with patch-set DEX edits are refused.
 
-The injector changes the target DEX, adds libgadget.so and the JSON companion for each selected ABI, and records the hook class, version, selected ABIs and pinned archive digests in the provenance notes. Added .so entries are stored and 16 KiB aligned; APK signing preserves that alignment. The input APK is never modified. The integration has regression tests, but they are not considered verified until CI reports a passing run. Device validation remains pending.
+The injector changes each DEX that contains a selected lifecycle class, adds libgadget.so and the JSON companion for each selected ABI, and records selected lifecycle hooks, version, selected ABIs and pinned archive digests in the provenance notes. Added .so entries are stored and 16 KiB aligned; APK signing preserves that alignment. The input APK is never modified. The integration has regression tests, but they are not considered verified until CI reports a passing run. Device validation remains pending.
 
 
 ## Required Android permission
 
 The Gadget listener opens a local network socket. The target must declare android.permission.INTERNET already, or the supplied patch set must add it with a manifestPermission operation. Rifling refuses Gadget injection if the resulting permission state would not include INTERNET, and it refuses raw manifest replacement while Gadget injection is enabled.
+
+
+## Lifecycle hook selection
+
+The patch screen offers six explicit hook types:
+
+- `Application.attachBaseContext(Context)`
+- `Application.onCreate()`
+- `Activity.onCreate(Bundle)`
+- `Activity.onStart()`
+- `Activity.onResume()`
+- `ContentProvider.onCreate()`
+
+The manifest-declared Application class is entered separately. Activity and ContentProvider hooks require their fully qualified class names. The build confirms that Activity targets are declared in the compiled manifest (including `activity-alias` target classes) and Provider targets are declared as providers. It also confirms that each selected class exists exactly once in the APK and reaches the required Android framework type through its full app-defined superclass chain, even when parent classes live in another DEX. Duplicate definitions, missing parents, cycles and incompatible ancestry are refused.
+
+If a selected lifecycle method is inherited, Rifling adds an override that delegates to the immediate superclass before loading Gadget. Existing methods are retained. Injection follows a unique leading `invoke-super` call when present; otherwise it occurs at method entry. Methods with exception handlers, inaccessible declarations or ambiguous superclass control flow are refused. The boolean result of an inherited `ContentProvider.onCreate()` is preserved. Framework classes and the manifest Application declaration are never replaced.
+
+The current UI uses explicit class-name fields for Activity and Provider targets. Candidate discovery and hierarchy validation run against the DEX inventory during the build; a dedicated candidate picker is still pending.

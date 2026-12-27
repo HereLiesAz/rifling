@@ -40,3 +40,11 @@ Patterns that cost time once. Review at session start.
 
 ## Smali register accounting
 - For an instance method, DEX registerCount includes both local registers and parameter words (including the receiver). When adding a local to a method declared with .registers, increment the total and use the previous total minus parameter words as the new local v-register. Test both .locals and .registers forms; do not infer local count from the declaration alone.
+
+
+## Lifecycle injection and multidex
+- Resolve every selected class's superclass chain against the complete DEX inventory before editing; never assume the immediate parent is a framework type or that related classes share one DEX.
+- Keep injection operations grouped by the DEX that defines each class, and retain the original DEX path and hash for each replacement.
+- Test both discovered candidates and explicit selection validation; a class can inherit a lifecycle method without declaring it, so the injector must add a delegating override that calls its immediate superclass.
+- A lifecycle hook must not be reported as discovered merely because its class name resembles an Android component; prove ancestry from DEX class metadata.
+- Preserve non-void lifecycle superclass results: ContentProvider.onCreate() returns boolean, so keep its move-result adjacent to invoke-super and return that exact value after Gadget loading.

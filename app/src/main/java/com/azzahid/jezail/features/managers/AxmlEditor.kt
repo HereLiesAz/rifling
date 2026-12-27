@@ -225,6 +225,52 @@ internal object AxmlEditor {
         val appName = attribute(applicationElement.bytes, "name", androidUri)
         return ApplicationDeclaration(packageName, appName.second, appName.first)
     }
+    data class ManifestComponents(val activities: Set<String>, val providers: Set<String>)
+
+    /** Resolve literal Activity and ContentProvider class names from the compiled manifest. */
+    fun componentDeclarations(manifest: ByteArray): ManifestComponents {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val androidUri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+
+        fun attribute(element: ByteArray, name: String): String? {
+            val b = buffer(element)
+            val start = 16 + attributeStart(element)
+            val stride = b.getShort(26).toInt() and 0xffff
+            val count = b.getShort(28).toInt() and 0xffff
+            require(stride == ATTRIBUTE_BYTES && start + count * stride <= element.size) { "Unexpected manifest attribute layout" }
+            for (i in 0 until count) {
+                val at = start + i * stride
+                if (b.getInt(at) != androidUri || pool.text(b.getInt(at + 4)) != name) continue
+                if ((element[at + 15].toInt() and 255) != TYPE_STRING) return null
+                return pool.text(b.getInt(at + 16))
+            }
+            return null
+        }
+
+        fun resolve(name: String): String {
+            val qualified = when {
+                name.startsWith(".") -> packageName + name
+                '.' !in name -> "$packageName.$name"
+                else -> name
+            }
+            return "L" + qualified.replace('.', '/') + ";"
+        }
+
+        val activities = linkedSetOf<String>()
+        val providers = linkedSetOf<String>()
+        doc.chunks.filter { it.type == START_ELEMENT }.forEach { chunk ->
+            when (pool.text(buffer(chunk.bytes).getInt(20))) {
+                "activity" -> attribute(chunk.bytes, "name")?.let { activities += resolve(it) }
+                "activity-alias" -> attribute(chunk.bytes, "targetActivity")?.let { activities += resolve(it) }
+                "provider" -> attribute(chunk.bytes, "name")?.let { providers += resolve(it) }
+            }
+        }
+        return ManifestComponents(activities, providers)
+    }
+
     private const val PERMISSION_ELEMENT = "uses-permission"
     private const val START_ELEMENT_BYTES = 56
     private const val END_ELEMENT_BYTES = 24

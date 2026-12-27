@@ -13,6 +13,8 @@ import com.azzahid.jezail.features.managers.AxmlEditor
 import com.azzahid.jezail.features.managers.DexSmali
 import com.azzahid.jezail.features.managers.FridaGadgetPatcher
 import com.azzahid.jezail.features.managers.FridaGadgetRequest
+import com.azzahid.jezail.features.managers.FridaLifecycleHook
+import com.azzahid.jezail.features.managers.FridaLifecycleInjector
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -375,6 +377,167 @@ class SmaliPatchTest {
             good.dropLast(1) + ""","extra":1}""",
         )) {
             assertThrows(bad, IllegalArgumentException::class.java) { PatchBundleReader.read(doc(bad)) }
+        }
+    }
+
+    @Test fun `lifecycle discovery covers all six hooks and indirect Application inheritance`() {
+        val original = dex(
+            """
+                .class public Lp/App;
+                .super Lp/BaseApp;
+            """.trimIndent(),
+            """
+                .class public Lp/BaseApp;
+                .super Landroid/app/Application;
+            """.trimIndent(),
+            """
+                .class public Lp/MainActivity;
+                .super Landroid/app/Activity;
+            """.trimIndent(),
+            """
+                .class public Lp/AppProvider;
+                .super Landroid/content/ContentProvider;
+            """.trimIndent(),
+        )
+        val discovered = FridaLifecycleInjector.discover(listOf("classes.dex" to original))
+        assertEquals(8, discovered.size)
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT && it.classDescriptor == "Lp/App;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.APPLICATION_ON_CREATE && it.classDescriptor == "Lp/App;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE && it.classDescriptor == "Lp/MainActivity;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_START && it.classDescriptor == "Lp/MainActivity;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME && it.classDescriptor == "Lp/MainActivity;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE && it.classDescriptor == "Lp/AppProvider;" })
+    }
+
+    @Test fun `lifecycle injection resolves Application parents across dex files`() {
+        val baseDex = dex(
+            """
+                .class public Lp/BaseApp;
+                .super Landroid/app/Application;
+            """.trimIndent(),
+        )
+        val appDex = dex(
+            """
+                .class public Lp/App;
+                .super Lp/BaseApp;
+            """.trimIndent(),
+        )
+        val injected = FridaLifecycleInjector.validateAndInject(
+            listOf("classes.dex" to baseDex, "classes2.dex" to appDex),
+            setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, "Lp/App;")),
+        )
+        assertEquals(setOf("classes2.dex"), injected.keys)
+        val result = DexBackedDexFile(Opcodes.forApi(24), injected.getValue("classes2.dex"))
+        val app = result.classes.single { it.type == "Lp/App;" }
+        assertTrue(app.methods.any { it.name == "attachBaseContext" && it.parameterTypes.size == 1 })
+        assertEquals("Lp/BaseApp;", app.superclass)
+    }
+
+    @Test fun `all selected lifecycle methods are added without changing class hierarchy`() {
+        val original = dex(
+            """
+                .class public Lp/App;
+                .super Lp/BaseApp;
+            """.trimIndent(),
+            """
+                .class public Lp/BaseApp;
+                .super Landroid/app/Application;
+            """.trimIndent(),
+            """
+                .class public Lp/MainActivity;
+                .super Landroid/app/Activity;
+            """.trimIndent(),
+            """
+                .class public Lp/AppProvider;
+                .super Landroid/content/ContentProvider;
+            """.trimIndent(),
+        )
+        val hooks = setOf(
+            FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, "Lp/App;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ON_CREATE, "Lp/App;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE, "Lp/MainActivity;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_START, "Lp/MainActivity;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lp/MainActivity;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE, "Lp/AppProvider;"),
+        )
+        val patched = FridaLifecycleInjector.validateAndInject(listOf("classes.dex" to original), hooks).getValue("classes.dex")
+        val classes = DexBackedDexFile(Opcodes.forApi(24), patched).classes.associateBy { it.type }
+        assertEquals("Lp/BaseApp;", classes.getValue("Lp/App;").superclass)
+        assertEquals("Landroid/app/Activity;", classes.getValue("Lp/MainActivity;").superclass)
+        assertEquals("Landroid/content/ContentProvider;", classes.getValue("Lp/AppProvider;").superclass)
+        hooks.forEach { hook ->
+            assertTrue(classes.getValue(hook.classDescriptor).methods.any { it.name == hook.kind.methodName })
+        }
+        val providerInstructions = classes.getValue("Lp/AppProvider;").methods.single { it.name == "onCreate" }
+            .implementation!!.instructions.map { it.opcode.name }
+        assertTrue(providerInstructions.indexOf("INVOKE_SUPER") < providerInstructions.indexOf("MOVE_RESULT"))
+        assertTrue(providerInstructions.indexOf("MOVE_RESULT") < providerInstructions.indexOf("CONST_STRING"))
+        assertEquals("RETURN", providerInstructions.last())
+    }
+
+    @Test fun `lifecycle injection refuses a class outside the requested framework hierarchy`() {
+        val original = dex(".class public Lp/Unrelated;\n.super Ljava/lang/Object;")
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.validateAndInject(
+                listOf("classes.dex" to original),
+                setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lp/Unrelated;")),
+            )
+        }
+    }
+
+    @Test fun `lifecycle injection preserves an existing Activity override and superclass call`() {
+        val original = dex(
+            """
+                .class public Lp/MainActivity;
+                .super Landroid/app/Activity;
+                .method public onResume()V
+                    .locals 0
+                    invoke-super {p0}, Landroid/app/Activity;->onResume()V
+                    return-void
+                .end method
+            """.trimIndent(),
+        )
+        val patched = FridaLifecycleInjector.validateAndInject(
+            listOf("classes.dex" to original),
+            setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lp/MainActivity;")),
+        ).getValue("classes.dex")
+        val method = DexBackedDexFile(Opcodes.forApi(24), patched).classes.single().methods.single { it.name == "onResume" }
+        assertEquals(2, method.implementation!!.registerCount)
+    }
+
+    @Test fun `compiled manifest component declarations resolve class names`() {
+        val manifest = AxmlFixtures.manifestWithComponents(
+            "example.app.CustomApp",
+            listOf(".HomeActivity", "example.app.SettingsActivity"),
+            listOf(".StartupProvider"),
+        )
+        val components = AxmlEditor.componentDeclarations(manifest)
+        assertEquals(setOf("Lexample/app/HomeActivity;", "Lexample/app/SettingsActivity;"), components.activities)
+        assertEquals(setOf("Lexample/app/StartupProvider;"), components.providers)
+    }
+
+    @Test fun `lifecycle discovery rejects duplicate class definitions across dex files`() {
+        val first = dex(".class public Lp/App;\n.super Landroid/app/Application;")
+        val second = dex(".class public Lp/App;\n.super Landroid/app/Application;")
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.discover(listOf("classes.dex" to first, "classes2.dex" to second))
+        }
+    }
+
+    @Test fun `lifecycle selection refuses incomplete and cyclic custom hierarchies`() {
+        val incomplete = dex(".class public Lp/App;\n.super Lp/MissingBase;")
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.validateAndInject(
+                listOf("classes.dex" to incomplete),
+                setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ON_CREATE, "Lp/App;")),
+            )
+        }
+        val cyclic = dex(
+            ".class public Lp/A;\n.super Lp/B;",
+            ".class public Lp/B;\n.super Lp/A;",
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.discover(listOf("classes.dex" to cyclic))
         }
     }
 }

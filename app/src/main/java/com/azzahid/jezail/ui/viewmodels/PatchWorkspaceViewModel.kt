@@ -14,6 +14,7 @@ import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.features.managers.KeystoreSigner
 import com.azzahid.jezail.features.managers.PatchBuild
 import com.azzahid.jezail.features.managers.FridaGadgetRequest
+import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.features.managers.PatchWorkspace
 import com.azzahid.jezail.features.managers.SplitApkMerger
 import com.azzahid.jezail.ui.app.DocumentTooLargeException
@@ -333,7 +334,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
      * The caller hands over the passphrase array; it is cleared here whatever happens. Neither it nor the alias is stored, logged or
      * audited, and no message built from a failure contains them.
      */
-    fun build(passphrase: CharArray, alias: String, gadgetApplicationClass: String? = null, gadgetAbis: Set<String> = emptySet()) {
+    fun build(passphrase: CharArray, alias: String, gadgetApplicationClass: String? = null, gadgetAbis: Set<String> = emptySet(), gadgetHooks: Set<FridaLifecycleHook> = emptySet()) {
         val input = apk
         val bundle = bundleBytes
         val key = keystore
@@ -355,6 +356,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                     FridaGadgetRequest(
                         applicationClass = selectedApplication,
                         abis = gadgetAbis,
+                        hooks = gadgetHooks,
                         cacheRoot = File(getApplication<Application>().cacheDir, "frida-gadget-cache"),
                         onProgress = ::progress,
                     )
