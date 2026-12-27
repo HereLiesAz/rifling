@@ -13,7 +13,7 @@ import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
-import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
+import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator\nimport com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
 import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
@@ -30,7 +30,7 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
-import com.azzahid.jezail.ui.model.ManifestComponentUi
+import com.azzahid.jezail.ui.model.ManifestComponentUi\nimport com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.PatchTaskKind
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.UiMessage
@@ -238,11 +238,11 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         val discovery = runCatching { FridaGadgetPatcher.discoverCandidates(target) }
         _state.update {
             it.copy(
-                apkName = label,
+                apkName = label,\n                apkSelectionId = java.util.UUID.randomUUID().toString(),
                 gadgetApplicationClass = discovery.getOrNull()?.applicationClass,
                 gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
                 gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
-                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),
+                resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),\n                resourceValues = runCatching { ResourceTablePatchSetGenerator.discover(target).map { ResourceValueUi(it.packageName, it.type, it.name, it.qualifiers, it.value) } }.getOrDefault(emptyList()),
                 manifestComponents = runCatching { ManifestComponentPatchSetGenerator.discover(target).map { ManifestComponentUi(it.type, it.name, it.enabled) } }.getOrDefault(emptyList()),
             )
         }
@@ -286,6 +286,29 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             )
         }
     }
+
+    /** Creates a hash-bound resources.arsc replacement for one exact string or color configuration. */
+    fun generateResourceValuePatchSet(candidate: ResourceValueCandidate, replacement: String): Boolean =
+        run("Could not prepare the resource value edit", task = PatchTaskKind.PatchSet) {
+            val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+            val known = _state.value.resourceValues.any {
+                it.packageName == candidate.packageName && it.type == candidate.type && it.name == candidate.name &&
+                    it.qualifiers == candidate.qualifiers && it.value == candidate.value
+            }
+            require(known) { "Choose a resource value discovered in the selected APK" }
+            val text = ResourceTablePatchSetGenerator.render(input, candidate, replacement)
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val bundle = PatchBundleReader.read(bytes)
+            discardBuild()
+            bundleBytes = bytes
+            _state.update {
+                it.copy(
+                    bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                    bundleError = null, bundleText = null,
+                    notice = notice(UiMessage.Kind.Done, "Prepared a compiled resource-table edit for ${candidate.key}. Review it before building."),
+                )
+            }
+        }
 
     /** Creates a hash-bound replacement for one existing PNG/WebP drawable or mipmap resource. */
     fun generateResourceReplacement(path: String, uri: Uri): Boolean = run("Could not prepare the resource replacement", task = PatchTaskKind.PatchSet) {
