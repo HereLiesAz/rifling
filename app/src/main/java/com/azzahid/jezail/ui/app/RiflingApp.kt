@@ -20,7 +20,7 @@ import com.azzahid.jezail.ui.model.Destination
 import com.azzahid.jezail.ui.model.UiMessage
 
 /**
- * The whole app: the shell and the five destinations. The selected destination survives rotation and process death. Each destination
+ * The whole app: the shell and the six destinations. The selected destination survives rotation and process death. Each destination
  * is a route that owns its view model and reports its one message at a time through [onMessage]; the shell shows that message in
  * the notice slot at the top. Only the selected destination is composed, so only its Heroic action exists on screen.
  *
@@ -63,6 +63,7 @@ fun RiflingApp(initial: Destination = Destination.Bridge) {
             Destination.Bridge -> BridgeRoute(onMessage = report, modifier = Modifier)
             Destination.Record -> RecordRoute(onMessage = report, modifier = Modifier)
             Destination.Patch -> PatchRoute(onMessage = report, modifier = Modifier)
+            Destination.Device -> DeviceRoute(onMessage = report, modifier = Modifier)
             Destination.Assistant -> AssistantRoute(onMessage = report, modifier = Modifier)
             Destination.Settings -> SettingsRoute(onMessage = report, modifier = Modifier)
         }

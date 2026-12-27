@@ -296,3 +296,16 @@ Written 2026-12-14, mid-implementation. Status is by evidence, not by effort.
 ## UI redesign
 
 Separate plan, approved and implemented (see `tasks/ui-redesign.md` for the decisions): the five-destination shell and screens ship; deep links from notifications, the export receipt and the licence list are not done.
+
+## Native parity with the bridge's web interface
+
+Request: everything the web interface shows is also in the app. Decision: a sixth destination, **Device**, built in slices; each slice reads through the same manager code the bridge routes call.
+
+- [x] 1 Device info and stats, logs, processes, system (props, env, proxy, DNS), SELinux toggle (`DeviceRowsTest`)
+- [ ] 2 Files (list, read, write, rename, mkdir, chmod/chown/chgrp, upload, download)
+- [ ] 3 Packages (list, details, launch, stop, uninstall, backup, permissions, clear data/cache, signatures)
+- [ ] 4 App data (shared prefs, databases) and certificates
+- [ ] 5 Controls (keys, text, clipboard, screenshot, intents, AppOps)
+- [ ] 6 ADB and Frida controls; screen mirror and terminal (websocket features)
+
+Not verified on a device. Slice 1 is JVM-tested for the row mapping only; the screens have not been rendered.

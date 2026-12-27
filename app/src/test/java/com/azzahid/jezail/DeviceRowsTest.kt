@@ -1,0 +1,31 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.ui.model.DeviceRows
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeviceRowsTest {
+    @Test fun flattensNestedMapsWithDottedNames() {
+        val rows = DeviceRows.flatten(mapOf("a" to 1, "b" to mapOf("c" to "x", "d" to null)))
+        assertEquals(listOf("a" to "1", "b.c" to "x", "b.d" to "—"), rows)
+    }
+
+    @Test fun flattensListsWithIndexes() {
+        val rows = DeviceRows.flatten(mapOf("abis" to listOf("arm64", "x86"), "mounts" to listOf(mapOf("p" to "/data"))))
+        assertEquals(listOf("abis[0]" to "arm64", "abis[1]" to "x86", "mounts[0].p" to "/data"), rows)
+    }
+
+    @Test fun processesDropRowsWithoutPidAndSortByMemory() {
+        val rows = DeviceRows.processes(
+            listOf(
+                mapOf("pid" to 1, "user" to "root", "name" to "init", "rss" to 100L),
+                mapOf("user" to "x", "name" to "nopid"),
+                mapOf("pid" to 7, "user" to "u0_a1", "name" to "app", "rss" to 900L),
+                mapOf("pid" to 9, "user" to "root", "name" to "unknown"),
+            ),
+        )
+        assertEquals(listOf(7, 1, 9), rows.map { it.pid })
+        assertTrue(rows.none { it.name == "nopid" })
+    }
+}

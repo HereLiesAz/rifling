@@ -1,10 +1,11 @@
 package com.azzahid.jezail.ui.model
 
-/** The five top-level screens, in navigation-bar order. [label] is the visible and spoken name. */
+/** The six top-level screens, in navigation-bar order. [label] is the visible and spoken name. */
 enum class Destination(val label: String) {
     Bridge("Bridge"),
     Record("Record"),
     Patch("Patch"),
+    Device("Device"),
     Assistant("Assistant"),
     Settings("Settings"),
 }

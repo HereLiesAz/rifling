@@ -1,0 +1,131 @@
+package com.azzahid.jezail.ui.screens.device
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.azzahid.jezail.ui.components.Hint
+import com.azzahid.jezail.ui.components.KeyValueRow
+import com.azzahid.jezail.ui.components.MonoText
+import com.azzahid.jezail.ui.components.OfferLabels
+import com.azzahid.jezail.ui.components.RiflingCard
+import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.SectionHeader
+import com.azzahid.jezail.ui.design.RiflingType
+import com.azzahid.jezail.ui.model.DeviceSection
+import com.azzahid.jezail.ui.model.DeviceUiState
+import com.azzahid.jezail.ui.model.LogBuffer
+import compose.conveyance.foundation.ConveyChip
+import compose.conveyance.foundation.ConveyField
+
+data class DeviceActions(
+    val onSection: (DeviceSection) -> Unit,
+    val onRefresh: () -> Unit,
+    val onBuffer: (LogBuffer) -> Unit,
+    val onFilter: (String) -> Unit,
+    val onClearLogs: () -> Unit,
+    val onKill: (Int) -> Unit,
+    val onSelinux: (Boolean) -> Unit,
+    val onCopy: (label: String, text: String) -> Unit,
+)
+
+/**
+ * Device: what the bridge's web interface shows about the phone, in the app. One section at a time; the Heroic action is Refresh, the
+ * only one on this screen. Destructive actions (clear logs, stop a process, SELinux) live inside their own section, not here.
+ */
+@Composable
+fun DeviceScreen(state: DeviceUiState, actions: DeviceActions, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DeviceSection.entries.forEach { s ->
+                    ConveyChip(label = { Text(s.label, style = RiflingType.Caption) }, selected = s == state.section, onClick = { actions.onSection(s) })
+                }
+            }
+        }
+        item {
+            RiflingOffer(
+                if (state.loading) "Reading…" else "Refresh",
+                OfferLabels("Refresh"),
+                actions.onRefresh,
+                blocked = state.loading,
+            )
+        }
+        when (state.section) {
+            DeviceSection.Info, DeviceSection.System -> {
+                if (state.section == DeviceSection.Info) item { SelinuxRow(state, actions) }
+                state.groups.forEach { g ->
+                    item(key = "h-${state.section}-${g.title}") { SectionHeader(g.title) }
+                    item(key = "c-${state.section}-${g.title}") {
+                        RiflingCard {
+                            if (g.rows.isEmpty()) Hint("Nothing reported.")
+                            g.rows.forEach { (k, v) ->
+                                KeyValueRow(k, v, mono = true, modifier = Modifier)
+                            }
+                        }
+                    }
+                }
+            }
+            DeviceSection.Logs -> {
+                item { LogControls(state, actions) }
+                item { LogBlock(state.lines) }
+            }
+            DeviceSection.Processes -> {
+                item { Hint("${state.processes.size} processes, largest memory first. Stopping one sends it the default kill signal.") }
+                items(state.processes, key = { it.pid }) { p ->
+                    RiflingCard(onClick = null) {
+                        KeyValueRow("${p.pid} · ${p.user}", p.name, mono = true)
+                        p.rssKb?.let { Hint("${it / 1024} MiB resident") }
+                        RiflingOffer("Stop ${p.pid}", OfferLabels("Stop"), { actions.onKill(p.pid) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelinuxRow(state: DeviceUiState, actions: DeviceActions) {
+    val mode = state.groups.firstOrNull { it.title == "SELinux" }?.rows?.firstOrNull()?.second.orEmpty()
+    val enforcing = mode.equals("Enforcing", ignoreCase = true)
+    if (mode.isNotEmpty()) {
+        RiflingOffer(
+            if (enforcing) "Make SELinux permissive" else "Make SELinux enforcing",
+            OfferLabels("Change"),
+            { actions.onSelinux(!enforcing) },
+        )
+    }
+}
+
+@Composable
+private fun LogControls(state: DeviceUiState, actions: DeviceActions) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        LogBuffer.entries.forEach { b ->
+            ConveyChip(label = { Text(b.label, style = RiflingType.Caption) }, selected = b == state.buffer, onClick = { actions.onBuffer(b) })
+        }
+    }
+    ConveyField(value = state.filter, onValueChange = actions.onFilter, label = "Filter (applied on Refresh)")
+    RiflingOffer("Clear all logs", OfferLabels("Clear"), actions.onClearLogs)
+}
+
+@Composable
+private fun LogBlock(lines: List<String>) {
+    if (lines.isEmpty()) { Hint("No lines. Press Refresh."); return }
+    RiflingCard {
+        lines.takeLast(200).forEach { MonoText(it, style = RiflingType.Caption) }
+    }
+}

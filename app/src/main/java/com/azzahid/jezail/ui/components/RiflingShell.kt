@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ private fun Destination.icon(): ImageVector = when (this) {
     Destination.Bridge -> Icons.Outlined.Router
     Destination.Record -> Icons.Outlined.FiberManualRecord
     Destination.Patch -> Icons.Outlined.Build
+    Destination.Device -> Icons.Outlined.PhoneAndroid
     Destination.Assistant -> Icons.Outlined.AutoAwesome
     Destination.Settings -> Icons.Outlined.Settings
 }

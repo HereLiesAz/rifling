@@ -1,0 +1,103 @@
+package com.azzahid.jezail.ui.viewmodels
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.azzahid.jezail.features.managers.DeviceManager
+import com.azzahid.jezail.ui.model.DeviceGroup
+import com.azzahid.jezail.ui.model.DeviceRows
+import com.azzahid.jezail.ui.model.DeviceSection
+import com.azzahid.jezail.ui.model.DeviceUiState
+import com.azzahid.jezail.ui.model.LogBuffer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The Device destination's state. Every read goes through [DeviceManager], the same code the bridge's routes call, so the app shows
+ * exactly what the web interface shows. A read that fails becomes [DeviceUiState.problem]; none fails silently.
+ */
+class DeviceViewModel : ViewModel() {
+    private val _state = MutableStateFlow(DeviceUiState())
+    val state: StateFlow<DeviceUiState> = _state
+
+    fun select(section: DeviceSection) {
+        _state.update { it.copy(section = section, problem = null, done = null) }
+        refresh()
+    }
+
+    fun setBuffer(buffer: LogBuffer) { _state.update { it.copy(buffer = buffer) }; refresh() }
+    fun setFilter(text: String) { _state.update { it.copy(filter = text.take(80)) } }
+
+    fun refresh() {
+        val s = _state.value
+        _state.update { it.copy(loading = true, problem = null) }
+        viewModelScope.launch {
+            val next = runCatching { withContext(Dispatchers.IO) { load(s) } }
+            _state.update { cur ->
+                next.fold(
+                    { it(cur).copy(loading = false) },
+                    { cur.copy(loading = false, problem = "Could not read ${s.section.label.lowercase()}: ${it.message ?: it::class.java.simpleName}") },
+                )
+            }
+        }
+    }
+
+    private fun load(s: DeviceUiState): (DeviceUiState) -> DeviceUiState = when (s.section) {
+        DeviceSection.Info -> {
+            val groups = listOf(
+                DeviceGroup("Device", DeviceRows.flatten(DeviceManager.getDeviceInfo())),
+                DeviceGroup("Build", DeviceRows.flatten(DeviceManager.getDeviceBuildInfo())),
+                DeviceGroup("SELinux", listOf("mode" to DeviceManager.getSELinuxStatus())),
+                DeviceGroup("Battery", DeviceRows.flatten(DeviceManager.getBatteryInfo())),
+                DeviceGroup("CPU", DeviceRows.flatten(DeviceManager.getCpuInfo())),
+                DeviceGroup("Memory", DeviceRows.flatten(DeviceManager.getRamInfo())),
+                DeviceGroup("Storage", DeviceRows.flatten(DeviceManager.getStorageInfo())),
+                DeviceGroup("Network", DeviceRows.flatten(DeviceManager.getNetworkInfo())),
+            )
+            patch { it.copy(groups = groups) }
+        }
+        DeviceSection.Logs -> {
+            val filter = s.filter.ifBlank { null }
+            val lines = when (s.buffer) {
+                LogBuffer.Main -> DeviceManager.getMainLogs(200, filter)
+                LogBuffer.System -> DeviceManager.getSystemLogs(200, filter)
+                LogBuffer.Kernel -> DeviceManager.getKernelLogs(200, filter)
+                LogBuffer.Radio -> DeviceManager.getRadioLogs(200, filter)
+                LogBuffer.Crash -> DeviceManager.getCrashLogs(200, filter)
+                LogBuffer.Events -> DeviceManager.getEventsLogs(200, filter)
+            }
+            patch { it.copy(lines = lines) }
+        }
+        DeviceSection.Processes -> {
+            val rows = DeviceRows.processes(DeviceManager.getRunningProcesses())
+            patch { it.copy(processes = rows) }
+        }
+        DeviceSection.System -> {
+            val groups = listOf(
+                DeviceGroup("Proxy", DeviceRows.flatten(DeviceManager.getProxy())),
+                DeviceGroup("DNS", DeviceRows.flatten(DeviceManager.getDnsConfig())),
+                DeviceGroup("Environment", DeviceManager.getEnvironmentVariables().toSortedMap().map { it.key to it.value }),
+                DeviceGroup("Properties", DeviceManager.getAllSystemProperties().toSortedMap().map { it.key to it.value }),
+            )
+            patch { it.copy(groups = groups) }
+        }
+    }
+
+    private fun patch(f: (DeviceUiState) -> DeviceUiState) = f
+
+    fun clearLogs() = act("Logs cleared.", "Could not clear the logs.") { DeviceManager.clearLogs("all") }
+    fun kill(pid: Int) = act("Stopped process $pid.", "Could not stop process $pid.") { DeviceManager.killProcess(pid) }
+    fun toggleSelinux(enforcing: Boolean) =
+        act("SELinux is now ${if (enforcing) "enforcing" else "permissive"}.", "Could not change SELinux.") { DeviceManager.setSELinuxMode(enforcing) }
+
+    private fun act(ok: String, bad: String, run: () -> Boolean) {
+        viewModelScope.launch {
+            val success = withContext(Dispatchers.IO) { runCatching(run).getOrDefault(false) }
+            _state.update { it.copy(done = if (success) ok else null, problem = if (success) null else bad) }
+            if (success) refresh()
+        }
+    }
+}
