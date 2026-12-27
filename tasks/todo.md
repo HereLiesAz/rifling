@@ -311,3 +311,7 @@ Request: everything the web interface shows is also in the app. Decision: a sixt
 - [x] 8 Live log stream, keycode entry, shared-preferences write (also routed through the bridge, now escaped and validated), folder save as zip, package APK save and backup, screen mirror, root terminal
 
 Not verified on a device. Slice 1 is JVM-tested for the row mapping only; the screens have not been rendered.
+
+## Patch rebuild loop
+
+Request: recompile after making changes. Blockers found: the keystore copy was deleted after every build (so each rebuild meant choosing it again), and a patch set could only be replaced by choosing a file. Done: the keystore stays in private scratch until discard; a patch set up to 64 KiB opens in an on-screen editor with Apply; the build button reads "Rebuild" after a result. Not verified on a device.

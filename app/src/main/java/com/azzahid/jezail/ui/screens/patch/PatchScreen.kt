@@ -23,6 +23,7 @@ import com.azzahid.jezail.ui.model.PatchTaskKind
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.components.percentLabel
 import com.azzahid.jezail.ui.components.RiflingOffer
+import com.azzahid.jezail.ui.components.RiflingTextArea
 import com.azzahid.jezail.ui.components.SectionHeader
 import com.azzahid.jezail.ui.components.TitleText
 import com.azzahid.jezail.ui.design.RiflingPalette
@@ -47,6 +48,7 @@ data class PatchActions(
     val onSaveApk: () -> Unit,
     val onSaveProvenance: () -> Unit,
     val onDiscard: () -> Unit,
+    val onApplyPatchSet: (String) -> Unit = {},
 )
 
 /**
@@ -94,6 +96,14 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                     progress = task?.fraction,
                 )
                 Hint("A JSON document that names the exact bytes or entries it changes.")
+                state.patchSetText?.let { current ->
+                    var edited by remember(current) { mutableStateOf(current) }
+                    RiflingTextArea(edited, { edited = it }, label = "Edit the patch set", minHeight = 160.dp, maxLength = 64 * 1024)
+                    if (edited != current) {
+                        RiflingOffer("Apply the edited patch set", OfferLabels("Apply changes"), { actions.onApplyPatchSet(edited) })
+                        Hint("Checked the same way as a chosen file. Applying clears the built APK; build again after.")
+                    }
+                }
             }
         }
         item {
@@ -109,7 +119,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 if (state.keystore != null) {
                     ConveyField(value = typed, onValueChange = { typed = it }, label = "Keystore passphrase", masked = true)
                     ConveyField(value = alias, onValueChange = { alias = it }, label = "Key alias (only if the keystore holds several)")
-                    Hint("Used for this build only, then cleared. The keystore copy is deleted afterwards.")
+                    Hint("The passphrase is used for one build, then cleared; type it again to rebuild. The keystore stays in private storage until you discard the workspace.")
                 } else {
                     Hint("An unsigned APK cannot be installed until it is signed.")
                 }
@@ -120,7 +130,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 SectionHeader("4  Build")
                 RiflingOffer(
                     purpose = "Build the patched APK",
-                    labels = OfferLabels("Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
+                    labels = OfferLabels(if (state.result != null) "Rebuild patched APK" else "Build patched APK", progress = state.task.of(PatchTaskKind.Build).words("Building")),
                     onInvoke = { actions.onBuild(SigningSecrets(typed, alias)) },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,

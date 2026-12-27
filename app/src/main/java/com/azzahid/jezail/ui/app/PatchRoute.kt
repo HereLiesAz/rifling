@@ -61,6 +61,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onChooseApk = { apkPicker.launch(ApkTypes) },
             onChoosePatchSet = { bundlePicker.launch(AnyType) },
             onChooseKeystore = { keystorePicker.launch(AnyType) },
+            onApplyPatchSet = { text -> started(model.applyPatchSetText(text)) },
             onBuild = { secrets -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias) },
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
