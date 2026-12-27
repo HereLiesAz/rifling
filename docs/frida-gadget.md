@@ -28,7 +28,7 @@ The generator validates settings before producing bytes and writes one identical
 
 ## Release payload integrity
 
-The Gadget binary must be obtained from an official Frida release and verified against that release's published SHA-256 digest before it is packaged. A failed or unavailable update check must fall back to a verified bundled binary; an unverified download must never be used. Keep the binary and server versions visible and coordinated.
+Rifling downloads Frida Gadget 17.32.3 from the dedicated [Rifling release](https://github.com/HereLiesAz/rifling/releases/tag/frida-gadget-v17.32). The release contains one compressed asset for each supported Android ABI and a `SHA256SUMS.txt` manifest. The app pins the exact asset SHA-256 values, verifies the compressed archive before extraction, checks the extracted ELF class and machine against the selected ABI, and caches only the verified library. No Gadget binary is bundled in the app repository and no unverified fallback is permitted.
 
 ## Injection point selection
 
