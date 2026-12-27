@@ -75,6 +75,8 @@ data class RecordActions(
     val onDiscard: () -> Unit,
     val onRetryRestore: () -> Unit,
     val onDeleteArchived: (id: String) -> Unit,
+    /** Set the exported session as the comparison baseline, or null to go back to the default (always the newest). */
+    val onSetComparisonBaseline: (id: String?) -> Unit = {},
     /** Save the claim of which build a CPU profile came from (blank clears it). */
     val onClaimProfileBuild: (sha256: String) -> Unit = {},
     /** Remove the comparison APK, keeping the baseline. */
@@ -523,6 +525,12 @@ private fun HistoryRow(entry: HistoryEntryUi, actions: RecordActions) {
         KeyValueRow("Saved", entry.whenText)
         KeyValueRow("Size", entry.sizeText)
         KeyValueRow("SHA-256", entry.shortHash, mono = true)
+        if (entry.isBaseline) {
+            Hint("Comparison baseline for ${entry.label}. New recordings of it are compared against this one instead of the newest.")
+            RiflingOffer("Go back to comparing against the newest", OfferLabels("Use the newest instead"), { actions.onSetComparisonBaseline(null) })
+        } else {
+            RiflingOffer("Compare future recordings of ${entry.label} against this one instead of the newest", OfferLabels("Use as comparison baseline"), { actions.onSetComparisonBaseline(entry.id) })
+        }
         HoldAction(label = "Hold to delete", confirmLabel = "Delete this saved recording", onConfirm = { actions.onDeleteArchived(entry.id) })
     }
 }
