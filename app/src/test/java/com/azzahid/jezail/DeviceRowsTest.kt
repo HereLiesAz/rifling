@@ -57,3 +57,18 @@ class FileRowsTest {
         assertEquals("root:root", r[0].owner)
     }
 }
+
+class PackageRowsTest {
+    private fun row(n: String, p: String, running: Boolean = false) = com.azzahid.jezail.ui.model.PackageRow(p, n, running, true, false)
+
+    @Test fun filterMatchesNameOrPackageAndPutsRunningFirst() {
+        val rows = listOf(row("Zed", "a.zed"), row("Alpha", "b.alpha"), row("Beta", "c.beta", running = true))
+        assertEquals(listOf("Beta", "Alpha", "Zed"), com.azzahid.jezail.ui.model.PackageRows.filter(rows, "").map { it.name })
+        assertEquals(listOf("Alpha"), com.azzahid.jezail.ui.model.PackageRows.filter(rows, "B.ALP").map { it.name })
+    }
+
+    @Test fun permissionsListGrantedFirstWithoutDuplicates() {
+        val p = com.azzahid.jezail.ui.model.PackageRows.permissions(listOf("b", "a", "c", "a"), listOf("c"))
+        assertEquals(listOf("c" to true, "a" to false, "b" to false), p)
+    }
+}

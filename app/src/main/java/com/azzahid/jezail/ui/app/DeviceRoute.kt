@@ -13,6 +13,8 @@ import com.azzahid.jezail.ui.screens.device.DeviceScreen
 import com.azzahid.jezail.ui.screens.device.FilesActions
 import com.azzahid.jezail.ui.viewmodels.DeviceViewModel
 import com.azzahid.jezail.ui.viewmodels.FilesViewModel
+import com.azzahid.jezail.ui.viewmodels.PackagesViewModel
+import com.azzahid.jezail.ui.screens.device.PackagesActions
 
 /** Device, wired to [DeviceViewModel]: reads load when the destination opens; results and failures go to the shell's notice slot. */
 @Composable
@@ -21,6 +23,8 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val state by vm.state.collectAsState()
     val files: FilesViewModel = viewModel()
     val fileState by files.state.collectAsState()
+    val pkgs: PackagesViewModel = viewModel()
+    val pkgState by pkgs.state.collectAsState()
     val context = LocalContext.current
     val notice = rememberTransientNotice()
     LaunchedEffect(Unit) { vm.refresh() }
@@ -32,13 +36,24 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         fileState.done?.let { notice.done(it) }
         fileState.problem?.let { notice.problem(it) }
     }
+    LaunchedEffect(pkgState.done, pkgState.problem) {
+        pkgState.done?.let { notice.done(it) }
+        pkgState.problem?.let { notice.problem(it) }
+    }
+    LaunchedEffect(state.section) { if (state.section == com.azzahid.jezail.ui.model.DeviceSection.Packages) pkgs.reload() }
     LaunchedEffect(state.section) { if (state.section == com.azzahid.jezail.ui.model.DeviceSection.Files) files.reload() }
     PublishMessage(notice.message, onMessage)
     DeviceScreen(
         state,
         DeviceActions(
             onSection = vm::select,
-            onRefresh = { if (state.section == com.azzahid.jezail.ui.model.DeviceSection.Files) files.reload() else vm.refresh() },
+            onRefresh = {
+                when (state.section) {
+                    com.azzahid.jezail.ui.model.DeviceSection.Files -> files.reload()
+                    com.azzahid.jezail.ui.model.DeviceSection.Packages -> pkgs.reload()
+                    else -> vm.refresh()
+                }
+            },
             onBuffer = vm::setBuffer,
             onFilter = vm::setFilter,
             onClearLogs = vm::clearLogs,
@@ -50,6 +65,12 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         FilesActions(
             onGo = files::go, onUp = files::up, onView = files::view, onEdit = files::edit, onSave = files::save,
             onClose = files::close, onMkdir = files::mkdir, onRename = files::rename, onChmod = files::chmod, onDelete = files::delete,
+        ),
+        pkgState,
+        PackagesActions(
+            onScope = pkgs::setScope, onQuery = pkgs::setQuery, onOpen = pkgs::open, onClose = pkgs::close, onLaunch = pkgs::launch,
+            onStop = pkgs::stop, onClearData = pkgs::clearData, onClearCache = pkgs::clearCache, onUninstall = pkgs::uninstall,
+            onGrant = pkgs::grant, onRevoke = pkgs::revoke,
         ),
         modifier,
     )

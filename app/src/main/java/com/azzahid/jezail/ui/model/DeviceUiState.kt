@@ -5,6 +5,7 @@ enum class DeviceSection(val label: String) {
     Info("Info"),
     Logs("Logs"),
     Files("Files"),
+    Packages("Packages"),
     Processes("Processes"),
     System("System"),
 }
@@ -99,4 +100,43 @@ object FileRows {
 
     /** A bare name only: no separator, not `.` or `..`, so a rename or new folder cannot leave the directory shown. */
     fun validName(name: String): Boolean = name.isNotBlank() && '/' !in name && name != "." && name != ".." && '\u0000' !in name
+}
+
+enum class PackageScope(val label: String) { User("User"), System("System"), All("All") }
+
+data class PackageRow(val packageName: String, val name: String, val running: Boolean, val canLaunch: Boolean, val system: Boolean)
+
+/** What the app shows for the package opened: its permissions (granted or not), whether it is debuggable, and its signing certificates. */
+data class PackageDetail(
+    val packageName: String,
+    val debuggable: Boolean,
+    val permissions: List<Pair<String, Boolean>>,
+    val signatures: List<Pair<String, String>>,
+)
+
+data class PackagesUiState(
+    val scope: PackageScope = PackageScope.User,
+    val query: String = "",
+    val all: List<PackageRow> = emptyList(),
+    val detail: PackageDetail? = null,
+    val loading: Boolean = false,
+    val problem: String? = null,
+    val done: String? = null,
+) {
+    val shown: List<PackageRow> get() = PackageRows.filter(all, query)
+}
+
+object PackageRows {
+    /** Name or package contains the query, ignoring case; running apps first, then by name. */
+    fun filter(rows: List<PackageRow>, query: String): List<PackageRow> {
+        val q = query.trim()
+        return rows.filter { q.isEmpty() || it.name.contains(q, true) || it.packageName.contains(q, true) }
+            .sortedWith(compareByDescending<PackageRow> { it.running }.thenBy { it.name.lowercase() })
+    }
+
+    /** Requested permissions with their grant state, granted first. */
+    fun permissions(all: List<String>, granted: List<String>): List<Pair<String, Boolean>> {
+        val g = granted.toSet()
+        return all.distinct().map { it to (it in g) }.sortedWith(compareByDescending<Pair<String, Boolean>> { it.second }.thenBy { it.first })
+    }
 }

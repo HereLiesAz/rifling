@@ -49,6 +49,8 @@ fun DeviceScreen(
     actions: DeviceActions,
     files: com.azzahid.jezail.ui.model.FilesUiState,
     fileActions: FilesActions,
+    packages: com.azzahid.jezail.ui.model.PackagesUiState,
+    packageActions: PackagesActions,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -91,6 +93,7 @@ fun DeviceScreen(
                 item { LogBlock(state.lines) }
             }
             DeviceSection.Files -> filesPanel(files, fileActions)
+            DeviceSection.Packages -> packagesPanel(packages, packageActions)
             DeviceSection.Processes -> {
                 item { Hint("${state.processes.size} processes, largest memory first. Stopping one sends it the default kill signal.") }
                 items(state.processes, key = { it.pid }) { p ->

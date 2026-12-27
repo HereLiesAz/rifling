@@ -303,7 +303,7 @@ Request: everything the web interface shows is also in the app. Decision: a sixt
 
 - [x] 1 Device info and stats, logs, processes, system (props, env, proxy, DNS), SELinux toggle (`DeviceRowsTest`)
 - [x] 2 Files (list, read, write, rename, mkdir, chmod/chown/chgrp, upload, download)
-- [ ] 3 Packages (list, details, launch, stop, uninstall, backup, permissions, clear data/cache, signatures)
+- [x] 3 Packages (list, details, launch, stop, uninstall, backup, permissions, clear data/cache, signatures)
 - [ ] 4 App data (shared prefs, databases) and certificates
 - [ ] 5 Controls (keys, text, clipboard, screenshot, intents, AppOps)
 - [ ] 6 ADB and Frida controls; screen mirror and terminal (websocket features)
