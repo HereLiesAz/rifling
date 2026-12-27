@@ -287,8 +287,9 @@ internal object AxmlEditor {
             }
             val enabledValue = attribute(chunk.bytes, "enabled")
             val enabled = when (enabledValue?.first) {
-                TYPE_BOOLEAN -> enabledValue.second?.toBooleanStrictOrNull() ?: true
-                else -> true
+                null -> true
+                TYPE_BOOLEAN -> enabledValue.second?.toBooleanStrictOrNull() ?: return@mapNotNull null
+                else -> return@mapNotNull null
             }
             PatchableManifestComponent(type, name, enabled)
         }
@@ -300,6 +301,9 @@ internal object AxmlEditor {
         require(componentName.length in 1..255 && componentName.all { it.isLetterOrDigit() || it in "_.$" }) {
             "Unsupported component class name"
         }
+        val existing = patchableComponentDeclarations(manifest).filter { it.type == componentType && it.name == componentName }
+        require(existing.size == 1) { if (existing.isEmpty()) "No supported <$componentType> named $componentName" else "The <$componentType> named $componentName is ambiguous" }
+        require(existing.single().enabled != enabled) { "The component already has the requested enabled state" }
         val raw = setTyped(manifest, componentType, "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, componentName)
         return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
     }
