@@ -29,3 +29,31 @@ class DeviceRowsTest {
         assertTrue(rows.none { it.name == "nopid" })
     }
 }
+
+class FileRowsTest {
+    @Test fun parentWalksUpAndStopsAtRoot() {
+        assertEquals("/sdcard", com.azzahid.jezail.ui.model.FileRows.parent("/sdcard/Download"))
+        assertEquals("/", com.azzahid.jezail.ui.model.FileRows.parent("/sdcard"))
+        assertEquals("/", com.azzahid.jezail.ui.model.FileRows.parent("/"))
+        assertEquals("/a", com.azzahid.jezail.ui.model.FileRows.parent("/a/b/"))
+    }
+
+    @Test fun childJoinsWithoutDoubleSlash() {
+        assertEquals("/x", com.azzahid.jezail.ui.model.FileRows.child("/", "x"))
+        assertEquals("/a/b", com.azzahid.jezail.ui.model.FileRows.child("/a/", "b"))
+    }
+
+    @Test fun namesCannotEscapeTheFolder() {
+        val v = com.azzahid.jezail.ui.model.FileRows::validName
+        assertTrue(v("notes.txt"))
+        assertTrue(!v("") && !v("..") && !v(".") && !v("a/b") && !v("a\u0000b"))
+    }
+
+    @Test fun rowsReadTheBridgeMaps() {
+        val r = com.azzahid.jezail.ui.model.FileRows.rows(
+            listOf(mapOf("path" to "/d/f", "name" to "f", "isDirectory" to false, "sizeFormatted" to "1 KB", "permissions" to "-rw-r--r--", "owner" to "root", "group" to "root"), mapOf("name" to "x")),
+        )
+        assertEquals(1, r.size)
+        assertEquals("root:root", r[0].owner)
+    }
+}

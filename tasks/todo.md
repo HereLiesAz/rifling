@@ -302,7 +302,7 @@ Separate plan, approved and implemented (see `tasks/ui-redesign.md` for the deci
 Request: everything the web interface shows is also in the app. Decision: a sixth destination, **Device**, built in slices; each slice reads through the same manager code the bridge routes call.
 
 - [x] 1 Device info and stats, logs, processes, system (props, env, proxy, DNS), SELinux toggle (`DeviceRowsTest`)
-- [ ] 2 Files (list, read, write, rename, mkdir, chmod/chown/chgrp, upload, download)
+- [x] 2 Files (list, read, write, rename, mkdir, chmod/chown/chgrp, upload, download)
 - [ ] 3 Packages (list, details, launch, stop, uninstall, backup, permissions, clear data/cache, signatures)
 - [ ] 4 App data (shared prefs, databases) and certificates
 - [ ] 5 Controls (keys, text, clipboard, screenshot, intents, AppOps)

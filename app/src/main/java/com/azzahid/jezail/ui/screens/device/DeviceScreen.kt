@@ -44,7 +44,13 @@ data class DeviceActions(
  * only one on this screen. Destructive actions (clear logs, stop a process, SELinux) live inside their own section, not here.
  */
 @Composable
-fun DeviceScreen(state: DeviceUiState, actions: DeviceActions, modifier: Modifier = Modifier) {
+fun DeviceScreen(
+    state: DeviceUiState,
+    actions: DeviceActions,
+    files: com.azzahid.jezail.ui.model.FilesUiState,
+    fileActions: FilesActions,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -84,6 +90,7 @@ fun DeviceScreen(state: DeviceUiState, actions: DeviceActions, modifier: Modifie
                 item { LogControls(state, actions) }
                 item { LogBlock(state.lines) }
             }
+            DeviceSection.Files -> filesPanel(files, fileActions)
             DeviceSection.Processes -> {
                 item { Hint("${state.processes.size} processes, largest memory first. Stopping one sends it the default kill signal.") }
                 items(state.processes, key = { it.pid }) { p ->
