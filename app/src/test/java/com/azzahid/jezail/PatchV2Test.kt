@@ -110,8 +110,9 @@ class PatchV2Test {
         b.putInt(128, -1)
         b.putInt(132, 0)
         b.putInt(136, -1)
-        b.putInt(140, 157)
-        b.putInt(144, 0)
+        b.putInt(140, 0)
+        b.putInt(144, 157)
+        b.putInt(148, 0)
         byteArrayOf(3, 'L'.code.toByte(), 'x'.code.toByte(), ';'.code.toByte(), 0).copyInto(data, 152)
         byteArrayOf(0, 0, 0, 0).copyInto(data, 157)
         return data
