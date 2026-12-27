@@ -23,6 +23,7 @@ class PatchCatalogTest {
 
     @Test fun `catalog availability separates native editors from imported patch support`() {
         assertEquals(PatchAvailability.NATIVE_EDITOR, PatchCatalog.capabilities.single { it.id == "manifest.flags" }.availability)
+        assertEquals(PatchAvailability.NATIVE_EDITOR, PatchCatalog.capabilities.single { it.id == "manifest.components" }.availability)
         assertEquals(PatchAvailability.PATCH_SET_ONLY, PatchCatalog.capabilities.single { it.id == "dex.smali" }.availability)
         assertEquals(PatchAvailability.RESTRICTED, PatchCatalog.capabilities.single { it.id == "restricted.evasion" }.availability)
         assertTrue(PatchCatalog.search("frida").any { it.id == "native.frida-gadget" })
