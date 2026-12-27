@@ -41,14 +41,14 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val controlState by controls.state.collectAsState()
     val frida: FridaViewModel = viewModel()
     val fridaState by frida.state.collectAsState()
+    val context = LocalContext.current
+    val notice = rememberTransientNotice()
     val pickCert = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readNBytes(64 * 1024 + 1) } }.getOrNull()
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { readCapped(it, 64 * 1024 + 1) } }.getOrNull()
             if (bytes == null || bytes.isEmpty() || bytes.size > 64 * 1024) notice.problem("That file is not a readable certificate (at most 64 KiB).") else certs.install(bytes)
         }
     }
-    val context = LocalContext.current
-    val notice = rememberTransientNotice()
     LaunchedEffect(Unit) { vm.refresh() }
     LaunchedEffect(state.done, state.problem) {
         state.done?.let { notice.done(it) }
@@ -137,4 +137,16 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         FridaActions(onStart = frida::start, onStop = frida::stop, onInstall = frida::install, onUpdate = frida::update),
         modifier,
     )
+}
+
+/** Reads at most [limit] bytes, so a huge file picked by mistake is never loaded whole. */
+private fun readCapped(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < limit) {
+        val n = input.read(buf, 0, minOf(buf.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }
