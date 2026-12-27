@@ -1,6 +1,7 @@
 package com.azzahid.jezail
 
 import com.azzahid.jezail.core.data.models.PatchBundleReader
+import com.azzahid.jezail.core.data.models.AdaptiveIconPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
 import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.graphics.AndroidColor
@@ -26,6 +27,35 @@ class ResourceTablePatchTest {
             zip.closeEntry()
         }
         return file
+    }
+
+    @Test fun `adaptive icon raster layers resolve resource IDs to their density families`() {
+        val table = TableBlock.createEmpty()
+        val pkg = table.getOrCreatePackage(0x7f, "example.app")
+        pkg.getOrCreate("", "mipmap", "icon_bg").setDataAsString("resource")
+        pkg.getOrCreate("", "mipmap", "icon_fg").setDataAsString("resource")
+        val backgroundId = pkg.getResource("mipmap", "icon_bg").resourceId
+        val foregroundId = pkg.getResource("mipmap", "icon_fg").resourceId
+        val file = Files.createTempFile("adaptive-icon", ".apk").toFile()
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                fun put(path: String, bytes: ByteArray) {
+                    zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
+                }
+                put("resources.arsc", table.bytes)
+                put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(backgroundId, foregroundId))
+                listOf("mdpi", "xhdpi").forEach { density ->
+                    put("res/mipmap-$density/icon_bg.png", byteArrayOf(1, 2, 3))
+                    put("res/mipmap-$density/icon_fg.png", byteArrayOf(4, 5, 6))
+                }
+            }
+            val layers = AdaptiveIconPatchSetGenerator.discover(file)
+            assertEquals(setOf("background", "foreground"), layers.map { it.layer }.toSet())
+            assertTrue(layers.all { it.paths.size == 2 })
+            assertTrue(layers.all { it.iconName == "ic_launcher" })
+        } finally {
+            file.delete()
+        }
     }
 
     @Test fun `literal strings and colors are discovered with their exact resource qualifiers`() {
