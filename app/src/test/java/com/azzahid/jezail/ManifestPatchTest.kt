@@ -5,6 +5,7 @@ import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
 import com.azzahid.jezail.features.managers.ApkPatcher
+import com.azzahid.jezail.features.managers.AxmlEditor
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -75,6 +76,27 @@ class ManifestPatchTest {
         val provenance = ApkPatcher.apply(apk(), set(op(attribute = "allowBackup", value = true)), emptyMap(), out, signing = null)
         assertEquals(true, booleanAttribute(PatchFixtures.readEntry(out, "AndroidManifest.xml")!!, "allowBackup"))
         assertTrue(provenance.applied.single().detail!!.contains("(was false)"))
+    }
+
+    @Test fun `intent filter operations pass through the apk patcher and preserve unrelated entries`() {
+        val sourceManifest = AxmlFixtures.manifestWithIntentFilter()
+        val input = File(dir, "intent-filter.apk")
+        ZipOutputStream(input.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml")); zip.write(sourceManifest); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex")); zip.write(PatchFixtures.dex()); zip.closeEntry()
+        }
+        val op = PatchOp.SetManifestIntentFilter(
+            PatchFixtures.sha(sourceManifest), "activity", "example.app.HomeActivity", 1, "add",
+            listOf("example.intent.VIEW"), listOf("android.intent.category.DEFAULT"),
+            listOf(mapOf("scheme" to "https", "host" to "example.org")),
+        )
+        val out = File(dir, "intent-filter-out.apk")
+        val provenance = ApkPatcher.apply(input, set(op), emptyMap(), out, signing = null)
+        val patchedManifest = PatchFixtures.readEntry(out, "AndroidManifest.xml")!!
+        assertEquals(2, AxmlEditor.intentFilterCount(patchedManifest, "activity", "example.app.HomeActivity"))
+        assertArrayEquals(PatchFixtures.dex(), PatchFixtures.readEntry(out, "classes.dex"))
+        assertTrue(provenance.applied.single().detail!!.contains("intent-filter[1] add"))
+        assertArrayEquals(sourceManifest, PatchFixtures.readEntry(input, "AndroidManifest.xml"))
     }
 
     @Test fun `a manifest that is not the expected one aborts without output`() {
