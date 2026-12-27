@@ -453,3 +453,17 @@ The native editor handles one existing raster resource per generated patch set. 
 
 ### Results review
 The native manifest form now emits supported SDK integer and application metadata operations. SDK cross-field ordering is checked when the relevant values are both supplied. Existing AxmlEditor remains the only writer; no new manifest rewrite path was added. CI and device verification are not claimed.
+
+
+## Native manifest component enabled-state editor (2026-12-27)
+
+- [x] Add typed, strict `manifestComponentEnabled` patch operation bound to the selected compiled manifest SHA-256.
+- [x] Extend binary XML discovery to existing literal activities, services, receivers and providers; default absent `android:enabled` to true and omit unresolved resource-backed values.
+- [x] Add exact-name unique-target editing; refuse duplicate declarations, missing targets, unsupported component types and no-op state changes.
+- [x] Add native component switches and hash-bound patch-set generation in the Android Patch screen.
+- [x] Add regression tests for all four component kinds, toggling, missing/ambiguous targets, strict bundle generation and source fingerprint binding.
+- [ ] Run JVM tests, lint, debug build and release build in CI; fix any failures.
+- [ ] Device-check component enable/disable behavior on representative APKs and Android versions.
+
+### Results review
+The first component editor is deliberately narrow: it toggles only `android:enabled` on existing literal activity/service/receiver/provider declarations. It does not modify exported access, permissions, aliases or intent filters. Tests are authored; no execution or device result is claimed.
