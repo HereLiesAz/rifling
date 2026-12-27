@@ -15,6 +15,7 @@ import com.azzahid.jezail.ui.screens.patch.PatchActions
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
+import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
@@ -93,7 +94,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
             onGenerateManifestPatch = { draft -> started(model.generateManifestPatchSet(draft)) },
             onGenerateComponentPatch = { changes -> started(model.generateManifestComponentPatchSet(changes)) },
-            onGenerateResourceValue = { candidate, replacement -> started(model.generateResourceValuePatchSet(candidate, replacement)) },
+            onGenerateResourceValue = { candidate, replacement -> started(model.generateResourceValuePatchSet(candidate, replacement)) },\n            onGenerateIntentFilter = { draft -> started(model.generateManifestIntentFilterPatchSet(draft)) },
             onChooseResourceImage = { path ->
                 pendingResourcePaths = listOf(path)
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
