@@ -149,6 +149,35 @@ object PatchBundleReader {
                     requireNotNull(text(o["componentName"])), enabled == "true"
                 )
             }
+            "manifestIntentFilter" -> {
+                require(o.keys == setOf("type", "path", "expectedSha256", "componentType", "componentName", "filterIndex", "mode", "actions", "categories", "data")) {
+                    "Operation $index has unexpected fields"
+                }
+                require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
+                fun stringArray(field: String): List<String> {
+                    val array = o[field] as? JsonArray ?: throw IllegalArgumentException("Operation $index $field must be an array")
+                    return array.map { requireNotNull(text(it)) { "Operation $index $field must contain strings" } }
+                }
+                val dataArray = o["data"] as? JsonArray ?: throw IllegalArgumentException("Operation $index data must be an array")
+                val dataRules = dataArray.map { element ->
+                    val rule = element as? JsonObject ?: throw IllegalArgumentException("Operation $index data rule must be an object")
+                    rule.mapValues { (_, value) ->
+                        requireNotNull(text(value)) { "Operation $index data values must be strings" }
+                    }
+                }
+                val filterIndex = requireNotNull(number(o["filterIndex"])) { "Operation $index needs an integer filterIndex" }
+                require(filterIndex in 0..100) { "Operation $index has an invalid filterIndex" }
+                PatchOp.SetManifestIntentFilter(
+                    requireNotNull(text(o["expectedSha256"])),
+                    requireNotNull(text(o["componentType"])),
+                    requireNotNull(text(o["componentName"])),
+                    filterIndex.toInt(),
+                    requireNotNull(text(o["mode"])),
+                    stringArray("actions"),
+                    stringArray("categories"),
+                    dataRules,
+                )
+            }
             "manifestPermission" -> {
                 require(o.keys == setOf("type", "path", "expectedSha256", "name", "present")) { "Operation $index has unexpected fields" }
                 require(path == PatchOp.MANIFEST_PATH) { "Manifest operations apply to ${PatchOp.MANIFEST_PATH}" }
