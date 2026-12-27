@@ -10,7 +10,9 @@ data class PatchSetUi(val id: String, val operations: Int, val description: Stri
 
 data class ManifestComponentUi(val type: String, val name: String, val enabled: Boolean)
 
-data class ManifestActivityAliasTargetsUi(val activities: List<String>, val aliases: List<String>)\n\ndata class ManifestIntentFilterComponentUi(val type: String, val name: String, val filterCount: Int) {
+data class ManifestActivityAliasTargetsUi(val activities: List<String>, val aliases: List<String>)
+
+data class ManifestIntentFilterComponentUi(val type: String, val name: String, val filterCount: Int) {
     val key: String get() = "$type $name"
 }
 
@@ -70,7 +72,8 @@ data class PatchUiState(
     val resourceValues: List<ResourceValueUi> = emptyList(),
     val resourceFamilies: List<ResourceDensityFamilyUi> = emptyList(),
     val adaptiveIconLayers: List<AdaptiveIconLayerUi> = emptyList(),
-    val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),\n    val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
+    val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),
+    val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */
