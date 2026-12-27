@@ -21,8 +21,10 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/** Serialises Frida start, stop and install, whether the request comes from the bridge or from the app's own screen. */
+internal val fridaRouteMutex = Mutex()
+
 fun Route.fridaRoutes() {
-    val fridaRouteMutex = Mutex()
     route("/frida", {
         description = "Frida dynamic instrumentation toolkit management endpoints"
     }) {

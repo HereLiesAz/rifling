@@ -36,7 +36,7 @@ private fun parseIntentJson(text: String): Map<String, Any?> {
     )
 }
 
-private fun buildAmCommand(base: String, intent: Map<String, Any?>): String {
+internal fun buildAmCommand(base: String, intent: Map<String, Any?>): String {
     val parts = mutableListOf(base)
 
     (intent["action"] as? String)?.let { parts.add("-a ${sanitizeShellArg(it)}") }
@@ -77,7 +77,7 @@ private val intentFlags = mapOf(
     "FLAG_ACTIVITY_REORDER_TO_FRONT" to "0x00020000"
 )
 
-private suspend fun executeAmCommand(command: String): Pair<Boolean, String> =
+internal suspend fun executeAmCommand(command: String): Pair<Boolean, String> =
     withContext(Dispatchers.IO) {
         val result = Shell.cmd(command).exec()
         if (result.isSuccess) {
