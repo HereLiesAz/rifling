@@ -245,7 +245,7 @@ internal object ApkPatcher {
                                 details.joinToString("; ") + ", DEX checksum and signature updated"
                             )
                         }
-                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission, is PatchOp.SetManifestComponentEnabled, is PatchOp.SetManifestIntentFilter -> {
+                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission, is PatchOp.SetManifestComponentEnabled, is PatchOp.SetManifestIntentFilter, is PatchOp.SetManifestActivityAlias -> {
                             val original = readBounded(zip, entry)
                             val before = sha256(original)
                             var current = original
@@ -282,6 +282,15 @@ internal object ApkPatcher {
                                         require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
                                         current = AxmlEditor.setPermission(current, m.name, m.present)
                                         details += "<uses-permission ${m.name}> " + if (m.present) "added" else "removed"
+                                    }
+                                    is PatchOp.SetManifestActivityAlias -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setActivityAlias(
+                                            current, m.mode, m.name, m.targetActivity, m.enabled, m.exported, m.label, m.permission,
+                                        )
+                                        current = edited.bytes
+                                        details += "activity-alias ${m.name} ${m.mode}" +
+                                            if (edited.inserted) " (created)" else " (${edited.before})"
                                     }
                                     is PatchOp.SetManifestIntentFilter -> {
                                         require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
