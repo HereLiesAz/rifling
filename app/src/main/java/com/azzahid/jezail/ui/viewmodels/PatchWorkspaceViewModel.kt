@@ -245,7 +245,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     /** Creates a strict patch set from native manifest-editor values, bound to the selected APK's exact manifest bytes. */
     fun generateManifestPatchSet(draft: ManifestPatchDraft): Boolean = run("Could not generate the manifest patch set", task = PatchTaskKind.PatchSet) {
         val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
-        val manifestSha = manifestSha256(input)
+        val manifestSha = ManifestPatchSetGenerator.manifestSha256(input)
         val text = ManifestPatchSetGenerator.render(manifestSha, draft)
         val bytes = text.toByteArray(Charsets.UTF_8)
         val bundle = PatchBundleReader.read(bytes)
@@ -261,25 +261,6 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    private fun manifestSha256(file: File): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        java.util.zip.ZipFile(file).use { zip ->
-            val entry = zip.getEntry("AndroidManifest.xml") ?: throw IllegalArgumentException("The APK has no compiled AndroidManifest.xml")
-            require(entry.size in 1..8L * 1024 * 1024) { "The compiled manifest is empty or exceeds the 8 MiB editor limit" }
-            var total = 0L
-            zip.getInputStream(entry).use { input ->
-                val buffer = ByteArray(32 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 8L * 1024 * 1024) { "The compiled manifest exceeds the 8 MiB editor limit" }
-                    digest.update(buffer, 0, count)
-                }
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 
     fun chooseBundle(uri: Uri): Boolean = run("Could not read the patch set", task = PatchTaskKind.PatchSet) {
         val bytes = checkNotNull(resolver().openInputStream(uri)).use { readBounded(it, PatchBundleReader.MAX_BYTES.toLong()) }

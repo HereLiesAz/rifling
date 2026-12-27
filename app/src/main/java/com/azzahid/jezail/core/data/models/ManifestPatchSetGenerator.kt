@@ -1,6 +1,9 @@
 package com.azzahid.jezail.core.data.models
 
 import com.azzahid.jezail.features.managers.AxmlEditor
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -8,6 +11,31 @@ import kotlinx.serialization.json.put
 
 /** Converts native editor values to the existing strict patch-set contract. */
 object ManifestPatchSetGenerator {
+
+    /** SHA-256 of the exact uncompressed AndroidManifest.xml entry in an APK, with a bounded read. */
+    fun manifestSha256(apk: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        ZipFile(apk).use { zip ->
+            val entry = zip.getEntry(PatchOp.MANIFEST_PATH)
+                ?: throw IllegalArgumentException("The APK has no compiled AndroidManifest.xml")
+            require(entry.size in 1..MAX_MANIFEST_BYTES.toLong()) { "The compiled manifest is empty or exceeds the 8 MiB editor limit" }
+            var total = 0L
+            zip.getInputStream(entry).use { input ->
+                val buffer = ByteArray(32 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_MANIFEST_BYTES) { "The compiled manifest exceeds the 8 MiB editor limit" }
+                    digest.update(buffer, 0, count)
+                }
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private const val MAX_MANIFEST_BYTES = 8 * 1024 * 1024
+
     fun render(expectedManifestSha256: String, draft: ManifestPatchDraft): String {
         require(expectedManifestSha256.matches(Regex("[a-f0-9]{64}"))) { "The selected manifest fingerprint is invalid" }
         val operations = buildList<JsonObject> {

@@ -11,6 +11,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class PatchCatalogTest {
     private val sha = "a".repeat(64)
@@ -35,7 +39,7 @@ class PatchCatalogTest {
         )
         val bundle = PatchBundleReader.read(text.toByteArray())
         assertEquals("native-manifest", bundle.patchSet.id)
-        assertEquals(6, bundle.patchSet.ops.size)
+        assertEquals(7, bundle.patchSet.ops.size)
         assertTrue(bundle.patchSet.ops.all { op ->
             when (op) {
                 is PatchOp.SetManifestString -> op.expectedOriginalSha256 == sha
@@ -45,6 +49,22 @@ class PatchCatalogTest {
                 else -> false
             }
         })
+    }
+
+
+    @Test fun `manifest fingerprint hashes the exact bounded zip entry bytes`() {
+        val apk = Files.createTempFile("manifest-fingerprint", ".apk").toFile()
+        val manifest = byteArrayOf(1, 2, 3, 4, 5)
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+                zip.write(manifest)
+                zip.closeEntry()
+            }
+            assertEquals(PatchFixtures.sha(manifest), ManifestPatchSetGenerator.manifestSha256(apk))
+        } finally {
+            apk.delete()
+        }
     }
 
     @Test fun `manifest editor refuses stale fingerprints invalid values and conflicting permissions`() {
