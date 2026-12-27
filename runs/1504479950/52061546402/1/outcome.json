@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/rifling",
+  "repository_id": "1495600748",
+  "workflow_path": ".github/workflows/android-github-release.yml",
+  "execution_repository": "Azcamehere/workflows-overflow",
+  "run_id": "52061546402",
+  "attempt": "1",
+  "created_at": "2026-12-27T05:15:23Z",
+  "conclusion": "success",
+  "target_sha": "33ea3cda2e89b56be9bb4c74524f1fb335cdd76b",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 212576,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 212576,
+        "sha": "b17745f9aecbcf49c37099afe0d6891002f85590"
+      }
+    ]
+  }
+}
