@@ -71,6 +71,7 @@ object RecordEvidence {
             safe("profile-flame", "Flame outline") { flame(session) },
             safe("trace", "App trace") { trace(session, analysis.value) },
             safe("trace-sites", "Trace sites") { traceSites(session, analysis.value) },
+            safe("trace-correlations", "Related events") { traceCorrelations(analysis.value) },
             safe("trace-stacks", "Trace stack traces") { traceStacks(session, analysis.value) },
             safe("trace-recent", "Latest trace events") { traceRecent(session) },
         )
@@ -573,6 +574,27 @@ object RecordEvidence {
             }
         }
         return section("trace", "App trace", "${RecordFormat.count(report.events.size, "event")}, supplied by the app and not verified", lines)
+    }
+
+    /**
+     * Every group of events the app itself marked with one correlation identifier (trace schema v5), one row per group:
+     * its id, what categories of event it covers, how many events, and the span from the first event's start to the
+     * last event's end. The app asserts the identifier; nothing here verifies that the events are actually related.
+     */
+    private fun traceCorrelations(analysis: DiagnosticSymbolAnalysis?): EvidenceSectionUi? {
+        analysis ?: return null
+        if (analysis.correlationGroups.isEmpty()) return null
+        val rows = analysis.correlationGroups.map { g ->
+            val text = "group ${g.correlationId} — ${RecordFormat.count(g.eventIndexes.size, "event")} · " +
+                "${g.categories.joinToString(", ") { category(it) }} · span ${nanos(g.spanNanos)}"
+            FilterRowUi(text, haystack = g.categories.joinToString(" ") { category(it) } + " " + g.correlationId)
+        }
+        return section(
+            "trace-correlations", "Related events",
+            "${RecordFormat.count(analysis.correlationGroups.size, "group")} the app marked as related. Asserted by the app, not verified.",
+            emptyList(),
+            list = filterList("Filter by category or group id", rows, shown = 8),
+        )
     }
 
     private fun traceSites(s: DiagnosticSession, analysis: DiagnosticSymbolAnalysis?): EvidenceSectionUi? {

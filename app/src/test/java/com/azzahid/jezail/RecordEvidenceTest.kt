@@ -414,6 +414,23 @@ class RecordEvidenceTest {
         assertEquals(12, list.shown)
     }
 
+    @Test fun `related events are listed one group per row, with their categories, count and span`() {
+        val events = full.traceReport!!.events.toMutableList()
+        events[0] = events[0].copy(correlationId = 7)
+        events[2] = events[2].copy(correlationId = 7)
+        val withGroup = full.copy(traceReport = full.traceReport!!.copy(events = events))
+        val section = requireNotNull(withGroup.section("trace-correlations"))
+        assertEquals("1 group the app marked as related. Asserted by the app, not verified.", section.summary)
+        val row = section.list!!.rows.single()
+        assertTrue(row.text, row.text.startsWith("group 7 — 2 events · java kotlin"))
+        assertTrue(row.text, row.text.contains("span"))
+        assertTrue(row.haystack.contains("JAVA_KOTLIN") && row.haystack.contains("7"))
+    }
+
+    @Test fun `no correlation groups means no related-events section`() {
+        assertEquals(null, full.section("trace-correlations"))
+    }
+
     @Test fun `the stack finder lists events and carries each one's raw frames, resolved against the build`() {
         val section = requireNotNull(full.section("trace-stacks"))
         assertEquals("1 event carries stack traces. Choose one to see its frames.", section.summary)

@@ -93,6 +93,13 @@ The Patch screen has a "Frida script" card: a text field for your own hook scrip
 An exported recording can be fed back into Patch ("Suggestions from a capture") to find where its discovered hosts, addresses, URLs and
 call arguments sit verbatim in the chosen APK's code, as a draft patch set to review, edit and load. See docs/static-build-analysis.md.
 
+## Related-events display
+
+Trace schema v5's correlation groups (events the app itself marked with one identifier) now have their own filterable
+list on the Record screen ("Related events"), one row per group: its id, event count, the categories it spans and its
+time span. Previously only a count appeared; each group's members were visible only in the export. The app asserts the
+identifier; nothing here verifies the events are actually related, only that the app claimed they are.
+
 ## Drawn flame graph
 
 The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
