@@ -58,6 +58,11 @@ Patterns that cost time once. Review at session start.
 - Catalog claims require a production caller, regression coverage and observed CI; runtime behavior also requires device verification.
 
 
+## Manifest component editing
+- Resolve component names from the compiled manifest package and literal `android:name`; never edit by list position or tag alone. A manifest may declare duplicate component tags, so require one exact (type, resolved name) match before changing it.
+- `android:enabled` defaults to true when absent. If it is resource-backed or otherwise not a literal boolean, omit the component rather than presenting an assumed state or overwriting an unresolved reference.
+- Keep component enablement separate from `android:exported`, permission and intent-filter editing. These have different security consequences and need their own explicit operations and validation.
+
 ## Resource replacement
 - A ZIP entry replacement is not a complete Android resource editor. Restrict the first native UI to existing raster entries with unique archive paths, same image format and identical dimensions; keep resource-table, XML and density-family editing explicitly separate.
 - Hash the original uncompressed ZIP entry and re-check it in the patch engine immediately before replacement. Never trust a path or fingerprint supplied by UI state alone.
