@@ -420,7 +420,6 @@ private fun ManifestIntentFilterQuickEditorCard(
                 }
                 if (mode == "add") {
                     KeyValueRow("New filter index", component.filterCount.toString())
-                    filterIndex = component.filterCount
                 } else {
                     KeyValueRow("Existing filters", component.filterCount.toString())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -454,7 +453,7 @@ private fun ManifestIntentFilterQuickEditorCard(
                                     }
                                 }.toList()
                             ManifestIntentFilterDraft(
-                                component.type, component.name, filterIndex, mode,
+                                component.type, component.name, if (mode == "add") component.filterCount else filterIndex, mode,
                                 if (mode == "remove") emptyList() else splitValues(actionsText),
                                 if (mode == "remove") emptyList() else splitValues(categoriesText),
                                 dataRules,
