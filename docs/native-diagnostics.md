@@ -92,3 +92,10 @@ The Patch screen has a "Frida script" card: a text field for your own hook scrip
 
 An exported recording can be fed back into Patch ("Suggestions from a capture") to find where its discovered hosts, addresses, URLs and
 call arguments sit verbatim in the chosen APK's code, as a draft patch set to review, edit and load. See docs/static-build-analysis.md.
+
+## Drawn flame graph
+
+The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
+shaded by depth only) above the existing text outline, both behind the same reveal toggle. `FlameGraphBounds.prune` bounds
+the tree first (depth, children per row, a minimum share of the total), folding anything cut into one grey remainder bar
+of the same combined width, so the drawn view never lays out an unbounded tree and never silently loses width.
