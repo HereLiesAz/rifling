@@ -37,11 +37,13 @@ internal object AxmlEditor {
     private const val END_ELEMENT = 0x0103
     private const val CDATA = 0x0104
     private const val UTF8_FLAG = 0x100
+    private const val TYPE_REFERENCE = 0x01
     private const val TYPE_STRING = 0x03
     private const val TYPE_BOOLEAN = 0x12
     private const val NONE = -1
     private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_STRINGS = 100_000
+    private const val MAX_COMPONENTS = 500
     private const val ATTRIBUTE_BYTES = 20
 
     /** [before] is the previous value when the attribute existed and was a boolean; [inserted] is true when it was added. */
@@ -69,6 +71,8 @@ internal object AxmlEditor {
     }
 
     private const val TYPE_INT_DEC = 0x10
+    private const val ENABLED_ID = 0x0101000e
+    private val PATCHABLE_COMPONENT_TYPES = setOf("activity", "activity-alias", "service", "receiver", "provider")
     private const val MAX_STRING_VALUE = 200
 
     private class Raw(val bytes: ByteArray, val beforeType: Int?, val beforeData: Int, val beforeText: String?, val inserted: Boolean)
@@ -146,18 +150,39 @@ internal object AxmlEditor {
         return EditedValue(raw.bytes, if (raw.beforeType == TYPE_STRING) raw.beforeText else raw.beforeType?.let { "type 0x%02x".format(it) }, raw.inserted)
     }
 
-    private fun setTyped(manifest: ByteArray, element: String, attribute: String, resourceId: Int, type: Int, data: Int, text: String?): Raw {
+    private fun setTyped(
+        manifest: ByteArray, element: String, attribute: String, resourceId: Int, type: Int, data: Int, text: String?,
+        componentName: String? = null,
+    ): Raw {
         require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
         val doc = Document(manifest)
         val chunks = doc.chunks
         val pool = doc.pool
         val ids = doc.ids
         val uri = doc.uri()
-
-        val target = chunks.indexOfFirst { chunk ->
-            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == element
+        val componentPackage = componentName?.let {
+            requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
         }
-        require(target >= 0) { "No <$element> element" }
+
+        val candidates = chunks.indices.filter { index ->
+            val chunk = chunks[index]
+            if (chunk.type != START_ELEMENT || pool.text(buffer(chunk.bytes).getInt(20)) != element) return@filter false
+            if (componentName == null) return@filter true
+            val nameAttribute = findAttribute(chunk.bytes, uri, NAME_ID, ids, pool, "name") ?: return@filter false
+            val at = 16 + attributeStart(chunk.bytes) + nameAttribute * ATTRIBUTE_BYTES
+            if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
+            val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
+            val packageName = requireNotNull(componentPackage)
+            val resolvedName = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            resolvedName == componentName
+        }
+        require(candidates.isNotEmpty()) { if (componentName == null) "No <$element> element" else "No <$element> named $componentName" }
+        require(candidates.size == 1) { "The <$element> named $componentName is ambiguous" }
+        val target = candidates.single()
 
         // Existing attribute: change only its typed value.
         val existing = findAttribute(chunks[target].bytes, uri, resourceId, ids, pool, attribute)
@@ -191,6 +216,7 @@ internal object AxmlEditor {
 
     /** The framework resource id of `android:name`. */
     const val NAME_ID = 0x01010003
+    private const val DRAWABLE_ID = 0x01010119
 
     data class ApplicationDeclaration(val packageName: String?, val className: String?, val classNamePresent: Boolean)
 
@@ -225,6 +251,474 @@ internal object AxmlEditor {
         val appName = attribute(applicationElement.bytes, "name", androidUri)
         return ApplicationDeclaration(packageName, appName.second, appName.first)
     }
+    data class PatchableManifestComponent(val type: String, val name: String, val enabled: Boolean)
+
+    /** Existing literal components that can be safely toggled by their exact manifest class name. */
+    fun patchableComponentDeclarations(manifest: ByteArray): List<PatchableManifestComponent> {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val androidUri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+
+        fun attribute(element: ByteArray, name: String): Pair<Int, String?>? {
+            val b = buffer(element)
+            val start = 16 + attributeStart(element)
+            val stride = b.getShort(26).toInt() and 0xffff
+            val count = b.getShort(28).toInt() and 0xffff
+            require(stride == ATTRIBUTE_BYTES && start + count * stride <= element.size) { "Unexpected manifest attribute layout" }
+            for (i in 0 until count) {
+                val at = start + i * stride
+                if (b.getInt(at) != androidUri || pool.text(b.getInt(at + 4)) != name) continue
+                val type = element[at + 15].toInt() and 255
+                val value = when (type) {
+                    TYPE_STRING -> pool.text(b.getInt(at + 16))
+                    TYPE_BOOLEAN -> (b.getInt(at + 16) != 0).toString()
+                    else -> null
+                }
+                return type to value
+            }
+            return null
+        }
+
+        val components = doc.chunks.mapNotNull { chunk ->
+            if (chunk.type != START_ELEMENT) return@mapNotNull null
+            val type = pool.text(buffer(chunk.bytes).getInt(20)) ?: return@mapNotNull null
+            if (type !in PATCHABLE_COMPONENT_TYPES) return@mapNotNull null
+            val rawName = attribute(chunk.bytes, "name")?.takeIf { it.first == TYPE_STRING }?.second ?: return@mapNotNull null
+            val name = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            val enabledValue = attribute(chunk.bytes, "enabled")
+            val enabled = when (enabledValue?.first) {
+                null -> true
+                TYPE_BOOLEAN -> enabledValue.second?.toBooleanStrictOrNull() ?: return@mapNotNull null
+                else -> return@mapNotNull null
+            }
+            PatchableManifestComponent(type, name, enabled)
+        }
+        require(components.size <= MAX_COMPONENTS) { "Too many manifest components to edit safely" }
+        return components
+    }
+
+    /** Change android:enabled on one unique existing activity, service, receiver or provider. */
+    fun setComponentEnabled(manifest: ByteArray, componentType: String, componentName: String, enabled: Boolean): Edited {
+        require(componentType in PATCHABLE_COMPONENT_TYPES) { "Unsupported manifest component type" }
+        require(componentName.length in 1..255 && componentName.all { it.isLetterOrDigit() || it in "_.$" }) {
+            "Unsupported component class name"
+        }
+        val existing = patchableComponentDeclarations(manifest).filter { it.type == componentType && it.name == componentName }
+        require(existing.size == 1) { if (existing.isEmpty()) "No supported <$componentType> named $componentName" else "The <$componentType> named $componentName is ambiguous" }
+        require(existing.single().enabled != enabled) { "The component already has the requested enabled state" }
+        val raw = setTyped(manifest, componentType, "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, componentName)
+        return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
+    }
+
+    private const val TARGET_ACTIVITY_ID = 0x01010202
+    private const val EXPORTED_ID = 0x01010010
+    private const val LABEL_ID = 0x01010001
+    private const val PERMISSION_ID = 0x01010006
+
+    /** Add, update or remove an activity-alias while preserving its existing intent filters on updates. */
+    fun setActivityAlias(
+        manifest: ByteArray, mode: String, name: String, targetActivity: String?,
+        enabled: Boolean?, exported: Boolean?, label: String?, permission: String?,
+    ): EditedValue {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        require(mode in setOf("add", "update", "remove")) { "Unsupported activity-alias operation" }
+        fun validClass(value: String) = value.length in 1..255 && value.split('.').all { part ->
+            part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+        }
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        require(validClass(name)) { "Invalid activity-alias name" }
+        val resolvedName = when {
+            name.startsWith(".") -> packageName + name
+            '.' !in name -> "$packageName.$name"
+            else -> name
+        }
+        val resolvedTarget = targetActivity?.let {
+            require(validClass(it)) { "Invalid target activity name" }
+            when {
+                it.startsWith(".") -> packageName + it
+                '.' !in it -> "$packageName.$it"
+                else -> it
+            }
+        }
+        require(label == null || (label.length in 1..200 && label.all { it.code in 32..126 })) { "Invalid activity-alias label" }
+        require(permission == null || (permission.length in 1..128 && permission.matches(Regex("[A-Za-z0-9_.]+")))) {
+            "Invalid activity-alias permission"
+        }
+        if (mode == "remove") require(targetActivity == null && enabled == null && exported == null && label == null && permission == null) {
+            "Removing an alias cannot carry replacement attributes"
+        }
+        if (mode == "add") requireNotNull(resolvedTarget) { "An activity-alias needs a target activity" }
+        if (mode == "update") require(resolvedTarget != null || enabled != null || exported != null || label != null || permission != null) {
+            "An activity-alias update needs at least one changed attribute"
+        }
+        fun requireTargetExists(bytes: ByteArray, target: String) {
+            val activities = patchableComponentDeclarations(bytes).filter { it.type == "activity" && it.name == target }
+            require(activities.size == 1) { if (activities.isEmpty()) "No target activity named $target" else "Target activity $target is ambiguous" }
+        }
+        if (resolvedTarget != null) requireTargetExists(manifest, resolvedTarget)
+
+        val aliases = patchableComponentDeclarations(manifest).filter { it.type == "activity-alias" && it.name == resolvedName }
+        return when (mode) {
+            "add" -> {
+                require(aliases.isEmpty() && patchableComponentDeclarations(manifest).none { it.name == resolvedName }) {
+                    "An activity component named $resolvedName already exists"
+                }
+                val doc = Document(manifest)
+                doc.ensureAttributeName(NAME_ID, "name")
+                doc.ensureAttributeName(TARGET_ACTIVITY_ID, "targetActivity")
+                val uri = doc.uri()
+                val nameIndex = requireNotNull(doc.nameIndexOf(NAME_ID, "name"))
+                val targetIndex = requireNotNull(doc.nameIndexOf(TARGET_ACTIVITY_ID, "targetActivity"))
+                val tagIndex = doc.stringIndex("activity-alias")
+                val attributes = listOf(
+                    IntentAttribute(nameIndex, NAME_ID, doc.stringIndex(resolvedName)),
+                    IntentAttribute(targetIndex, TARGET_ACTIVITY_ID, doc.stringIndex(requireNotNull(resolvedTarget))),
+                ).sortedBy { it.resourceId }
+                val applicationStarts = doc.chunks.indices.filter { index ->
+                    val chunk = doc.chunks[index]
+                    chunk.type == START_ELEMENT && doc.pool.text(buffer(chunk.bytes).getInt(20)) == "application"
+                }
+                require(applicationStarts.size == 1) { "The manifest application element is missing or ambiguous" }
+                val applicationEnd = matchingElementEnd(doc.chunks, applicationStarts.single(), doc.pool)
+                val chunks = listOf(
+                    Chunk(START_ELEMENT, startElementChunk(tagIndex, NONE, uri, attributes)),
+                    Chunk(END_ELEMENT, endElementChunk(tagIndex)),
+                )
+                doc.chunks.addAll(applicationEnd, chunks)
+                var result = doc.toBytes()
+                if (enabled != null) result = setTyped(result, "activity-alias", "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, resolvedName).bytes
+                if (exported != null) result = setTyped(result, "activity-alias", "exported", EXPORTED_ID, TYPE_BOOLEAN, if (exported) -1 else 0, null, resolvedName).bytes
+                if (label != null) result = setTyped(result, "activity-alias", "label", LABEL_ID, TYPE_STRING, 0, label, resolvedName).bytes
+                if (permission != null) result = setTyped(result, "activity-alias", "permission", PERMISSION_ID, TYPE_STRING, 0, permission, resolvedName).bytes
+                EditedValue(result, null, inserted = true)
+            }
+            "update" -> {
+                require(aliases.size == 1) { if (aliases.isEmpty()) "No activity-alias named $resolvedName" else "Activity-alias $resolvedName is ambiguous" }
+                var result = manifest
+                val changed = mutableListOf<String>()
+                if (resolvedTarget != null) {
+                    result = setTyped(result, "activity-alias", "targetActivity", TARGET_ACTIVITY_ID, TYPE_STRING, 0, resolvedTarget, resolvedName).bytes
+                    changed += "targetActivity"
+                }
+                if (enabled != null) {
+                    result = setTyped(result, "activity-alias", "enabled", ENABLED_ID, TYPE_BOOLEAN, if (enabled) -1 else 0, null, resolvedName).bytes
+                    changed += "enabled"
+                }
+                if (exported != null) {
+                    result = setTyped(result, "activity-alias", "exported", EXPORTED_ID, TYPE_BOOLEAN, if (exported) -1 else 0, null, resolvedName).bytes
+                    changed += "exported"
+                }
+                if (label != null) {
+                    result = setTyped(result, "activity-alias", "label", LABEL_ID, TYPE_STRING, 0, label, resolvedName).bytes
+                    changed += "label"
+                }
+                if (permission != null) {
+                    result = setTyped(result, "activity-alias", "permission", PERMISSION_ID, TYPE_STRING, 0, permission, resolvedName).bytes
+                    changed += "permission"
+                }
+                EditedValue(result, "updated " + changed.joinToString(), inserted = false)
+            }
+            else -> {
+                require(aliases.size == 1) { if (aliases.isEmpty()) "No activity-alias named $resolvedName" else "Activity-alias $resolvedName is ambiguous" }
+                val doc = Document(manifest)
+                val starts = doc.chunks.indices.filter { index ->
+                    val chunk = doc.chunks[index]
+                    if (chunk.type != START_ELEMENT || doc.pool.text(buffer(chunk.bytes).getInt(20)) != "activity-alias") return@filter false
+                    val nameIndex = findAttribute(chunk.bytes, doc.uri(), NAME_ID, doc.ids, doc.pool, "name") ?: return@filter false
+                    val at = 16 + attributeStart(chunk.bytes) + nameIndex * ATTRIBUTE_BYTES
+                    doc.pool.text(buffer(chunk.bytes).getInt(at + 16)) == resolvedName
+                }
+                require(starts.size == 1) { "Activity-alias $resolvedName is ambiguous" }
+                val start = starts.single()
+                val end = matchingElementEnd(doc.chunks, start, doc.pool)
+                doc.chunks.subList(start, end + 1).clear()
+                EditedValue(doc.toBytes(), "removed activity-alias $resolvedName", inserted = false)
+            }
+        }
+    }
+
+    private val INTENT_DATA_ATTRIBUTES = mapOf(
+        "mimeType" to 0x01010026, "scheme" to 0x01010027, "host" to 0x01010028, "port" to 0x01010029,
+        "path" to 0x0101002a, "pathPrefix" to 0x0101002b, "pathPattern" to 0x0101002c,
+        "schemeSpecificPart" to 0x0101002d, "sspPrefix" to 0x01010539, "sspPattern" to 0x0101053a,
+        "pathAdvancedPattern" to 0x0101053b, "pathSuffix" to 0x0101053c, "sspAdvancedPattern" to 0x0101053d,
+        "sspSuffix" to 0x0101053e,
+    )
+
+    private data class IntentAttribute(val nameIndex: Int, val resourceId: Int, val valueIndex: Int)
+
+    /** Add, replace or remove one intent-filter at an exact index on one unique existing component. */
+    fun setIntentFilter(
+        manifest: ByteArray, componentType: String, componentName: String, filterIndex: Int, mode: String,
+        actions: List<String>, categories: List<String>, dataRules: List<Map<String, String>>,
+    ): EditedValue {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        require(componentType in PATCHABLE_COMPONENT_TYPES) { "Unsupported manifest component type" }
+        require(componentName.length in 1..255 && componentName.split('.').all { part ->
+            part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+        }) { "Unsupported component class name" }
+        require(mode in setOf("add", "replace", "remove")) { "Unsupported intent-filter operation" }
+        require(filterIndex in 0..100) { "Invalid intent-filter index" }
+        require(actions.size <= 32 && actions.distinct().size == actions.size &&
+            actions.all { it.length in 1..127 && it.matches(Regex("[A-Za-z0-9_.:-]+")) }) { "Invalid intent-filter actions" }
+        require(categories.size <= 32 && categories.distinct().size == categories.size &&
+            categories.all { it.length in 1..127 && it.matches(Regex("[A-Za-z0-9_.:-]+")) }) { "Invalid intent-filter categories" }
+        require(dataRules.size <= 16 && dataRules.distinct().size == dataRules.size) { "Invalid intent-filter data rules" }
+        dataRules.forEach { rule ->
+            require(rule.isNotEmpty() && rule.keys.all { it in INTENT_DATA_ATTRIBUTES } &&
+                rule.values.all { it.length in 1..127 && it.all { ch -> ch.code in 33..126 } }) { "Invalid intent-filter data rule" }
+        }
+        if (mode == "remove") {
+            require(actions.isEmpty() && categories.isEmpty() && dataRules.isEmpty()) { "Removing a filter cannot carry new contents" }
+        } else {
+            require(actions.isNotEmpty()) { "An intent filter needs at least one action" }
+        }
+
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val uri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        val componentStarts = doc.chunks.indices.filter { index ->
+            val chunk = doc.chunks[index]
+            if (chunk.type != START_ELEMENT || pool.text(buffer(chunk.bytes).getInt(20)) != componentType) return@filter false
+            val nameIndex = findAttribute(chunk.bytes, uri, NAME_ID, doc.ids, pool, "name") ?: return@filter false
+            val at = 16 + attributeStart(chunk.bytes) + nameIndex * ATTRIBUTE_BYTES
+            if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
+            val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
+            val resolved = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            resolved == componentName
+        }
+        require(componentStarts.size == 1) {
+            if (componentStarts.isEmpty()) "No <$componentType> named $componentName" else "The <$componentType> named $componentName is ambiguous"
+        }
+        val componentStart = componentStarts.single()
+        val componentEnd = matchingElementEnd(doc.chunks, componentStart, pool)
+        val filterStarts = mutableListOf<Int>()
+        var depth = 0
+        for (index in componentStart + 1 until componentEnd) {
+            val chunk = doc.chunks[index]
+            when (chunk.type) {
+                START_ELEMENT -> {
+                    if (depth == 0 && pool.text(buffer(chunk.bytes).getInt(20)) == "intent-filter") filterStarts += index
+                    depth++
+                }
+                END_ELEMENT -> depth--
+            }
+        }
+        if (mode == "add") require(filterIndex == filterStarts.size) { "New intent filters must be appended at index ${filterStarts.size}" }
+        else require(filterIndex in filterStarts.indices) { "No intent-filter exists at index $filterIndex" }
+
+        val replacement = if (mode == "remove") emptyList() else buildIntentFilter(doc, uri, actions, categories, dataRules)
+        val insertionIndex = if (mode == "add") componentEnd else filterStarts[filterIndex]
+        if (mode != "add") {
+            val end = matchingElementEnd(doc.chunks, insertionIndex, pool)
+            doc.chunks.subList(insertionIndex, end + 1).clear()
+        }
+        if (replacement.isNotEmpty()) doc.chunks.addAll(insertionIndex, replacement.map { Chunk(it.first, it.second) })
+        return EditedValue(
+            doc.toBytes(),
+            when (mode) {
+                "add" -> null
+                "replace" -> "intent-filter $filterIndex replaced"
+                else -> "intent-filter $filterIndex removed"
+            },
+            inserted = mode == "add",
+        )
+    }
+
+    /** Number of direct child intent-filters on one unique existing component. */
+    fun intentFilterCount(manifest: ByteArray, componentType: String, componentName: String): Int {
+        require(componentType in PATCHABLE_COMPONENT_TYPES) { "Unsupported manifest component type" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val uri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        val matches = doc.chunks.indices.filter { index ->
+            val chunk = doc.chunks[index]
+            if (chunk.type != START_ELEMENT || pool.text(buffer(chunk.bytes).getInt(20)) != componentType) return@filter false
+            val nameIndex = findAttribute(chunk.bytes, uri, NAME_ID, doc.ids, pool, "name") ?: return@filter false
+            val at = 16 + attributeStart(chunk.bytes) + nameIndex * ATTRIBUTE_BYTES
+            if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
+            val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
+            val resolved = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            resolved == componentName
+        }
+        require(matches.size == 1) { if (matches.isEmpty()) "No <$componentType> named $componentName" else "The <$componentType> named $componentName is ambiguous" }
+        val start = matches.single()
+        val end = matchingElementEnd(doc.chunks, start, pool)
+        var depth = 0
+        var count = 0
+        for (index in start + 1 until end) {
+            val chunk = doc.chunks[index]
+            when (chunk.type) {
+                START_ELEMENT -> {
+                    if (depth == 0 && pool.text(buffer(chunk.bytes).getInt(20)) == "intent-filter") count++
+                    depth++
+                }
+                END_ELEMENT -> depth--
+            }
+        }
+        return count
+    }
+
+    private fun buildIntentFilter(
+        doc: Document, uri: Int, actions: List<String>, categories: List<String>, dataRules: List<Map<String, String>>,
+    ): List<Pair<Int, ByteArray>> {
+        val attributeNames = linkedMapOf("name" to NAME_ID)
+        dataRules.flatMap { it.keys }.distinct().forEach { name ->
+            attributeNames[name] = requireNotNull(INTENT_DATA_ATTRIBUTES[name])
+        }
+        attributeNames.forEach { (name, id) -> doc.ensureAttributeName(id, name) }
+        val attributeNamespace = doc.uri()
+        val tags = listOf("intent-filter", "action", "category", "data").associateWith { doc.stringIndex(it) }
+        fun attributes(values: Map<String, String>): List<IntentAttribute> = values.map { (name, value) ->
+            val id = requireNotNull(attributeNames[name])
+            val nameIndex = requireNotNull(doc.nameIndexOf(id, name))
+            IntentAttribute(nameIndex, id, doc.stringIndex(value))
+        }.sortedBy { it.resourceId }
+        val chunks = mutableListOf<Pair<Int, ByteArray>>()
+        chunks += START_ELEMENT to startElementChunk(tags.getValue("intent-filter"), NONE, attributeNamespace, emptyList())
+        actions.forEach { action ->
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("action"), NONE, attributeNamespace, attributes(mapOf("name" to action)))
+            chunks += END_ELEMENT to endElementChunk(tags.getValue("action"))
+        }
+        categories.forEach { category ->
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("category"), NONE, attributeNamespace, attributes(mapOf("name" to category)))
+            chunks += END_ELEMENT to endElementChunk(tags.getValue("category"))
+        }
+        dataRules.forEach { rule ->
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("data"), NONE, attributeNamespace, attributes(rule))
+            chunks += END_ELEMENT to endElementChunk(tags.getValue("data"))
+        }
+        chunks += END_ELEMENT to endElementChunk(tags.getValue("intent-filter"))
+        return chunks
+    }
+
+    private fun startElementChunk(tagIndex: Int, namespace: Int, attributeNamespace: Int, attributes: List<IntentAttribute>): ByteArray {
+        val size = 36 + attributes.size * ATTRIBUTE_BYTES
+        val bytes = ByteArray(size)
+        val b = buffer(bytes)
+        b.putShort(0, START_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, size)
+        b.putInt(8, 0); b.putInt(12, NONE); b.putInt(16, namespace); b.putInt(20, tagIndex)
+        b.putShort(24, 20); b.putShort(26, ATTRIBUTE_BYTES.toShort()); b.putShort(28, attributes.size.toShort())
+        b.putShort(30, 0); b.putShort(32, 0); b.putShort(34, 0)
+        attributes.forEachIndexed { index, attribute ->
+            val at = 36 + index * ATTRIBUTE_BYTES
+            b.putInt(at, attributeNamespace)
+            b.putInt(at + 4, attribute.nameIndex)
+            b.putInt(at + 8, attribute.valueIndex)
+            b.putShort(at + 12, 8); bytes[at + 14] = 0; bytes[at + 15] = TYPE_STRING.toByte()
+            b.putInt(at + 16, attribute.valueIndex)
+        }
+        return bytes
+    }
+
+    private fun endElementChunk(tagIndex: Int): ByteArray {
+        val bytes = ByteArray(24)
+        val b = buffer(bytes)
+        b.putShort(0, END_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, 24)
+        b.putInt(8, 0); b.putInt(12, NONE); b.putInt(16, NONE); b.putInt(20, tagIndex)
+        return bytes
+    }
+
+    private fun matchingElementEnd(chunks: List<Chunk>, start: Int, pool: Pool): Int {
+        val stack = ArrayList<String>()
+        for (index in start until chunks.size) {
+            val chunk = chunks[index]
+            when (chunk.type) {
+                START_ELEMENT -> stack += requireNotNull(pool.text(buffer(chunk.bytes).getInt(20))) { "Unnamed manifest element" }
+                END_ELEMENT -> {
+                    val name = requireNotNull(pool.text(buffer(chunk.bytes).getInt(20))) { "Unnamed manifest end element" }
+                    require(stack.isNotEmpty() && stack.removeAt(stack.lastIndex) == name) { "Malformed manifest element nesting" }
+                    if (stack.isEmpty()) return index
+                }
+            }
+        }
+        throw IllegalArgumentException("Manifest element has no matching end tag")
+    }
+
+    fun isVectorDrawable(xml: ByteArray): Boolean {
+        if (xml.size !in 40..MAX_BYTES) return false
+        return runCatching {
+            val doc = Document(xml)
+            val root = doc.chunks.firstOrNull { it.type == START_ELEMENT } ?: return@runCatching false
+            doc.pool.text(buffer(root.bytes).getInt(20)) == "vector"
+        }.getOrDefault(false)
+    }
+
+    /** Repoint one adaptive-icon layer at a different existing or newly-added drawable resource ID. */
+    fun setAdaptiveIconLayerReference(xml: ByteArray, layer: String, resourceId: Int): EditedValue {
+        require(layer in setOf("background", "foreground", "monochrome")) { "Unsupported adaptive-icon layer" }
+        require(resourceId != 0) { "Invalid drawable resource ID" }
+        val doc = Document(xml)
+        val pool = doc.pool
+        val root = doc.chunks.firstOrNull { it.type == START_ELEMENT }
+            ?: throw IllegalArgumentException("Adaptive icon XML has no root element")
+        require(pool.text(buffer(root.bytes).getInt(20)) == "adaptive-icon") { "The selected XML is not an adaptive-icon resource" }
+        val uri = doc.uri()
+        val targets = doc.chunks.indices.filter { index ->
+            val chunk = doc.chunks[index]
+            chunk.type == START_ELEMENT && pool.text(buffer(chunk.bytes).getInt(20)) == layer
+        }
+        require(targets.size == 1) { if (targets.isEmpty()) "No <$layer> layer exists" else "The <$layer> layer is ambiguous" }
+        val chunk = doc.chunks[targets.single()]
+        val attribute = findAttribute(chunk.bytes, uri, DRAWABLE_ID, doc.ids, pool, "drawable")
+            ?: throw IllegalArgumentException("The <$layer> layer has no android:drawable attribute")
+        val copy = chunk.bytes.copyOf()
+        val at = 16 + attributeStart(copy) + attribute * ATTRIBUTE_BYTES
+        val type = copy[at + 15].toInt() and 255
+        require(type == TYPE_REFERENCE || type == 0x07) { "The <$layer> drawable is not a resource reference" }
+        val before = buffer(copy).getInt(at + 16)
+        require(before != resourceId) { "The adaptive-icon layer already references that resource" }
+        buffer(copy).putInt(at + 16, resourceId)
+        copy[at + 15] = TYPE_REFERENCE.toByte()
+        doc.chunks[targets.single()].bytes = copy
+        return EditedValue(doc.toBytes(), "resource 0x%08x".format(before), inserted = false)
+    }
+
+    data class AdaptiveIconLayer(val element: String, val resourceId: Int)
+
+    /** Read resource-backed drawable references from an existing compiled adaptive-icon XML document. */
+    fun adaptiveIconLayers(xml: ByteArray): List<AdaptiveIconLayer> {
+        require(xml.size in 40..MAX_BYTES) { "Adaptive icon XML is outside the editor size limit" }
+        val doc = Document(xml)
+        val pool = doc.pool
+        val uri = doc.uri()
+        val root = doc.chunks.firstOrNull { it.type == START_ELEMENT }
+            ?: throw IllegalArgumentException("Adaptive icon XML has no root element")
+        require(pool.text(buffer(root.bytes).getInt(20)) == "adaptive-icon") {
+            "The selected XML is not an adaptive-icon resource"
+        }
+        val layers = doc.chunks.mapNotNull { chunk ->
+            if (chunk.type != START_ELEMENT) return@mapNotNull null
+            val element = pool.text(buffer(chunk.bytes).getInt(20)) ?: return@mapNotNull null
+            if (element !in setOf("background", "foreground", "monochrome")) return@mapNotNull null
+            val index = findAttribute(chunk.bytes, uri, DRAWABLE_ID, doc.ids, pool, "drawable") ?: return@mapNotNull null
+            val at = 16 + attributeStart(chunk.bytes) + index * ATTRIBUTE_BYTES
+            val type = chunk.bytes[at + 15].toInt() and 255
+            if (type != TYPE_REFERENCE && type != 0x07) return@mapNotNull null
+            val resourceId = buffer(chunk.bytes).getInt(at + 16)
+            if (resourceId == 0) return@mapNotNull null
+            AdaptiveIconLayer(element, resourceId)
+        }
+        require(layers.size <= 3) { "Adaptive icon contains too many drawable layers" }
+        return layers
+    }
+
     data class ManifestComponents(val activities: Set<String>, val providers: Set<String>)
 
     /** Resolve literal Activity and ContentProvider class names from the compiled manifest. */

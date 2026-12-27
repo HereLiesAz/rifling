@@ -11,6 +11,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.io.path.createTempDirectory
 
 class FridaGadgetConfigTest {
     @Test
@@ -49,7 +50,7 @@ class FridaGadgetConfigTest {
 
     @Test
     fun `writes one correctly named config into each selected ABI directory`() {
-        val root = createTempDir(prefix = "gadget-config-")
+        val root = createTempDirectory("gadget-config-").toFile()
         try {
             val files = FridaGadgetConfig.writeForAbis(root, listOf("arm64-v8a", "x86_64"))
             assertEquals(2, files.size)
@@ -63,7 +64,7 @@ class FridaGadgetConfigTest {
 
     @Test
     fun `does not infer or accept unsupported ABIs`() {
-        val root = createTempDir(prefix = "gadget-config-")
+        val root = createTempDirectory("gadget-config-").toFile()
         try {
             assertThrows(IllegalArgumentException::class.java) { FridaGadgetConfig.writeForAbis(root, emptyList()) }
             assertThrows(IllegalArgumentException::class.java) { FridaGadgetConfig.writeForAbis(root, listOf("mips")) }

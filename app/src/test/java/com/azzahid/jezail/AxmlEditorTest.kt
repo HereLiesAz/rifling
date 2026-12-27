@@ -46,6 +46,98 @@ class AxmlEditorTest {
         return result
     }
 
+    private fun readIntentFilters(bytes: ByteArray): List<List<Pair<String, Map<String, String>>>> {
+        val parser = AndroidBinXmlParser(ByteBuffer.wrap(bytes))
+        val result = mutableListOf<List<Pair<String, Map<String, String>>>>()
+        var current: MutableList<Pair<String, Map<String, String>>>? = null
+        var event = parser.eventType
+        while (event != AndroidBinXmlParser.EVENT_END_DOCUMENT) {
+            if (event == AndroidBinXmlParser.EVENT_START_ELEMENT) {
+                when (parser.name) {
+                    "intent-filter" -> current = mutableListOf()
+                    "action", "category", "data" -> current?.add(
+                        parser.name to (0 until parser.attributeCount).associate { i ->
+                            parser.getAttributeName(i) to parser.getAttributeStringValue(i)
+                        }
+                    )
+                }
+            } else if (event == AndroidBinXmlParser.EVENT_END_ELEMENT && parser.name == "intent-filter") {
+                current?.let { result += it.toList() }
+                current = null
+            }
+            event = parser.next()
+        }
+        return result
+    }
+
+    @Test fun `activity aliases can be added updated and removed without losing target components`() {
+        val original = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".Main"), emptyList())
+        val added = AxmlEditor.setActivityAlias(
+            original, "add", ".Shortcut", ".Main", enabled = true, exported = true,
+            label = "Shortcut", permission = "example.permission.LAUNCH",
+        )
+        val alias = AxmlEditor.patchableComponentDeclarations(added.bytes).single { it.type == "activity-alias" }
+        assertEquals("example.app.Shortcut", alias.name)
+        assertTrue(alias.enabled)
+        val updated = AxmlEditor.setActivityAlias(
+            added.bytes, "update", "example.app.Shortcut", "example.app.Main", enabled = false, exported = false,
+            label = "Updated shortcut", permission = "example.permission.UPDATED",
+        )
+        val changed = AxmlEditor.patchableComponentDeclarations(updated.bytes)
+        assertTrue(changed.any { it.type == "activity" && it.name == "example.app.Main" })
+        assertFalse(changed.single { it.type == "activity-alias" }.enabled)
+        val removed = AxmlEditor.setActivityAlias(
+            updated.bytes, "remove", "example.app.Shortcut", null, null, null, null, null,
+        )
+        assertTrue(AxmlEditor.patchableComponentDeclarations(removed.bytes).none { it.type == "activity-alias" })
+        assertTrue(AxmlEditor.patchableComponentDeclarations(removed.bytes).any { it.type == "activity" })
+    }
+
+    @Test fun `activity alias creation rejects missing and ambiguous targets`() {
+        val original = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".Main", "example.app.Main"), emptyList())
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setActivityAlias(original, "add", ".Shortcut", ".Missing", null, null, null, null)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setActivityAlias(original, "add", ".Shortcut", ".Main", null, null, null, null)
+        }
+    }
+
+    @Test fun `intent filters can be appended replaced and removed on an exact component`() {
+        val original = AxmlFixtures.manifestWithIntentFilter()
+        val added = AxmlEditor.setIntentFilter(
+            original, "activity", "example.app.HomeActivity", 1, "add",
+            actions = listOf("android.intent.action.VIEW"),
+            categories = listOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
+            dataRules = listOf(mapOf("scheme" to "https", "host" to "example.org", "pathPrefix" to "/open", "schemeSpecificPart" to "user@host", "pathAdvancedPattern" to "/v[0-9]+", "pathSuffix" to ".json", "sspSuffix" to "tail")),
+        )
+        val afterAdd = readIntentFilters(added.bytes)
+        assertEquals(2, afterAdd.size)
+        assertEquals("android.intent.action.VIEW", afterAdd[1].single { it.first == "action" }.second["name"])
+        assertEquals("example.org", afterAdd[1].single { it.first == "data" }.second["host"])
+        assertEquals("/v[0-9]+", afterAdd[1].single { it.first == "data" }.second["pathAdvancedPattern"])
+        assertEquals("user@host", afterAdd[1].single { it.first == "data" }.second["schemeSpecificPart"])
+        val replaced = AxmlEditor.setIntentFilter(
+            added.bytes, "activity", "example.app.HomeActivity", 0, "replace",
+            actions = listOf("example.action.REPLACED"), categories = listOf("example.category.TEST"),
+            dataRules = emptyList(),
+        )
+        assertEquals("example.action.REPLACED", readIntentFilters(replaced.bytes)[0].single { it.first == "action" }.second["name"])
+        val removed = AxmlEditor.setIntentFilter(
+            replaced.bytes, "activity", "example.app.HomeActivity", 0, "remove",
+            actions = emptyList(), categories = emptyList(), dataRules = emptyList(),
+        )
+        assertEquals(1, readIntentFilters(removed.bytes).size)
+        assertEquals("android.intent.action.VIEW", readIntentFilters(removed.bytes).single().single { it.first == "action" }.second["name"])
+    }
+
+    @Test fun `adaptive icon layers resolve only resource-backed drawable references`() {
+        val bytes = AxmlFixtures.adaptiveIconWithLayers(0x7f010001, 0x7f010002)
+        val layers = AxmlEditor.adaptiveIconLayers(bytes)
+        assertEquals(listOf("background", "foreground"), layers.map { it.element })
+        assertEquals(listOf(0x7f010001, 0x7f010002), layers.map { it.resourceId })
+    }
+
     @Test fun `the fixture reads back as built`() {
         val doc = read(manifest())
         assertEquals(listOf(Triple("package", 0, "example.app")), doc["manifest"])
@@ -134,6 +226,57 @@ class AxmlEditorTest {
         val badChunk = whole.copyOf()
         ByteBuffer.wrap(badChunk).order(ByteOrder.LITTLE_ENDIAN).putInt(whole.size - 20, 3) // the last chunk's size field: not a multiple of four
         assertThrows(IllegalArgumentException::class.java) { AxmlEditor.setBoolean(badChunk, "application", "debuggable", true) }
+    }
+
+    @Test fun `component declarations expose literal activities and providers with default enabled state`() {
+        val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), listOf("example.app.StoreProvider"))
+        val components = AxmlEditor.patchableComponentDeclarations(bytes)
+        assertEquals(
+            listOf(
+                AxmlEditor.PatchableManifestComponent("activity", "example.app.HomeActivity", true),
+                AxmlEditor.PatchableManifestComponent("provider", "example.app.StoreProvider", true),
+            ),
+            components,
+        )
+    }
+
+    @Test fun `all four component kinds are discoverable`() {
+        val bytes = AxmlFixtures.manifestWithComponents(
+            "example.app.App", listOf(".HomeActivity"), listOf(".StoreProvider"),
+            services = listOf(".SyncService"), receivers = listOf(".BootReceiver"),
+        )
+        assertEquals(
+            setOf("activity", "service", "receiver", "provider"),
+            AxmlEditor.patchableComponentDeclarations(bytes).map { it.type }.toSet(),
+        )
+    }
+
+    @Test fun `component enabled state is changed on the exact named declaration`() {
+        val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity"), listOf("example.app.StoreProvider"))
+        val edited = AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.HomeActivity", false)
+        assertTrue(edited.inserted)
+        assertNull(edited.before)
+        val component = AxmlEditor.patchableComponentDeclarations(edited.bytes)
+            .single { it.type == "activity" }
+        assertFalse(component.enabled)
+        assertTrue(AxmlEditor.patchableComponentDeclarations(edited.bytes).single { it.type == "provider" }.enabled)
+        val again = AxmlEditor.setComponentEnabled(edited.bytes, "activity", "example.app.HomeActivity", true)
+        assertEquals(false, again.before)
+        assertFalse(again.inserted)
+        assertTrue(AxmlEditor.patchableComponentDeclarations(again.bytes).single { it.type == "activity" }.enabled)
+    }
+
+    @Test fun `component editor refuses missing ambiguous and unsupported targets`() {
+        val bytes = AxmlFixtures.manifestWithComponents("example.app.App", listOf(".HomeActivity", "example.app.HomeActivity"), emptyList())
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.MissingActivity", false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setComponentEnabled(bytes, "activity", "example.app.HomeActivity", false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AxmlEditor.setComponentEnabled(bytes, "application", "example.app.App", false)
+        }
     }
 
     @Test fun `the input array is never modified`() {

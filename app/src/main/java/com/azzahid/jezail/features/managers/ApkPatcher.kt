@@ -245,7 +245,7 @@ internal object ApkPatcher {
                                 details.joinToString("; ") + ", DEX checksum and signature updated"
                             )
                         }
-                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission -> {
+                        is PatchOp.SetManifestBoolean, is PatchOp.SetManifestInt, is PatchOp.SetManifestString, is PatchOp.SetManifestMetaData, is PatchOp.SetManifestPermission, is PatchOp.SetManifestComponentEnabled, is PatchOp.SetManifestIntentFilter, is PatchOp.SetManifestActivityAlias -> {
                             val original = readBounded(zip, entry)
                             val before = sha256(original)
                             var current = original
@@ -282,6 +282,32 @@ internal object ApkPatcher {
                                         require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
                                         current = AxmlEditor.setPermission(current, m.name, m.present)
                                         details += "<uses-permission ${m.name}> " + if (m.present) "added" else "removed"
+                                    }
+                                    is PatchOp.SetManifestActivityAlias -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setActivityAlias(
+                                            current, m.mode, m.name, m.targetActivity, m.enabled, m.exported, m.label, m.permission,
+                                        )
+                                        current = edited.bytes
+                                        details += "activity-alias ${m.name} ${m.mode}" +
+                                            if (edited.inserted) " (created)" else " (${edited.before})"
+                                    }
+                                    is PatchOp.SetManifestIntentFilter -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setIntentFilter(
+                                            current, m.componentType, m.componentName, m.filterIndex, m.mode,
+                                            m.actions, m.categories, m.dataRules,
+                                        )
+                                        current = edited.bytes
+                                        details += "<${m.componentType} ${m.componentName}> intent-filter[${m.filterIndex}] ${m.mode}" +
+                                            if (edited.inserted) " (appended)" else " (${edited.before})"
+                                    }
+                                    is PatchOp.SetManifestComponentEnabled -> {
+                                        require(before == m.expectedOriginalSha256) { "Unexpected content: ${m.path}" }
+                                        val edited = AxmlEditor.setComponentEnabled(current, m.componentType, m.componentName, m.enabled)
+                                        current = edited.bytes
+                                        details += "<${m.componentType} ${m.componentName}> android:enabled = ${m.enabled}" +
+                                            if (edited.inserted) " (added)" else " (was ${edited.before})"
                                     }
                                     else -> error("unreachable")
                                 }
