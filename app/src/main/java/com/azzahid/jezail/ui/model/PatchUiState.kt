@@ -16,7 +16,7 @@ data class ManifestIntentFilterComponentUi(val type: String, val name: String, v
     val key: String get() = "$type $name"
 }
 
-data class AdaptiveIconLayerUi(val iconPath: String, val iconName: String, val layer: String, val resourceType: String, val resourceName: String, val paths: List<String>) {
+data class AdaptiveIconLayerUi(val iconPath: String, val iconName: String, val layer: String, val resourceType: String, val resourceName: String, val resourceId: Int, val paths: List<String>, val isVector: Boolean) {
     val label: String get() = "$iconName · $layer · $resourceType/$resourceName"
 }
 
