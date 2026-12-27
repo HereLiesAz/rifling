@@ -37,6 +37,8 @@ data class PatchUiState(
     val task: PatchTaskUi? = null,
     /** The operator's own Frida hook script for call capture; null where the screen has none to show (previews, tests). */
     val fridaScript: FridaScriptUi? = null,
+    /** The patch-set document as text for the on-screen editor; null when none is chosen or it is too large to edit here. */
+    val patchSetText: String? = null,
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */

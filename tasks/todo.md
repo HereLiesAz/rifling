@@ -315,3 +315,6 @@ Not verified on a device. Slice 1 is JVM-tested for the row mapping only; the sc
 ## Frida script in the Patch screen
 
 Added a hook-script card to Patch (editor, switch, example, save, save assembled). The capture bundle now exposes a frozen `rifling` object and the app appends the saved script after it when call capture starts. Not done: embedding a Frida gadget in a patched APK. Not verified on a device.
+## Patch rebuild loop
+
+Request: recompile after making changes. Blockers found: the keystore copy was deleted after every build (so each rebuild meant choosing it again), and a patch set could only be replaced by choosing a file. Done: the keystore stays in private scratch until discard; a patch set up to 64 KiB opens in an on-screen editor with Apply; the build button reads "Rebuild" after a result. Not verified on a device.

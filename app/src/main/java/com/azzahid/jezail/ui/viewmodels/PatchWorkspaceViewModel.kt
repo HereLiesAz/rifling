@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Patch workspace for developer-owned or explicitly authorized APKs: the operator chooses the APK, a patch-set
  * document and optionally a PKCS#12 keystore, builds, then saves the patched APK and its provenance. The chosen files are copied to
- * private scratch storage (cache) and deleted afterwards; the passphrase is held in memory only for the build.
+ * private scratch storage (cache) and kept there, so the build can be repeated, until the workspace is discarded; the passphrase is held in memory only for the build.
  *
  * The built APK and its provenance are kept under the no-backup files directory until they are discarded or the user leaves, so a
  * process death between building and saving does not lose them; [state] shows them again when the workspace is next opened.
@@ -58,7 +58,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     private var noticeSeq = 0L
 
     init {
-        // Inputs from an earlier process cannot be used again, and a keystore copy must not outlive its build: clear them, then bring
+        // Inputs from an earlier process cannot be used again, and a keystore copy must not outlive its session: clear them, then bring
         // back the unsaved result, if the earlier process left one.
         run(visible = false) {
             scratch.deleteRecursively()
@@ -232,16 +232,46 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             val bundle = PatchBundleReader.read(bytes)
             bundleBytes = bytes
             _state.update {
-                it.copy(bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description), bundleError = null)
+                it.copy(
+                    bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description), bundleError = null,
+                    bundleText = editableText(bytes),
+                )
             }
         } catch (e: IllegalArgumentException) {
             bundleBytes = null
             val reason = PatchMessages.patchSetRejection(e)
             _state.update {
-                it.copy(bundle = null, bundleError = reason, notice = notice(UiMessage.Kind.Problem, "Patch set rejected: $reason"))
+                it.copy(bundle = null, bundleError = reason, bundleText = editableText(bytes), notice = notice(UiMessage.Kind.Problem, "Patch set rejected: $reason"))
             }
         }
     }
+
+    /**
+     * Replaces the patch set with the text edited on screen, checked by the same reader as a chosen file. A rejected edit leaves no
+     * patch set (so a build is blocked, with the reason shown) rather than building the one from before the edit.
+     */
+    fun applyPatchSetText(text: String): Boolean = run("Could not use the edited patch set", task = PatchTaskKind.PatchSet) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        discardBuild()
+        try {
+            val bundle = PatchBundleReader.read(bytes)
+            bundleBytes = bytes
+            _state.update {
+                it.copy(
+                    bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description), bundleError = null,
+                    bundleText = text, notice = notice(UiMessage.Kind.Done, "Patch set updated: ${bundle.patchSet.ops.size} operations."),
+                )
+            }
+        } catch (e: IllegalArgumentException) {
+            bundleBytes = null
+            val reason = PatchMessages.patchSetRejection(e)
+            _state.update {
+                it.copy(bundle = null, bundleError = reason, bundleText = text, notice = notice(UiMessage.Kind.Problem, "Patch set rejected: $reason"))
+            }
+        }
+    }
+
+    private fun editableText(bytes: ByteArray): String? = if (bytes.size <= MAX_EDIT_BYTES) String(bytes, Charsets.UTF_8) else null
 
     fun chooseKeystore(uri: Uri): Boolean = run("Could not use that keystore", task = PatchTaskKind.Keystore) {
         scratch.mkdirs()
@@ -303,12 +333,8 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 throw e
             } finally {
                 passphrase.fill('\u0000')
-                // The keystore copy has served its purpose; remove it from scratch storage.
-                key?.delete()
-                if (key != null && keystore == key) {
-                    keystore = null
-                    _state.update { it.copy(keystoreName = null) }
-                }
+                // The keystore copy stays in private scratch storage (it is encrypted by its passphrase, which is never kept), so a
+                // change can be rebuilt by typing the passphrase again. Discard, choosing another keystore and leaving delete it.
             }
         }
         // If another operation was running the block never started: the passphrase must still not linger.
@@ -372,5 +398,8 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     private companion object {
         /** Progress is reported about every megabyte, so a large copy updates the screen smoothly without flooding it. */
         const val PROGRESS_STEP_BYTES = 1L shl 20
+
+        /** Bigger documents are chosen as files; the on-screen editor is for hand edits. */
+        const val MAX_EDIT_BYTES = 64 * 1024
     }
 }
