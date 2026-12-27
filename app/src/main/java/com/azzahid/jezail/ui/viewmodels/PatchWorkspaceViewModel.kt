@@ -71,6 +71,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
 
     private val scratch = File(application.cacheDir, "patch-workspace")
     private val MAX_RESOURCE_PIXELS = 16_000_000L
+    private val MAX_RESOURCE_DECODE_PIXELS = 4_000_000L
     /** The built APK and its provenance; survives process death, unlike [scratch]. */
     private val resultDir = File(application.noBackupFilesDir, "patch-result")
     // Written by the step that is running (on IO), read by the next one: volatile, since steps never overlap.
