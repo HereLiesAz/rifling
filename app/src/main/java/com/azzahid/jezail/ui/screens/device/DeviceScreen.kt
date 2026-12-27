@@ -44,6 +44,7 @@ data class DeviceActions(
     val onSetDns: (String, String) -> Unit = { _, _ -> },
     val onClearDns: () -> Unit = {},
     val onSetProperty: (String, String) -> Unit = { _, _ -> },
+    val onLive: (Boolean) -> Unit = {},
 )
 
 /**
@@ -66,6 +67,10 @@ fun DeviceScreen(
     controlsActions: ControlsActions,
     frida: com.azzahid.jezail.ui.model.FridaUiState,
     fridaActions: FridaActions,
+    mirror: com.azzahid.jezail.ui.model.MirrorUiState,
+    mirrorActions: MirrorActions,
+    terminal: com.azzahid.jezail.ui.model.TerminalUiState,
+    terminalActions: TerminalActions,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -114,6 +119,8 @@ fun DeviceScreen(
             DeviceSection.Certs -> certsPanel(certs, certsActions)
             DeviceSection.Controls -> controlsPanel(controls, controlsActions)
             DeviceSection.Frida -> fridaPanel(frida, fridaActions)
+            DeviceSection.Mirror -> mirrorPanel(mirror, mirrorActions)
+            DeviceSection.Terminal -> terminalPanel(terminal, terminalActions)
             DeviceSection.Processes -> {
                 item { Hint("${state.processes.size} processes, largest memory first. Stopping one sends it the default kill signal.") }
                 items(state.processes, key = { it.pid }) { p ->
@@ -149,6 +156,7 @@ private fun LogControls(state: DeviceUiState, actions: DeviceActions) {
         }
     }
     ConveyField(value = state.filter, onValueChange = actions.onFilter, label = "Filter (applied on Refresh)")
+    RiflingOffer(if (state.live) "Stop live stream" else "Stream live", OfferLabels(if (state.live) "Stop" else "Stream"), { actions.onLive(!state.live) })
     RiflingOffer("Clear all logs", OfferLabels("Clear"), actions.onClearLogs)
 }
 

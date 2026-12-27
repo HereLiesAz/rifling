@@ -28,6 +28,7 @@ data class AppDataActions(
     val onLoad: () -> Unit,
     val onOpenPrefs: (String) -> Unit,
     val onDeletePref: (String) -> Unit,
+    val onPutPref: (key: String, value: String, type: String) -> Unit = { _, _, _ -> },
     val onOpenDb: (String) -> Unit,
     val onSchema: (String) -> Unit,
     val onSql: (String) -> Unit,
@@ -48,6 +49,7 @@ fun LazyListScope.appDataPanel(state: AppDataUiState, actions: AppDataActions) {
     if (state.prefsOpen != null) {
         item { SectionHeader(state.prefsOpen) }
         if (state.prefs.isEmpty()) item { Hint("No entries.") }
+        item { PrefEditor(actions) }
         items(state.prefs, key = { "pv-${it.first}" }) { (k, v) ->
             RiflingCard {
                 KeyValueRow(k, v, mono = true)
@@ -97,5 +99,23 @@ fun LazyListScope.certsPanel(state: CertsUiState, actions: CertsActions) {
             Hint(c.problem ?: "Issuer ${c.issuer}. Valid to ${c.validTo}.")
             HoldAction("Hold to remove", "Remove ${c.hash}", { actions.onRemove(c.hash) })
         }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun PrefEditor(actions: AppDataActions) {
+    var key by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var value by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var type by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("string") }
+    RiflingCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("string", "int", "long", "float", "boolean").forEach { t ->
+                ConveyChip(label = { Text(t, style = RiflingType.Caption) }, selected = t == type, onClick = { type = t })
+            }
+        }
+        ConveyField(value = key, onValueChange = { key = it.take(128) }, label = "Key")
+        ConveyField(value = value, onValueChange = { value = it.take(2000) }, label = "Value")
+        Hint("Changes the app's saved settings. The app may overwrite it, or need a restart to notice.")
+        HoldAction("Hold to set value", "Set $key", { actions.onPutPref(key, value, type) })
     }
 }

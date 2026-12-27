@@ -90,3 +90,26 @@ class IntentFieldsTest {
         assertTrue(com.azzahid.jezail.ui.model.IntentFields.toMap(com.azzahid.jezail.ui.model.ControlsUiState()).isEmpty())
     }
 }
+
+class LiveTextTest {
+    @Test fun liveLogKeepsOnlyTheNewestLines() {
+        var lines = emptyList<String>()
+        repeat(com.azzahid.jezail.ui.model.LiveLog.MAX_LINES + 25) { lines = com.azzahid.jezail.ui.model.LiveLog.append(lines, "l$it") }
+        assertEquals(com.azzahid.jezail.ui.model.LiveLog.MAX_LINES, lines.size)
+        assertEquals("l25", lines.first())
+        assertEquals("l${com.azzahid.jezail.ui.model.LiveLog.MAX_LINES + 24}", lines.last())
+    }
+
+    @Test fun terminalTextStripsTheMarkerAndReportsTheDirectory() {
+        val m = com.azzahid.jezail.ui.model.TerminalText.MARKER
+        val (out, cwd) = com.azzahid.jezail.ui.model.TerminalText.append("a\n", "hello\n${m}/data/local${m}\n")
+        assertEquals("a\nhello\n\n", out)
+        assertEquals("/data/local", cwd)
+        assertEquals(null, com.azzahid.jezail.ui.model.TerminalText.append("", "plain").second)
+    }
+
+    @Test fun terminalTextIsBounded() {
+        val big = "x".repeat(com.azzahid.jezail.ui.model.TerminalText.MAX_CHARS + 500)
+        assertEquals(com.azzahid.jezail.ui.model.TerminalText.MAX_CHARS, com.azzahid.jezail.ui.model.TerminalText.append("", big).first.length)
+    }
+}

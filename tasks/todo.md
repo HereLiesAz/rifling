@@ -308,6 +308,6 @@ Request: everything the web interface shows is also in the app. Decision: a sixt
 - [x] 5 Controls (keys, text, clipboard, screenshot, intents; AppOps not yet)
 - [x] 6a Frida lifecycle (start, stop, install, update); ADB is already on Bridge
 - [x] 7 File upload and save-a-copy (single files), package install (APK, XAPK, split zip), AppOps, proxy/DNS/property edits
-- [ ] 8 Not yet in the app: live screen mirror and interactive terminal, folder download as zip, package backup/download, shared-preferences write, keycode entry, live log stream
+- [x] 8 Live log stream, keycode entry, shared-preferences write (also routed through the bridge, now escaped and validated), folder save as zip, package APK save and backup, screen mirror, root terminal
 
 Not verified on a device. Slice 1 is JVM-tested for the row mapping only; the screens have not been rendered.

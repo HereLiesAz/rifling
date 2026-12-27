@@ -30,6 +30,7 @@ data class ControlsActions(
     val onEdit: ((ControlsUiState) -> ControlsUiState) -> Unit,
     val onKey: (String) -> Unit,
     val onType: () -> Unit,
+    val onKeycode: () -> Unit = {},
     val onReadClipboard: () -> Unit,
     val onWriteClipboard: () -> Unit,
     val onClearClipboard: () -> Unit,
@@ -47,6 +48,8 @@ fun LazyListScope.controlsPanel(state: ControlsUiState, actions: ControlsActions
             keys.forEach { k -> ConveyChip(label = { Text(k, style = RiflingType.Caption) }, onClick = { actions.onKey(k) }) }
         }
     }
+    item { ConveyField(value = state.keycode, onValueChange = { v -> actions.onEdit { it.copy(keycode = v.filter(Char::isDigit).take(3)) } }, label = "Key code (Android KEYCODE number)") }
+    item { RiflingOffer("Send key code", OfferLabels("Send"), actions.onKeycode, blocked = state.keycode.isBlank()) }
     item { SectionHeader("Text") }
     item { ConveyField(value = state.text, onValueChange = { v -> actions.onEdit { it.copy(text = v.take(500)) } }, label = "Type into the focused field") }
     item { RiflingOffer("Type", OfferLabels("Type"), actions.onType, blocked = state.text.isEmpty()) }

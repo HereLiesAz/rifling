@@ -68,4 +68,34 @@ object AppDataManager {
         val r = shellExec("sed -i -E ${sanitize("/" + pattern.replace("/", "\\/") + "/d")} ${sanitize(path)}")
         require(r.isSuccess) { "Failed to delete key: ${r.err.joinToString()}" }
     }
+
+    private val typeNames = setOf("string", "int", "long", "float", "boolean")
+
+    private fun escapeXml(v: String) = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    /**
+     * Sets one value in a SharedPreferences file, adding the key when absent. The key is checked like the delete route's, the type
+     * must be one of the five plain ones, a number or boolean must parse, and text is XML-escaped so a value cannot add tags.
+     */
+    suspend fun putPref(pkg: String, name: String, key: String, value: String, type: String) {
+        require(name.endsWith(".xml") && ".." !in name && '/' !in name) { "Invalid preferences file name" }
+        require(prefKeyPattern.matches(key)) { "Invalid preference key" }
+        require(type in typeNames) { "Unknown value type: $type" }
+        when (type) {
+            "int" -> requireNotNull(value.toIntOrNull()) { "Not an int: $value" }
+            "long" -> requireNotNull(value.toLongOrNull()) { "Not a long: $value" }
+            "float" -> requireNotNull(value.toFloatOrNull()) { "Not a float: $value" }
+            "boolean" -> requireNotNull(value.toBooleanStrictOrNull()) { "Not a boolean: $value" }
+        }
+        val path = base(pkg) + "/shared_prefs/" + name
+        val entry = if (type == "string") """<string name="$key">${escapeXml(value)}</string>""" else """<$type name="$key" value="${escapeXml(value)}" />"""
+        val read = shellExec("cat ${sanitize(path)}")
+        require(read.isSuccess) { "Failed to read preferences file" }
+        val xml = read.out.joinToString("\n")
+        val pattern = Regex("""<(string|int|long|float|boolean)\s+name="${Regex.escape(key)}"[^>]*(?:>.*?</\1>|/>)\n?""", RegexOption.DOT_MATCHES_ALL)
+        val updated = if (pattern.containsMatchIn(xml)) xml.replace(pattern, java.util.regex.Matcher.quoteReplacement(entry) + "\n")
+        else xml.replace("</map>", "    $entry\n</map>")
+        val write = shellExec("echo ${sanitize(updated)} > ${sanitize(path)}")
+        require(write.isSuccess) { "Failed to write preferences file" }
+    }
 }

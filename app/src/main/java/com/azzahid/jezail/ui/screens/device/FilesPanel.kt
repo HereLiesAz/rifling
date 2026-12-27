@@ -33,6 +33,7 @@ data class FilesActions(
     val onDelete: (String) -> Unit,
     val onUpload: () -> Unit = {},
     val onDownload: (String) -> Unit = {},
+    val onDownloadFolder: (String) -> Unit = {},
 )
 
 /** The Files section: a directory listing with per-entry actions, or the open text file. Hold-to-confirm guards deletion. */
@@ -72,6 +73,7 @@ private fun Entry(row: FileRow, actions: FilesActions) {
         KeyValueRow(if (row.directory) "${row.name}/" else row.name, listOf(row.size, row.mode, row.owner).filter { it.isNotBlank() }.joinToString(" · "), mono = true)
         Hint(row.modified)
         if (row.directory) {
+            RiflingOffer("Save as zip", OfferLabels("Save"), { actions.onDownloadFolder(row.path) })
             RiflingOffer(if (expanded) "Hide actions" else "Actions for ${row.name}", OfferLabels("Actions"), { expanded = !expanded })
         }
         if (expanded) {
