@@ -28,6 +28,7 @@ import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
+import com.azzahid.jezail.ui.model.AdaptiveIconLayerUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -74,6 +75,7 @@ data class PatchActions(
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
     val onChooseResourceImage: (String) -> Unit = {},
     val onChooseResourceFamily: (List<String>) -> Unit = {},
+    val onChooseAdaptiveIconLayer: (List<String>) -> Unit = {},
     val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
     val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
 )
@@ -125,6 +127,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
         item { ResourceDensityFamilyCard(state.apk?.selectionId, state.resourceFamilies, actions.onChooseResourceFamily) }
+        item { AdaptiveIconLayerCard(state.apk?.selectionId, state.adaptiveIconLayers, actions.onChooseAdaptiveIconLayer) }
         item { ResourceValueQuickEditorCard(state.apk?.selectionId, state.resourceValues, actions.onGenerateResourceValue) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
@@ -409,6 +412,32 @@ private fun ManifestComponentQuickEditorCard(
                 blocked = changes.isEmpty(),
                 fullWidth = true,
             )
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveIconLayerCard(
+    selectionId: String?, layers: List<AdaptiveIconLayerUi>, onChoose: (List<String>) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    val matches = layers.filter { it.label.contains(query, ignoreCase = true) }.take(20)
+    RiflingCard {
+        SectionHeader("Adaptive icon layers")
+        Hint("Finds existing adaptive-icon XML and resolves its foreground/background/monochrome raster references through resources.arsc. Replacing a layer updates the referenced raster resource, not the XML or resource ID.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (layers.isEmpty()) {
+            Hint("No raster-backed adaptive-icon layers were found. Vector layers and color-only backgrounds are not image targets.")
+        } else {
+            KeyValueRow("Raster-backed layers", layers.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find an adaptive icon layer")
+            matches.forEach { layer ->
+                TextButton(onClick = { onChoose(layer.paths) }) {
+                    Text(layer.label + " · " + layer.paths.size + " image file(s)", style = RiflingType.Caption)
+                }
+            }
+            if (matches.isEmpty()) Hint("No adaptive icon layers match that search.")
         }
     }
 }
