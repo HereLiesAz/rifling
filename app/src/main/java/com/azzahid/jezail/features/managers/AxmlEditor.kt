@@ -406,6 +406,45 @@ internal object AxmlEditor {
         )
     }
 
+    /** Number of direct child intent-filters on one unique existing component. */
+    fun intentFilterCount(manifest: ByteArray, componentType: String, componentName: String): Int {
+        require(componentType in PATCHABLE_COMPONENT_TYPES) { "Unsupported manifest component type" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val uri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        val matches = doc.chunks.indices.filter { index ->
+            val chunk = doc.chunks[index]
+            if (chunk.type != START_ELEMENT || pool.text(buffer(chunk.bytes).getInt(20)) != componentType) return@filter false
+            val nameIndex = findAttribute(chunk.bytes, uri, NAME_ID, doc.ids, pool, "name") ?: return@filter false
+            val at = 16 + attributeStart(chunk.bytes) + nameIndex * ATTRIBUTE_BYTES
+            if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
+            val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
+            val resolved = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            resolved == componentName
+        }
+        require(matches.size == 1) { if (matches.isEmpty()) "No <$componentType> named $componentName" else "The <$componentType> named $componentName is ambiguous" }
+        val start = matches.single()
+        val end = matchingElementEnd(doc.chunks, start, pool)
+        var depth = 0
+        var count = 0
+        for (index in start + 1 until end) {
+            val chunk = doc.chunks[index]
+            when (chunk.type) {
+                START_ELEMENT -> {
+                    if (depth == 0 && pool.text(buffer(chunk.bytes).getInt(20)) == "intent-filter") count++
+                    depth++
+                }
+                END_ELEMENT -> depth--
+            }
+        }
+        return count
+    }
+
     private fun buildIntentFilter(
         doc: Document, uri: Int, actions: List<String>, categories: List<String>, dataRules: List<Map<String, String>>,
     ): List<Pair<Int, ByteArray>> {
