@@ -71,7 +71,7 @@ class DeviceViewModel : ViewModel() {
             }
             patch { it.copy(lines = lines) }
         }
-        DeviceSection.Files, DeviceSection.Packages, DeviceSection.AppData, DeviceSection.Certs, DeviceSection.Controls -> patch { it }
+        DeviceSection.Files, DeviceSection.Packages, DeviceSection.AppData, DeviceSection.Certs, DeviceSection.Controls, DeviceSection.Frida -> patch { it }
         DeviceSection.Processes -> {
             val rows = DeviceRows.processes(DeviceManager.getRunningProcesses())
             patch { it.copy(processes = rows) }

@@ -9,6 +9,7 @@ enum class DeviceSection(val label: String) {
     AppData("App data"),
     Certs("Certs"),
     Controls("Controls"),
+    Frida("Frida"),
     Processes("Processes"),
     System("System"),
 }
@@ -215,3 +216,13 @@ object IntentFields {
         s.data.trim().takeIf { it.isNotEmpty() }?.let { put("data", it) }
     }
 }
+
+data class FridaUiState(
+    val running: Boolean = false,
+    val port: String = "",
+    val version: String = "",
+    val installPath: String = "",
+    val busy: String? = null,
+    val problem: String? = null,
+    val done: String? = null,
+)

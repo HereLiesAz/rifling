@@ -17,6 +17,8 @@ import com.azzahid.jezail.ui.viewmodels.PackagesViewModel
 import com.azzahid.jezail.ui.viewmodels.AppDataViewModel
 import com.azzahid.jezail.ui.viewmodels.CertsViewModel
 import com.azzahid.jezail.ui.viewmodels.ControlsViewModel
+import com.azzahid.jezail.ui.viewmodels.FridaViewModel
+import com.azzahid.jezail.ui.screens.device.FridaActions
 import com.azzahid.jezail.ui.screens.device.ControlsActions
 import com.azzahid.jezail.ui.screens.device.AppDataActions
 import com.azzahid.jezail.ui.screens.device.CertsActions
@@ -37,6 +39,8 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val certState by certs.state.collectAsState()
     val controls: ControlsViewModel = viewModel()
     val controlState by controls.state.collectAsState()
+    val frida: FridaViewModel = viewModel()
+    val fridaState by frida.state.collectAsState()
     val pickCert = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readNBytes(64 * 1024 + 1) } }.getOrNull()
@@ -66,6 +70,10 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         controlState.done?.let { notice.done(it) }
         controlState.problem?.let { notice.problem(it) }
     }
+    LaunchedEffect(fridaState.done, fridaState.problem) {
+        fridaState.done?.let { notice.done(it) }
+        fridaState.problem?.let { notice.problem(it) }
+    }
     LaunchedEffect(certState.done, certState.problem) {
         certState.done?.let { notice.done(it) }
         certState.problem?.let { notice.problem(it) }
@@ -74,6 +82,7 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         when (state.section) {
             com.azzahid.jezail.ui.model.DeviceSection.Packages -> pkgs.reload()
             com.azzahid.jezail.ui.model.DeviceSection.Certs -> certs.reload()
+            com.azzahid.jezail.ui.model.DeviceSection.Frida -> frida.refresh()
             else -> Unit
         }
     }
@@ -88,6 +97,7 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
                     com.azzahid.jezail.ui.model.DeviceSection.Files -> files.reload()
                     com.azzahid.jezail.ui.model.DeviceSection.Packages -> pkgs.reload()
                     com.azzahid.jezail.ui.model.DeviceSection.Certs -> certs.reload()
+                    com.azzahid.jezail.ui.model.DeviceSection.Frida -> frida.refresh()
                     com.azzahid.jezail.ui.model.DeviceSection.AppData -> data.load()
                     else -> vm.refresh()
                 }
@@ -123,6 +133,8 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
             onWriteClipboard = controls::writeClipboard, onClearClipboard = controls::clearClipboard, onScreenshot = controls::screenshot,
             onSendIntent = controls::sendIntent,
         ),
+        fridaState,
+        FridaActions(onStart = frida::start, onStop = frida::stop, onInstall = frida::install, onUpdate = frida::update),
         modifier,
     )
 }
