@@ -102,6 +102,10 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
                 pendingResourcePaths = paths
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
             },
+            onChooseAdaptiveIconLayer = { paths ->
+                pendingResourcePaths = paths
+                resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
+            },
             onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
