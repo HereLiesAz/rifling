@@ -89,8 +89,12 @@ internal object DexSmali {
                     ?: throw IllegalArgumentException("Application attachBaseContext has no end marker")
                 val method = lines.subList(start, end + 1)
                 val methodDeclaration = lines[start].trim()
-                require(!Regex("\\b(static|abstract|native|private)\\b").containsMatchIn(methodDeclaration)) {
-                    "Application attachBaseContext is not an overridable instance method"
+                require(!Regex("\\b(static|abstract|native|private)\\b").containsMatchIn(methodDeclaration) &&
+                    Regex("\\b(protected|public)\\b").containsMatchIn(methodDeclaration)) {
+                    "Application attachBaseContext is not an overridable protected/public instance method"
+                }
+                require(method.none { it.trim().startsWith(".catch ") || it.trim() == ".catchall" }) {
+                    "Application attachBaseContext uses exception handlers; refusing to alter their coverage"
                 }
                 require(method.none { it.contains("Ljava/lang/System;->loadLibrary") && it.contains("\"gadget\"") }) {
                     "Gadget is already loaded by this Application method"
@@ -102,6 +106,12 @@ internal object DexSmali {
                 require(superCalls.size == 1) {
                     "Application attachBaseContext must contain exactly one direct superclass call; refusing to change its behavior"
                 }
+                val superCall = superCalls.single()
+                val executableBeforeSuper = (start + 1 until superCall).map { lines[it].trim() }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith(".") }
+                require(executableBeforeSuper.isEmpty()) {
+                    "Application attachBaseContext must call its superclass before other instructions or branches"
+                }
                 val registerLine = (start + 1 until end).firstOrNull {
                     lines[it].trim().startsWith(".locals ") || lines[it].trim().startsWith(".registers ")
                 } ?: throw IllegalArgumentException("Application attachBaseContext has no register declaration")
@@ -112,7 +122,7 @@ internal object DexSmali {
                 val localRegister = if (usesLocals) count else count - 2
                 require(localRegister >= 0 && count < 65535) { "Application attachBaseContext register count is unsupported" }
                 lines[registerLine] = if (usesLocals) ".locals ${count + 1}" else ".registers ${count + 1}"
-                val at = superCalls.single() + 1
+                val at = superCall + 1
                 lines.addAll(at, listOf(
                     "    const-string v$localRegister, \"gadget\"",
                     "    invoke-static {v$localRegister}, Ljava/lang/System;->loadLibrary(Ljava/lang/String;)V",
