@@ -19,33 +19,33 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 
-private fun sanitize(value: String): String =
+internal fun sanitize(value: String): String =
     "'" + value.replace("'", "'\\''") + "'"
 
 private val packagePattern = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)*$")
 private val dbNamePattern = Regex("^[a-zA-Z0-9_.-]+$")
 private val selectPattern = Regex("^\\s*SELECT\\b", RegexOption.IGNORE_CASE)
-private val tablePattern = Regex("^[A-Za-z0-9_.$-]{1,128}$")
-private val prefKeyPattern = Regex("^[A-Za-z0-9_.:-]{1,128}$")
+internal val tablePattern = Regex("^[A-Za-z0-9_.$-]{1,128}$")
+internal val prefKeyPattern = Regex("^[A-Za-z0-9_.:-]{1,128}$")
 
 /** A read-only query is one statement: no `;` and no line break, so nothing can follow the SELECT or reach a sqlite3 dot-command. */
 internal fun isSingleSelect(sql: String): Boolean = selectPattern.containsMatchIn(sql) && ';' !in sql && '\n' !in sql && '\r' !in sql
 
-private fun validatePackage(pkg: String): String {
+internal fun validatePackage(pkg: String): String {
     require(packagePattern.matches(pkg)) { "Invalid package name: $pkg" }
     return pkg
 }
 
-private fun validateDbName(name: String): String {
+internal fun validateDbName(name: String): String {
     require(dbNamePattern.matches(name)) { "Invalid database name: $name" }
     require(!name.contains("..")) { "Invalid database name: $name" }
     return name
 }
 
-private suspend fun shellExec(command: String): Shell.Result =
+internal suspend fun shellExec(command: String): Shell.Result =
     withContext(Dispatchers.IO) { Shell.cmd(command).exec() }
 
-private fun parseSharedPrefsXml(xml: String): Map<String, Any?> {
+internal fun parseSharedPrefsXml(xml: String): Map<String, Any?> {
     val result = mutableMapOf<String, Any?>()
     val entryPattern = Regex("""<(string|int|long|float|boolean|set)\s+name="([^"]+)"[^>]*(?:>([^<]*)</\1>|value="([^"]*)"[^/]*/?>)""")
     for (match in entryPattern.findAll(xml)) {
@@ -65,7 +65,7 @@ private fun parseSharedPrefsXml(xml: String): Map<String, Any?> {
     return result
 }
 
-private fun parseSqliteJson(output: String): JsonElement {
+internal fun parseSqliteJson(output: String): JsonElement {
     val trimmed = output.trim()
     if (trimmed.isEmpty()) return JsonArray(emptyList())
     return runCatching { Json.parseToJsonElement(trimmed) }.getOrElse { JsonArray(emptyList()) }

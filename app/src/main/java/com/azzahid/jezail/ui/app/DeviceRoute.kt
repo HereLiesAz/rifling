@@ -14,6 +14,10 @@ import com.azzahid.jezail.ui.screens.device.FilesActions
 import com.azzahid.jezail.ui.viewmodels.DeviceViewModel
 import com.azzahid.jezail.ui.viewmodels.FilesViewModel
 import com.azzahid.jezail.ui.viewmodels.PackagesViewModel
+import com.azzahid.jezail.ui.viewmodels.AppDataViewModel
+import com.azzahid.jezail.ui.viewmodels.CertsViewModel
+import com.azzahid.jezail.ui.screens.device.AppDataActions
+import com.azzahid.jezail.ui.screens.device.CertsActions
 import com.azzahid.jezail.ui.screens.device.PackagesActions
 
 /** Device, wired to [DeviceViewModel]: reads load when the destination opens; results and failures go to the shell's notice slot. */
@@ -25,6 +29,16 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val fileState by files.state.collectAsState()
     val pkgs: PackagesViewModel = viewModel()
     val pkgState by pkgs.state.collectAsState()
+    val data: AppDataViewModel = viewModel()
+    val dataState by data.state.collectAsState()
+    val certs: CertsViewModel = viewModel()
+    val certState by certs.state.collectAsState()
+    val pickCert = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readNBytes(64 * 1024 + 1) } }.getOrNull()
+            if (bytes == null || bytes.isEmpty() || bytes.size > 64 * 1024) notice.problem("That file is not a readable certificate (at most 64 KiB).") else certs.install(bytes)
+        }
+    }
     val context = LocalContext.current
     val notice = rememberTransientNotice()
     LaunchedEffect(Unit) { vm.refresh() }
@@ -40,7 +54,21 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         pkgState.done?.let { notice.done(it) }
         pkgState.problem?.let { notice.problem(it) }
     }
-    LaunchedEffect(state.section) { if (state.section == com.azzahid.jezail.ui.model.DeviceSection.Packages) pkgs.reload() }
+    LaunchedEffect(dataState.done, dataState.problem) {
+        dataState.done?.let { notice.done(it) }
+        dataState.problem?.let { notice.problem(it) }
+    }
+    LaunchedEffect(certState.done, certState.problem) {
+        certState.done?.let { notice.done(it) }
+        certState.problem?.let { notice.problem(it) }
+    }
+    LaunchedEffect(state.section) {
+        when (state.section) {
+            com.azzahid.jezail.ui.model.DeviceSection.Packages -> pkgs.reload()
+            com.azzahid.jezail.ui.model.DeviceSection.Certs -> certs.reload()
+            else -> Unit
+        }
+    }
     LaunchedEffect(state.section) { if (state.section == com.azzahid.jezail.ui.model.DeviceSection.Files) files.reload() }
     PublishMessage(notice.message, onMessage)
     DeviceScreen(
@@ -51,6 +79,8 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
                 when (state.section) {
                     com.azzahid.jezail.ui.model.DeviceSection.Files -> files.reload()
                     com.azzahid.jezail.ui.model.DeviceSection.Packages -> pkgs.reload()
+                    com.azzahid.jezail.ui.model.DeviceSection.Certs -> certs.reload()
+                    com.azzahid.jezail.ui.model.DeviceSection.AppData -> data.load()
                     else -> vm.refresh()
                 }
             },
@@ -72,6 +102,13 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
             onStop = pkgs::stop, onClearData = pkgs::clearData, onClearCache = pkgs::clearCache, onUninstall = pkgs::uninstall,
             onGrant = pkgs::grant, onRevoke = pkgs::revoke,
         ),
+        dataState,
+        AppDataActions(
+            onPackage = data::setPackage, onLoad = data::load, onOpenPrefs = data::openPrefs, onDeletePref = data::deletePref,
+            onOpenDb = data::openDb, onSchema = data::showSchema, onSql = data::setSql, onQuery = data::query, onExecute = data::execute,
+        ),
+        certState,
+        CertsActions(onScope = certs::setSystem, onInstall = { pickCert.launch(arrayOf("*/*")) }, onRemove = certs::remove),
         modifier,
     )
 }

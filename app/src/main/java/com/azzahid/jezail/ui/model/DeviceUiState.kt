@@ -6,6 +6,8 @@ enum class DeviceSection(val label: String) {
     Logs("Logs"),
     Files("Files"),
     Packages("Packages"),
+    AppData("App data"),
+    Certs("Certs"),
     Processes("Processes"),
     System("System"),
 }
@@ -140,3 +142,42 @@ object PackageRows {
         return all.distinct().map { it to (it in g) }.sortedWith(compareByDescending<Pair<String, Boolean>> { it.second }.thenBy { it.first })
     }
 }
+
+data class CertRow(val hash: String, val subject: String, val issuer: String, val validTo: String, val problem: String?)
+
+/** Certificates and app data share one section each; both are plain lists, so their state is small. */
+data class CertsUiState(
+    val system: Boolean = false,
+    val rows: List<CertRow> = emptyList(),
+    val loading: Boolean = false,
+    val problem: String? = null,
+    val done: String? = null,
+)
+
+object CertRows {
+    fun rows(raw: List<Map<String, Any?>>): List<CertRow> = raw.map { m ->
+        CertRow(
+            hash = m["hash"]?.toString().orEmpty(),
+            subject = m["subject"]?.toString() ?: m["file"]?.toString().orEmpty(),
+            issuer = m["issuer"]?.toString().orEmpty(),
+            validTo = m["notAfter"]?.toString().orEmpty(),
+            problem = m["error"]?.toString(),
+        )
+    }.sortedBy { it.subject.lowercase() }
+}
+
+data class AppDataUiState(
+    val pkg: String = "",
+    val prefsFiles: List<String> = emptyList(),
+    val prefs: List<Pair<String, String>> = emptyList(),
+    val prefsOpen: String? = null,
+    val databases: List<String> = emptyList(),
+    val dbOpen: String? = null,
+    val tables: List<String> = emptyList(),
+    val schema: String = "",
+    val sql: String = "",
+    val result: String = "",
+    val loading: Boolean = false,
+    val problem: String? = null,
+    val done: String? = null,
+)

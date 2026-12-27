@@ -72,3 +72,13 @@ class PackageRowsTest {
         assertEquals(listOf("c" to true, "a" to false, "b" to false), p)
     }
 }
+
+class CertRowsTest {
+    @Test fun rowsSortBySubjectAndKeepParseErrors() {
+        val r = com.azzahid.jezail.ui.model.CertRows.rows(
+            listOf(mapOf("hash" to "b", "subject" to "CN=Zed"), mapOf("hash" to "a", "file" to "a.0", "error" to "Failed to parse: x")),
+        )
+        assertEquals(listOf("a", "b"), r.map { it.hash })
+        assertEquals("Failed to parse: x", r[0].problem)
+    }
+}
