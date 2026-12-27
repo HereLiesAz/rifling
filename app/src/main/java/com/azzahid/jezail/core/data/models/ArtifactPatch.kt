@@ -108,6 +108,20 @@ sealed class PatchOp {
         override val path: String get() = MANIFEST_PATH
     }
 
+    /** Add, update or remove an exact activity-alias declaration. */
+    data class SetManifestActivityAlias(
+        val expectedOriginalSha256: String,
+        val mode: String,
+        val name: String,
+        val targetActivity: String?,
+        val enabled: Boolean?,
+        val exported: Boolean?,
+        val label: String?,
+        val permission: String?,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
     /**
      * Assemble Smali into a DEX file: with [replace] the class [className] (a descriptor such as `Lcom/example/A;`) must
      * exist and is replaced by [smali]; without it the class must not exist and is added. The DEX is disassembled,
@@ -217,6 +231,28 @@ data class PatchSet(
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
                     require(op.name.length <= 128 && PERMISSION.matches(op.name)) { "Invalid permission name" }
                 }
+                is PatchOp.SetManifestActivityAlias -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(op.mode in setOf("add", "update", "remove")) { "Invalid activity-alias operation" }
+                    fun validClass(value: String) = value.length in 1..255 && value.split('.').all { part ->
+                        part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+                    }
+                    require(validClass(op.name)) { "Invalid activity-alias name" }
+                    require(op.targetActivity == null || validClass(op.targetActivity)) { "Invalid target activity name" }
+                    require(op.label == null || (op.label.length in 1..200 && op.label.all { it.code in 32..126 })) {
+                        "Invalid activity-alias label"
+                    }
+                    require(op.permission == null || (op.permission.length in 1..128 && op.permission.matches(Regex("[A-Za-z0-9_.]+")))) {
+                        "Invalid activity-alias permission"
+                    }
+                    when (op.mode) {
+                        "add" -> require(op.targetActivity != null) { "An activity-alias needs a target activity" }
+                        "update" -> require(op.targetActivity != null || op.enabled != null || op.exported != null ||
+                            op.label != null || op.permission != null) { "An activity-alias update needs at least one attribute" }
+                        "remove" -> require(op.targetActivity == null && op.enabled == null && op.exported == null &&
+                            op.label == null && op.permission == null) { "Removing an alias cannot carry replacement attributes" }
+                    }
+                }
                 is PatchOp.SetManifestIntentFilter -> {
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
                     require(op.componentType in setOf("activity", "activity-alias", "service", "receiver", "provider")) { "Unsupported component type" }
@@ -291,6 +327,7 @@ data class PatchSet(
             is PatchOp.SetManifestMetaData -> op.expectedOriginalSha256
             is PatchOp.SetManifestComponentEnabled -> op.expectedOriginalSha256
             is PatchOp.SetManifestIntentFilter -> op.expectedOriginalSha256
+            is PatchOp.SetManifestActivityAlias -> op.expectedOriginalSha256
             else -> null
         }
         private val META_NAME = Regex("[A-Za-z0-9_.:-]+")
