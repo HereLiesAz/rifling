@@ -5,7 +5,10 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.azzahid.jezail.core.data.models.PatchBundle
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 /** Explicit, fail-closed request to add Gadget to one manifest-declared Application class and selected target ABIs. */
@@ -65,13 +68,13 @@ internal object FridaGadgetPatcher {
                 require(archiveEntries.add(entry.name)) { "APK contains duplicate entry names" }
                 if (entry.name == PatchOp.MANIFEST_PATH) {
                     require(entry.size in 1..(8L * 1024 * 1024)) { "APK manifest exceeds the size limit" }
-                    manifestBytes = zip.getInputStream(entry).use { it.readBytes() }
+                    manifestBytes = zip.getInputStream(entry).use { readBounded(it, 8L * 1024 * 1024) }
                 }
                 if (dexPath.matches(entry.name)) {
                     require(entry.size in 112..DexSmali.MAX_DEX_BYTES.toLong()) { "Target DEX is outside the supported size limit: ${entry.name}" }
                     dexBytesTotal += entry.size
                     require(dexBytesTotal <= 64L * 1024 * 1024) { "Target DEX set exceeds the total size limit" }
-                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                    val bytes = zip.getInputStream(entry).use { readBounded(it, DexSmali.MAX_DEX_BYTES.toLong()) }
                     require(bytes.size.toLong() == entry.size) { "Target DEX was truncated: ${entry.name}" }
                     dexEntries += entry.name to bytes
                 }
@@ -140,7 +143,7 @@ internal object FridaGadgetPatcher {
             }
             val libraryId = "frida_gadget_${abi.replace('-', '_')}"
             val configId = "${libraryId}_config"
-            contents[libraryId] = library.readBytes()
+            contents[libraryId] = library.inputStream().use { readBounded(it, 128L * 1024 * 1024) }
             contents[configId] = config
             ops += PatchOp.AddEntry(libraryPath, libraryId)
             ops += PatchOp.AddEntry(configPath, configId)
@@ -155,5 +158,19 @@ internal object FridaGadgetPatcher {
         combined.validate()
         request.onProgress("Frida Gadget injection prepared", 1f)
         return PatchBundle(combined, contents)
+    }
+
+    private fun readBounded(input: InputStream, maximum: Long): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= maximum) { "APK entry exceeds the read limit" }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 }
