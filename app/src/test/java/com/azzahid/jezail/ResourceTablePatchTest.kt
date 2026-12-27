@@ -32,8 +32,8 @@ class ResourceTablePatchTest {
     @Test fun `adaptive icon raster layers resolve resource IDs to their density families`() {
         val table = TableBlock.createEmpty()
         val pkg = table.getOrCreatePackage(0x7f, "example.app")
-        pkg.getOrCreate("", "mipmap", "icon_bg").setDataAsString("resource")
-        pkg.getOrCreate("", "mipmap", "icon_fg").setDataAsString("resource")
+        pkg.getOrCreate("", "mipmap", "icon_bg").setValueAsString("resource")
+        pkg.getOrCreate("", "mipmap", "icon_fg").setValueAsString("resource")
         val backgroundId = pkg.getResource("mipmap", "icon_bg").resourceId
         val foregroundId = pkg.getResource("mipmap", "icon_fg").resourceId
         val file = Files.createTempFile("adaptive-icon", ".apk").toFile()
