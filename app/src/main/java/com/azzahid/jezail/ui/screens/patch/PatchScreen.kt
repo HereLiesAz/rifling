@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
+import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -68,6 +70,7 @@ data class PatchActions(
     val onUseSuggestedPatchSet: () -> Unit = {},
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
     val onChooseResourceImage: (String) -> Unit = {},
+    val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
 )
 
 /**
@@ -114,6 +117,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
             }
         }
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
+        item { ManifestComponentQuickEditorCard(state.apk?.name, state.manifestComponents, actions.onGenerateComponentPatch) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
@@ -359,6 +363,48 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
     }
 }
 
+
+@Composable
+private fun ManifestComponentQuickEditorCard(
+    apkName: String?, components: List<ManifestComponentUi>, onGenerate: (List<ManifestComponentEnabledDraft>) -> Unit,
+) {
+    var query by remember(apkName) { mutableStateOf("") }
+    var desired by remember(apkName, components) { mutableStateOf(components.associate { (it.type to it.name) to it.enabled }) }
+    val visible = components.filter { "${it.type} ${it.name}".contains(query, ignoreCase = true) }.take(200)
+    RiflingCard {
+        SectionHeader("Manifest components")
+        Hint("Enable or disable an existing activity, service, broadcast receiver or content provider. Only unique, literal class declarations are editable. Exported access and intent filters are left unchanged.")
+        if (apkName == null) {
+            Hint("Choose an APK first.")
+        } else if (components.isEmpty()) {
+            Hint("No supported literal component declarations were found, or the compiled manifest could not be parsed.")
+        } else {
+            KeyValueRow("Discovered components", components.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Filter component names")
+            visible.forEach { component ->
+                val key = component.type to component.name
+                com.azzahid.jezail.ui.components.SwitchRow(
+                    title = component.name,
+                    hint = "${component.type} · ${if (component.enabled) "enabled" else "disabled"} in source APK",
+                    checked = desired[key] ?: component.enabled,
+                    onCheckedChange = { checked -> desired = desired + (key to checked) },
+                )
+            }
+            if (components.size > visible.size) Hint("Showing ${visible.size} matching entries. Filter to find others.")
+            val changes = components.mapNotNull { component ->
+                val target = desired[component.type to component.name] ?: component.enabled
+                if (target == component.enabled) null else ManifestComponentEnabledDraft(component.type, component.name, target)
+            }
+            RiflingOffer(
+                purpose = "Generate component enabled-state changes",
+                labels = OfferLabels("Generate ${changes.size} component change(s)"),
+                onInvoke = { onGenerate(changes) },
+                blocked = changes.isEmpty(),
+                fullWidth = true,
+            )
+        }
+    }
+}
 
 @Composable
 private fun ResourceQuickEditorCard(apkName: String?, candidates: List<String>, onChooseImage: (String) -> Unit) {
