@@ -530,7 +530,7 @@ The two generator findings are covered by regression tests. The remaining Compos
 
 - [x] Allow valid package-relative activity-alias names in both AXML editing and patch-set validation.
 - [x] Correct UTF-8 binary-manifest fixture lengths so Unicode component names are encoded correctly.
-- [x] Serialize ARSCLib 1.4.0 resource-table fixtures with `TableBlock.getBytes()`.
+- [x] Use `TableBlock.getBytes()` instead of the mutable bytes view when serializing ARSCLib fixtures.
 - [x] Remove the activity-alias false positive from the UI-state sensitive-field scanner.
 - [x] Mark the related-events test fixture as trace schema v5 before assigning correlation IDs.
 - [x] Align flame-outline toggle labels with the documented UI wording.
