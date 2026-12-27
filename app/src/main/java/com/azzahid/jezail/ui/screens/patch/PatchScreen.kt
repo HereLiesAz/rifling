@@ -339,6 +339,13 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
                         applicationFlags = overrides.keys.associateWith { values[it] ?: true },
                         permissionsToAdd = addPermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
                         permissionsToRemove = removePermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
+                        minSdkVersion = minSdk.takeIf { it.isNotBlank() },
+                        targetSdkVersion = targetSdk.takeIf { it.isNotBlank() },
+                        maxSdkVersion = maxSdk.takeIf { it.isNotBlank() },
+                        metadataToSet = if (metadataName.isNotBlank() && metadataValue.isNotBlank()) {
+                            mapOf(metadataName.trim() to metadataValue)
+                        } else emptyMap(),
+                        metadataToRemove = removeMetadataName.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
                     )
                 )
             },
