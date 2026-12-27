@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.model.UiMessage
 import com.azzahid.jezail.ui.screens.patch.PatchActions
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
@@ -87,6 +88,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onChooseRecording = { recordingPicker.launch(AnyType) },
             onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
             onGenerateManifestPatch = { draft -> started(model.generateManifestPatchSet(draft)) },
+            onGenerateComponentPatch = { changes -> started(model.generateManifestComponentPatchSet(changes)) },
             onChooseResourceImage = { path ->
                 pendingResourcePath = path
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
