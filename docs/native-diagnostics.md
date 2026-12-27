@@ -100,6 +100,13 @@ goes through, independent of what captures. Today's only backend is a thin adapt
 methods (no behavior change); `DiagnosticRecorder.serviceDestroyed` now calls `backend.cleanup()` instead of `stop()`
 directly, though `cleanup()` still just calls `stop()`. `DiagnosticBackendTest` covers the contract with a fake.
 
+## Related-events display
+
+Trace schema v5's correlation groups (events the app itself marked with one identifier) now have their own filterable
+list on the Record screen ("Related events"), one row per group: its id, event count, the categories it spans and its
+time span. Previously only a count appeared; each group's members were visible only in the export. The app asserts the
+identifier; nothing here verifies the events are actually related, only that the app claimed they are.
+
 ## Drawn flame graph
 
 The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
