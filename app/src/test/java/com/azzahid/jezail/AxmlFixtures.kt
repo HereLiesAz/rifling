@@ -153,6 +153,32 @@ internal object AxmlFixtures {
         return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
     }
 
+    /** Binary manifest with one existing activity intent-filter and action/category/data children. */
+    fun manifestWithIntentFilter(): ByteArray {
+        val strings = listOf(
+            "label", "allowBackup", "name", "scheme", "host", "android", ns,
+            "manifest", "application", "package", "example.app", "App", "example.app.App",
+            "activity", "example.app.HomeActivity", "intent-filter", "action", "category", "data",
+            "android.intent.action.MAIN", "android.intent.category.LAUNCHER", "https", "example.com",
+        )
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID, AxmlEditor.NAME_ID, 0x01010027, 0x01010028)))
+        body.bytes(node(0x100) { u32(5); u32(6) })
+        body.bytes(startElement(7, attr(-1, 9, 10, 3, 10)))
+        body.bytes(startElement(8, attr(6, 0, 11, 3, 11), attr(6, 1, -1, 0x12, 0)))
+        body.bytes(startElement(13, attr(6, 2, 14, 3, 14)))
+        body.bytes(startElement(15))
+        body.bytes(startElement(16, attr(6, 2, 19, 3, 19))); body.bytes(endElement(16))
+        body.bytes(startElement(17, attr(6, 2, 20, 3, 20))); body.bytes(endElement(17))
+        body.bytes(startElement(18, attr(6, 3, 21, 3, 21), attr(6, 4, 22, 3, 22))); body.bytes(endElement(18))
+        body.bytes(endElement(15)); body.bytes(endElement(13))
+        body.bytes(endElement(8)); body.bytes(endElement(7))
+        body.bytes(node(0x101) { u32(5); u32(6) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
     /** Binary adaptive-icon XML with resource-backed background and foreground layers. */
     fun adaptiveIconWithLayers(backgroundResourceId: Int, foregroundResourceId: Int): ByteArray {
         val strings = listOf("drawable", "android", ns, "adaptive-icon", "background", "foreground")
