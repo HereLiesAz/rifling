@@ -103,13 +103,49 @@ sealed class PatchOp {
     }
 }
 
+/** A class and its containing DEX must both match before a v2 patch is applied. */
+data class PatchPrecondition(
+    val path: String,
+    val className: String,
+    val expectedDexSha256: String,
+    val expectedClassSha256: String,
+)
+
 /** An ordered, self-describing set of changes. The original artifact is never modified; applying it creates a new one. */
-data class PatchSet(val id: String, val description: String, val ops: List<PatchOp>) {
+data class PatchSet(
+    val id: String,
+    val description: String,
+    val ops: List<PatchOp>,
+    val formatVersion: Int = 1,
+    val preconditions: List<PatchPrecondition> = emptyList(),
+) {
 
     /** Reject anything that could escape the archive, touch signatures or make the result ambiguous. */
     fun validate() {
         require(id.matches(ID) && description.length <= MAX_DESCRIPTION) { "Invalid patch set identity" }
+        require(formatVersion in 1..2) { "Unsupported patch set version" }
         require(ops.size in 1..MAX_OPS) { "A patch set needs between 1 and $MAX_OPS operations" }
+        require(preconditions.size <= MAX_PRECONDITIONS) { "Too many patch preconditions" }
+        if (formatVersion == 1) require(preconditions.isEmpty()) { "Patch format v1 cannot contain preconditions" }
+        if (formatVersion == 2) require(preconditions.isNotEmpty()) { "Patch format v2 needs class and DEX preconditions" }
+        require(preconditions.map { it.path to it.className }.distinct().size == preconditions.size) {
+            "Duplicate class precondition"
+        }
+        preconditions.forEach { precondition ->
+            require(Regex("classes[0-9]*\\\\.dex").matches(precondition.path)) { "Class preconditions apply to classes*.dex" }
+            require(CLASS_DESCRIPTOR.matches(precondition.className)) { "Invalid precondition class descriptor" }
+            require(precondition.expectedDexSha256.matches(SHA) && precondition.expectedClassSha256.matches(SHA)) {
+                "Invalid class or DEX SHA-256 precondition"
+            }
+        }
+        if (formatVersion == 2) {
+            val guardedClasses = preconditions.map { it.path to it.className }.toSet()
+            ops.filterIsInstance<PatchOp.SmaliClassPatch>().forEach { op ->
+                require((op.path to op.className) in guardedClasses) {
+                    "Every v2 Smali class patch needs a matching class and DEX precondition"
+                }
+            }
+        }
         ops.groupBy { it.path }.forEach { (path, onPath) ->
             require(
                 onPath.size == 1 || onPath.all { it is PatchOp.DexMethodPatch } || onPath.all { it is PatchOp.SmaliClassPatch } ||
@@ -185,6 +221,7 @@ data class PatchSet(val id: String, val description: String, val ops: List<Patch
 
     companion object {
         const val MAX_OPS = 256
+        const val MAX_PRECONDITIONS = 64
         const val MAX_DESCRIPTION = 500
         const val MAX_PATCH_BYTES = 4096
         const val MAX_UNIT_OFFSET = 200_000L
