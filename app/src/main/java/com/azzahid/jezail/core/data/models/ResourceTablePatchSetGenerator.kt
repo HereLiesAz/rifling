@@ -45,7 +45,7 @@ object ResourceTablePatchSetGenerator {
                         val dataType = entry.getValueType() ?: continue
                         val value = when (type) {
                             "string" -> if (dataType == DataType.STRING && entry.getDataAsStyleDocument() == null) entry.getDataAsString() else null
-                            "color" -> if (dataType.isColor) entry.getDataAsColor()?.toString() else null
+                            "color" -> if (dataType.isColor()) entry.getDataAsColor()?.toString() else null
                             else -> null
                         } ?: continue
                         val qualifiers = entry.getResConfig()?.getQualifiers().orEmpty()
@@ -84,7 +84,7 @@ object ResourceTablePatchSetGenerator {
                 entry.getDataAsString()
             }
             else -> {
-                require(entry.getValueType()?.isColor == true) { "The selected color is no longer a literal color" }
+                require(entry.getValueType()?.isColor() == true) { "The selected color is no longer a literal color" }
                 entry.getDataAsColor()?.toString()
             }
         }
