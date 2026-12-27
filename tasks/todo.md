@@ -467,3 +467,22 @@ The native manifest form now emits supported SDK integer and application metadat
 
 ### Results review
 The first component editor is deliberately narrow: it toggles only `android:enabled` on existing literal activity/service/receiver/provider declarations. It does not modify exported access, permissions, aliases or intent filters. Tests are authored; no execution or device result is claimed.
+
+
+## Remaining native resource and manifest editors (2026-12-27)
+
+- [x] Fix PR #42 findings: scope duplicate checks to selected components, accept Unicode Java identifiers, and reset drafts by stable APK-selection identity.
+- [x] Add activity-alias enabled-state discovery and patch operations.
+- [x] Add compiled string/color discovery through ARSCLib and exact-configuration resources.arsc replacement generation.
+- [x] Add native string/color editor UI and patch-workspace wiring.
+- [x] Add regression fixtures for activity aliases, Unicode names, unrelated duplicate declarations, and compiled resource table values.
+- [ ] Verify ARSCLib 1.4.0 API compatibility by running the resource-table regression tests in CI.
+- [ ] Implement coordinated density-variant family replacement.
+- [ ] Implement adaptive-icon layer discovery and replacement, including binary XML references.
+- [ ] Implement intent-filter add, edit, replace and remove operations with exact component/filter targeting.
+- [ ] Add native intent-filter editor UI and strict patch bundle parsing.
+- [ ] Run JVM tests, lint, debug build and release build; resolve every failure.
+- [ ] Device-check resource rendering, density selection, adaptive icons and component/intent-filter behavior.
+
+### Results review
+The three automated review findings on PR #42 are addressed in source and regression coverage. The component editor now includes activity aliases. A first compiled string/color editor uses ARSCLib to edit a single exact resource configuration and replaces the hash-bound resources.arsc entry through the existing patch pipeline. Tests have been authored but have not yet been executed. Adaptive icons, density families and intent-filter editing remain outstanding.
