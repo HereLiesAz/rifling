@@ -4,11 +4,14 @@ import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.smali.Smali
 import com.android.tools.smali.smali.SmaliOptions
+import com.azzahid.jezail.core.data.models.PatchBundle
 import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
 import com.azzahid.jezail.features.managers.ApkPatcher
 import com.azzahid.jezail.features.managers.DexSmali
+import com.azzahid.jezail.features.managers.FridaGadgetPatcher
+import com.azzahid.jezail.features.managers.FridaGadgetRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,6 +152,67 @@ class SmaliPatchTest {
         val original = dex(app)
         assertThrows(IllegalArgumentException::class.java) {
             DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
+    @Test fun `Gadget preparation injects the selected Application and stages selected ABI libraries`() {
+        val app = """
+            .class public Lexample/app/CustomApp;
+            .super Landroid/app/Application;
+        """.trimIndent()
+        val originalDex = dex(app)
+        val input = File(dir, "gadget-target.apk")
+        ZipOutputStream(input.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp"))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex"))
+            zip.write(originalDex)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("lib/arm64-v8a/libtarget.so"))
+            zip.write(ByteArray(128) { 7 })
+            zip.closeEntry()
+        }
+        val base = PatchBundle(
+            PatchSet("base", "base patch", listOf(PatchOp.AddEntry("assets/base.txt", "c0"))),
+            mapOf("c0" to byteArrayOf(1)),
+        )
+        val gadget = File(dir, "libgadget.so").also { it.writeBytes(ByteArray(4096) { 9 }) }
+        val prepared = FridaGadgetPatcher.prepare(
+            input, base,
+            FridaGadgetRequest("example.app.CustomApp", setOf("arm64-v8a"), File(dir, "cache")),
+        ) { gadget }
+        assertTrue(prepared.patchSet.ops.any { it is PatchOp.ReplaceEntry && it.path == "classes.dex" })
+        assertTrue(prepared.patchSet.ops.any { it is PatchOp.AddEntry && it.path == "lib/arm64-v8a/libgadget.so" })
+        assertTrue(prepared.patchSet.ops.any { it is PatchOp.AddEntry && it.path == "lib/arm64-v8a/libgadget.config.so" })
+        val output = File(dir, "gadget-output.apk")
+        ApkPatcher.apply(input, prepared.patchSet, prepared.contents, output, signing = null)
+        ZipFile(output).use { zip ->
+            assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libgadget.so").method)
+            assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libgadget.config.so").method)
+            assertTrue(zip.getEntry("lib/arm64-v8a/libgadget.config.so").size > 0)
+            val patchedDex = zip.getInputStream(zip.getEntry("classes.dex")).readBytes()
+            val methods = DexBackedDexFile(Opcodes.forApi(24), patchedDex).classes.single().methods
+            assertTrue(methods.any { it.name == "attachBaseContext" })
+        }
+    }
+
+    @Test fun `Gadget preparation refuses a mismatched selected Application class`() {
+        val input = File(dir, "wrong-app.apk")
+        ZipOutputStream(input.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp"))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex"))
+            zip.write(dex(".class public Lexample/app/CustomApp;\n.super Landroid/app/Application;"))
+            zip.closeEntry()
+        }
+        val base = PatchBundle(PatchSet("base", "base", listOf(PatchOp.AddEntry("assets/base", "c0"))), mapOf("c0" to byteArrayOf(1)))
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetPatcher.prepare(
+                input, base,
+                FridaGadgetRequest("example.app.OtherApp", setOf("arm64-v8a"), File(dir, "cache")),
+            ) { error("Asset acquisition must not start for a mismatched hook") }
         }
     }
 
