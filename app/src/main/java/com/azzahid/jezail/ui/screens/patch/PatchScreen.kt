@@ -399,8 +399,7 @@ private fun ManifestActivityAliasQuickEditorCard(
     val aliases = targets?.aliases.orEmpty()
     val activeAlias = aliases.firstOrNull { it == selectedAlias } ?: aliases.firstOrNull()
     val effectiveName = if (mode == "add") aliasName else activeAlias.orEmpty()
-    if (mode != "add" && aliasName != effectiveName) aliasName = effectiveName
-    if (targetActivity.isBlank() && activities.isNotEmpty()) targetActivity = activities.first()
+    val effectiveTargetActivity = targetActivity.ifBlank { activities.firstOrNull().orEmpty() }
     RiflingCard {
         SectionHeader("Activity aliases")
         Hint("Create an alias for an existing activity, update its target/visibility/label/permission, or remove the alias and its nested filters. Use the intent-filter editor below to add filters after creating an alias.")
@@ -430,10 +429,10 @@ private fun ManifestActivityAliasQuickEditorCard(
                 KeyValueRow("Alias", effectiveName.ifBlank { "Select an alias" })
             }
             if (mode != "remove") {
-                KeyValueRow("Target activity", targetActivity.ifBlank { "Select an activity" })
+                KeyValueRow("Target activity", effectiveTargetActivity.ifBlank { "Select an activity" })
                 activities.take(30).forEach { activity ->
                     TextButton(onClick = { targetActivity = activity }) {
-                        Text((if (targetActivity == activity) "● " else "") + activity)
+                        Text((if (effectiveTargetActivity == activity) "● " else "") + activity)
                     }
                 }
                 com.azzahid.jezail.ui.components.SwitchRow(
@@ -456,13 +455,13 @@ private fun ManifestActivityAliasQuickEditorCard(
                         ManifestActivityAliasDraft("remove", effectiveName)
                     } else {
                         ManifestActivityAliasDraft(
-                            mode, effectiveName, targetActivity, enabled, exported,
+                            mode, effectiveName, effectiveTargetActivity, enabled, exported,
                             label.trim().ifEmpty { null }, permission.trim().ifEmpty { null },
                         )
                     }
                     runCatching { onGenerate(draft) }.onFailure { error = it.message ?: "Could not prepare activity-alias patch" }
                 },
-                blocked = effectiveName.isBlank() || (mode != "remove" && (activities.isEmpty() || targetActivity.isBlank())) ||
+                blocked = effectiveName.isBlank() || (mode != "remove" && (activities.isEmpty() || effectiveTargetActivity.isBlank())) ||
                     (mode != "add" && aliases.isEmpty()),
                 fullWidth = true,
             )
