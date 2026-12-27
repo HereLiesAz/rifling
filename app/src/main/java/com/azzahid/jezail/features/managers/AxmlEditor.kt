@@ -1036,7 +1036,7 @@ internal object AxmlEditor {
     }
 
     private fun encode(name: String, utf8: Boolean): ByteArray {
-        require(name.length in 1..127 && name.all { it.code in 33..126 }) { "Unsupported attribute name" }
+        require(name.length in 1..127 && name.all { it.code in 32..126 }) { "Unsupported string-pool value" }
         val out = ByteArrayOutputStream()
         if (utf8) {
             out.write(name.length); out.write(name.length); out.write(name.toByteArray(Charsets.US_ASCII)); out.write(0)
