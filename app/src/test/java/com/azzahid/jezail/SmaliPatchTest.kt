@@ -231,6 +231,19 @@ class SmaliPatchTest {
             input, base,
             FridaGadgetRequest("example.app.CustomApp", setOf("arm64-v8a"), File(dir, "cache")),
         ) { gadget }
+        val manifestBytes = AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp")
+        val rawManifestRewrite = PatchBundle(
+            PatchSet("manifest", "raw manifest rewrite", listOf(
+                PatchOp.ReplaceEntry("AndroidManifest.xml", ApkPatcher.sha256(manifestBytes), "c0")
+            )),
+            mapOf("c0" to manifestBytes),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetPatcher.prepare(
+                input, rawManifestRewrite,
+                FridaGadgetRequest("example.app.CustomApp", setOf("arm64-v8a"), File(dir, "cache")),
+            ) { error("Asset acquisition must not start when the manifest is being replaced") }
+        }
         assertTrue(prepared.patchSet.ops.any { it is PatchOp.ReplaceEntry && it.path == "classes.dex" })
         assertTrue(prepared.patchSet.ops.any { it is PatchOp.AddEntry && it.path == "lib/arm64-v8a/libgadget.so" })
         assertTrue(prepared.patchSet.ops.any { it is PatchOp.AddEntry && it.path == "lib/arm64-v8a/libgadget.config.so" })
