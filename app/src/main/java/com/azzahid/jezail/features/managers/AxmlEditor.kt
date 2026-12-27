@@ -191,6 +191,86 @@ internal object AxmlEditor {
 
     /** The framework resource id of `android:name`. */
     const val NAME_ID = 0x01010003
+
+    data class ApplicationDeclaration(val packageName: String?, val className: String?, val classNamePresent: Boolean)
+
+    /** Read only the manifest package and application android:name; resource references remain unresolved. */
+    fun applicationDeclaration(manifest: ByteArray): ApplicationDeclaration {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val androidUri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+            ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
+        fun attribute(element: ByteArray, name: String, namespace: Int): Pair<Boolean, String?> {
+            val b = buffer(element)
+            val start = 16 + attributeStart(element)
+            val stride = b.getShort(26).toInt() and 0xffff
+            val count = b.getShort(28).toInt() and 0xffff
+            require(stride == ATTRIBUTE_BYTES && start + count * stride <= element.size)
+            for (i in 0 until count) {
+                val at = start + i * stride
+                if (b.getInt(at) != namespace || pool.text(b.getInt(at + 4)) != name) continue
+                if ((element[at + 15].toInt() and 255) != TYPE_STRING) return true to null
+                return true to pool.text(b.getInt(at + 16))
+            }
+            return false to null
+        }
+        val manifestElement = doc.chunks.firstOrNull {
+            it.type == START_ELEMENT && pool.text(buffer(it.bytes).getInt(20)) == "manifest"
+        } ?: throw IllegalArgumentException("No <manifest> element")
+        val applicationElement = doc.chunks.firstOrNull {
+            it.type == START_ELEMENT && pool.text(buffer(it.bytes).getInt(20)) == "application"
+        } ?: throw IllegalArgumentException("No <application> element")
+        val packageName = attribute(manifestElement.bytes, "package", NONE).second
+        val appName = attribute(applicationElement.bytes, "name", androidUri)
+        return ApplicationDeclaration(packageName, appName.second, appName.first)
+    }
+    data class ManifestComponents(val activities: Set<String>, val providers: Set<String>)
+
+    /** Resolve literal Activity and ContentProvider class names from the compiled manifest. */
+    fun componentDeclarations(manifest: ByteArray): ManifestComponents {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val androidUri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+
+        fun attribute(element: ByteArray, name: String): String? {
+            val b = buffer(element)
+            val start = 16 + attributeStart(element)
+            val stride = b.getShort(26).toInt() and 0xffff
+            val count = b.getShort(28).toInt() and 0xffff
+            require(stride == ATTRIBUTE_BYTES && start + count * stride <= element.size) { "Unexpected manifest attribute layout" }
+            for (i in 0 until count) {
+                val at = start + i * stride
+                if (b.getInt(at) != androidUri || pool.text(b.getInt(at + 4)) != name) continue
+                if ((element[at + 15].toInt() and 255) != TYPE_STRING) return null
+                return pool.text(b.getInt(at + 16))
+            }
+            return null
+        }
+
+        fun resolve(name: String): String {
+            val qualified = when {
+                name.startsWith(".") -> packageName + name
+                '.' !in name -> "$packageName.$name"
+                else -> name
+            }
+            return "L" + qualified.replace('.', '/') + ";"
+        }
+
+        val activities = linkedSetOf<String>()
+        val providers = linkedSetOf<String>()
+        doc.chunks.filter { it.type == START_ELEMENT }.forEach { chunk ->
+            when (pool.text(buffer(chunk.bytes).getInt(20))) {
+                "activity" -> attribute(chunk.bytes, "name")?.let { activities += resolve(it) }
+                "activity-alias" -> attribute(chunk.bytes, "targetActivity")?.let { activities += resolve(it) }
+                "provider" -> attribute(chunk.bytes, "name")?.let { providers += resolve(it) }
+            }
+        }
+        return ManifestComponents(activities, providers)
+    }
+
     private const val PERMISSION_ELEMENT = "uses-permission"
     private const val START_ELEMENT_BYTES = 56
     private const val END_ELEMENT_BYTES = 24
@@ -202,6 +282,28 @@ internal object AxmlEditor {
      * entry and resource id are reused. Declaring a permission that is already declared, or dropping one that is not,
      * is refused. Dropping removes only an empty `<uses-permission>`; its strings stay in the pool, unused.
      */
+    /** True only when the compiled manifest contains the exact android:name permission declaration. */
+    fun hasPermission(manifest: ByteArray, name: String): Boolean {
+        require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it == '_' || it == '.') }) {
+            "Unsupported permission name"
+        }
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val chunks = readChunks(manifest)
+        val poolChunk = chunks.firstOrNull { it.type == POOL } ?: throw IllegalArgumentException("No string pool")
+        val pool = readPool(poolChunk.bytes)
+        val uri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+            ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
+        val ids = chunks.firstOrNull { it.type == RESOURCE_MAP }?.let { readMap(it.bytes) } ?: mutableListOf()
+        val nameIndex = (0 until minOf(ids.size, pool.strings.size)).firstOrNull {
+            ids[it] == NAME_ID && pool.text(it) == "name"
+        } ?: return false
+        return chunks.any { chunk ->
+            chunk.type == START_ELEMENT &&
+                pool.text(buffer(chunk.bytes).getInt(20)) == PERMISSION_ELEMENT &&
+                declaredName(chunk.bytes, uri, nameIndex, pool) == name
+        }
+    }
+
     fun setPermission(manifest: ByteArray, name: String, present: Boolean): ByteArray {
         require(name.length in 1..127 && name.all { it.code < 128 && (it.isLetterOrDigit() || it == '_' || it == '.') }) { "Unsupported permission name" }
         require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }

@@ -85,6 +85,7 @@ internal object ApkPatcher {
         patch.validate()
         require(input.isFile && input.length() in 1..MAX_INPUT_BYTES) { "Unsupported input size" }
         require(input.canonicalPath != output.canonicalPath) { "The output must be a different file" }
+        verifyPreconditions(input, patch)
         val inputSha = sha256(input)
         val applied = ArrayList<AppliedPatch>()
         val staged = File.createTempFile("rifling-patch-", ".apk", output.absoluteFile.parentFile)
@@ -114,6 +115,36 @@ internal object ApkPatcher {
                 add("Byte-identical output is expected only on the same platform and library versions.")
             }
         )
+    }
+
+    /**
+     * Patch format v2 binds every selected class to both its exact retained class-byte fingerprint and its complete
+     * containing DEX. A class-only match is insufficient when the DEX has changed, and a DEX-only match is insufficient
+     * when the selected class fingerprint differs.
+     */
+    private fun verifyPreconditions(input: File, patch: PatchSet) {
+        if (patch.preconditions.isEmpty()) return
+        ZipFile(input).use { zip ->
+            patch.preconditions.forEach { expected ->
+                val entry = zip.getEntry(expected.path)
+                require(entry != null && !entry.isDirectory && entry.size in 1..MAX_PATCHED_ENTRY_BYTES) {
+                    "Precondition DEX not found or outside the size limit: ${expected.path}"
+                }
+                val dex = readBounded(zip, entry)
+                require(sha256(dex) == expected.expectedDexSha256) {
+                    "Containing DEX SHA-256 changed: ${expected.path}"
+                }
+                val (classes, truncated) = StaticArtifactReader.dexClassBytes(
+                    dex, expected.path, 512, 16 * 1024 * 1024, 192 * 1024
+                )
+                require(!truncated) { "Class-byte inventory is incomplete for ${expected.className}" }
+                val dottedName = expected.className.substring(1, expected.className.length - 1).replace('/', '.')
+                val matches = classes.filter { it.name == dottedName }
+                require(matches.size == 1 && matches.single().sha256 == expected.expectedClassSha256) {
+                    "Selected class fingerprint changed or is ambiguous: ${expected.className}"
+                }
+            }
+        }
     }
 
     /** Write `<output>.provenance.json` next to the artifact. */
@@ -279,7 +310,7 @@ internal object ApkPatcher {
                 }
                 for (op in patch.ops.filterIsInstance<PatchOp.AddEntry>().sortedBy { it.path }) {
                     val content = contents.getValue(op.contentId)
-                    write(zos, counting, op.path, content, ZipEntry.DEFLATED)
+                    write(zos, counting, op.path, content, if (op.path.endsWith(".so")) ZipEntry.STORED else ZipEntry.DEFLATED)
                     applied += AppliedPatch("add", op.path, null, sha256(content))
                 }
             }
@@ -291,6 +322,7 @@ internal object ApkPatcher {
         val builder = ApkSigner.Builder(listOf(signer))
             .setInputApk(staged).setOutputApk(output)
             .setV1SigningEnabled(true).setV2SigningEnabled(true).setV3SigningEnabled(true)
+            .setAlignmentPreserved(true).setLibraryPageAlignmentBytes(16 * 1024)
         if (minSdk != null) builder.setMinSdkVersion(minSdk)
         builder.build().sign()
     }

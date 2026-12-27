@@ -4,11 +4,17 @@ import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.smali.Smali
 import com.android.tools.smali.smali.SmaliOptions
+import com.azzahid.jezail.core.data.models.PatchBundle
 import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
 import com.azzahid.jezail.features.managers.ApkPatcher
+import com.azzahid.jezail.features.managers.AxmlEditor
 import com.azzahid.jezail.features.managers.DexSmali
+import com.azzahid.jezail.features.managers.FridaGadgetPatcher
+import com.azzahid.jezail.features.managers.FridaGadgetRequest
+import com.azzahid.jezail.features.managers.FridaLifecycleHook
+import com.azzahid.jezail.features.managers.FridaLifecycleInjector
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +25,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** The `smaliClass` operation: DEX disassembled, classes replaced or added as Smali, reassembled, and checked. */
@@ -111,6 +118,182 @@ class SmaliPatchTest {
         assertEquals(mapOf("Lp/A;" to listOf("f", "g"), "Lp/B;" to listOf("h"), "Lp/C;" to listOf("c")), classes(result.bytes))
     }
 
+    @Test fun `Gadget injection adds attachBaseContext without changing the Application superclass`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+        """.trimIndent()
+        val original = dex(app)
+        val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        val methods = DexBackedDexFile(Opcodes.forApi(24), result.bytes).classes.single().methods
+        assertTrue(methods.any { it.name == "attachBaseContext" && it.parameterTypes.size == 1 })
+        assertEquals(listOf("Lp/App;"), result.replaced)
+    }
+
+    @Test fun `Gadget injection preserves an existing attachBaseContext method`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method protected attachBaseContext(Landroid/content/Context;)V
+                .locals 1
+                invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        val file = DexBackedDexFile(Opcodes.forApi(24), result.bytes)
+        val method = file.classes.single().methods.single { it.name == "attachBaseContext" }
+        assertEquals(2, method.implementation!!.registerCount - method.parameterTypes.size - 1)
+    }
+
+    @Test fun `Gadget injection expands register-count methods without overwriting parameter registers`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method protected attachBaseContext(Landroid/content/Context;)V
+                .registers 3
+                invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        val result = DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        val method = DexBackedDexFile(Opcodes.forApi(24), result.bytes).classes.single().methods.single { it.name == "attachBaseContext" }
+        assertEquals(4, method.implementation!!.registerCount)
+    }
+
+    @Test fun `Gadget injection refuses a superclass call behind a branch`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method protected attachBaseContext(Landroid/content/Context;)V
+                .locals 0
+                if-eqz p1, :skip
+                invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V
+                :skip
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        assertThrows(IllegalArgumentException::class.java) {
+            DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
+    @Test fun `Gadget injection refuses a static attachBaseContext declaration`() {
+        val app = """
+            .class public Lp/App;
+            .super Landroid/app/Application;
+            .method public static attachBaseContext(Landroid/content/Context;)V
+                .registers 1
+                return-void
+            .end method
+        """.trimIndent()
+        val original = dex(app)
+        assertThrows(IllegalArgumentException::class.java) {
+            DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
+    @Test fun `Gadget injection refuses an Application with an indirect superclass`() {
+        val app = """
+            .class public Lp/App;
+            .super Lp/BaseApp;
+        """.trimIndent()
+        val original = dex(app)
+        assertThrows(IllegalArgumentException::class.java) {
+            DexSmali.injectApplicationAttachBaseContext(original, "Lp/App;")
+        }
+    }
+
+    @Test fun `Gadget preparation injects the selected Application and stages selected ABI libraries`() {
+        val app = """
+            .class public Lexample/app/CustomApp;
+            .super Landroid/app/Application;
+        """.trimIndent()
+        val originalDex = dex(app)
+        val input = File(dir, "gadget-target.apk")
+        ZipOutputStream(input.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp"))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex"))
+            zip.write(originalDex)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("lib/arm64-v8a/libtarget.so"))
+            zip.write(ByteArray(128) { 7 })
+            zip.closeEntry()
+        }
+        val manifest = AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp")
+        val base = PatchBundle(
+            PatchSet("base", "base patch", listOf(
+                PatchOp.AddEntry("assets/base.txt", "c0"),
+                PatchOp.SetManifestPermission(ApkPatcher.sha256(manifest), "android.permission.INTERNET", true),
+            )),
+            mapOf("c0" to byteArrayOf(1)),
+        )
+        val gadget = File(dir, "libgadget.so").also { it.writeBytes(ByteArray(4096) { 9 }) }
+        val prepared = FridaGadgetPatcher.prepare(
+            input, base,
+            FridaGadgetRequest("example.app.CustomApp", setOf("arm64-v8a"), File(dir, "cache")),
+        ) { gadget }
+        val manifestBytes = AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp")
+        val rawManifestRewrite = PatchBundle(
+            PatchSet("manifest", "raw manifest rewrite", listOf(
+                PatchOp.ReplaceEntry("AndroidManifest.xml", ApkPatcher.sha256(manifestBytes), "c0")
+            )),
+            mapOf("c0" to manifestBytes),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetPatcher.prepare(
+                input, rawManifestRewrite,
+                FridaGadgetRequest("example.app.CustomApp", setOf("arm64-v8a"), File(dir, "cache")),
+            ) { error("Asset acquisition must not start when the manifest is being replaced") }
+        }
+        assertTrue(prepared.patchSet.ops.any { it is PatchOp.ReplaceEntry && it.path == "classes.dex" })
+        assertTrue(prepared.patchSet.ops.any { it is PatchOp.AddEntry && it.path == "lib/arm64-v8a/libgadget.so" })
+        assertTrue(prepared.patchSet.ops.any { it is PatchOp.AddEntry && it.path == "lib/arm64-v8a/libgadget.config.so" })
+        val output = File(dir, "gadget-output.apk")
+        ApkPatcher.apply(input, prepared.patchSet, prepared.contents, output, signing = null)
+        ZipFile(output).use { zip ->
+            assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libgadget.so").method)
+            assertEquals(ZipEntry.STORED, zip.getEntry("lib/arm64-v8a/libgadget.config.so").method)
+            assertTrue(zip.getEntry("lib/arm64-v8a/libgadget.config.so").size > 0)
+            val patchedManifest = zip.getInputStream(zip.getEntry("AndroidManifest.xml")).readBytes()
+            assertTrue(AxmlEditor.hasPermission(patchedManifest, "android.permission.INTERNET"))
+            val patchedDex = zip.getInputStream(zip.getEntry("classes.dex")).readBytes()
+            val methods = DexBackedDexFile(Opcodes.forApi(24), patchedDex).classes.single().methods
+            assertTrue(methods.any { it.name == "attachBaseContext" })
+        }
+    }
+
+    @Test fun `Gadget preparation refuses a mismatched selected Application class`() {
+        val input = File(dir, "wrong-app.apk")
+        ZipOutputStream(input.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
+            zip.write(AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp"))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("classes.dex"))
+            zip.write(dex(".class public Lexample/app/CustomApp;\n.super Landroid/app/Application;"))
+            zip.closeEntry()
+        }
+        val manifest = AxmlFixtures.manifestWithApplicationClass("example.app.CustomApp")
+        val base = PatchBundle(
+            PatchSet("base", "base", listOf(
+                PatchOp.AddEntry("assets/base", "c0"),
+                PatchOp.SetManifestPermission(ApkPatcher.sha256(manifest), "android.permission.INTERNET", true),
+            )),
+            mapOf("c0" to byteArrayOf(1)),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetPatcher.prepare(
+                input, base,
+                FridaGadgetRequest("example.app.OtherApp", setOf("arm64-v8a"), File(dir, "cache")),
+            ) { error("Asset acquisition must not start for a mismatched hook") }
+        }
+    }
+
     @Test fun `the dex version of the input is kept`() {
         val original = dex(smaliClass("p/A", "f" to 1), api = 26)
         assertEquals("038", String(original, 4, 3))
@@ -194,6 +377,167 @@ class SmaliPatchTest {
             good.dropLast(1) + ""","extra":1}""",
         )) {
             assertThrows(bad, IllegalArgumentException::class.java) { PatchBundleReader.read(doc(bad)) }
+        }
+    }
+
+    @Test fun `lifecycle discovery covers all six hooks and indirect Application inheritance`() {
+        val original = dex(
+            """
+                .class public Lp/App;
+                .super Lp/BaseApp;
+            """.trimIndent(),
+            """
+                .class public Lp/BaseApp;
+                .super Landroid/app/Application;
+            """.trimIndent(),
+            """
+                .class public Lp/MainActivity;
+                .super Landroid/app/Activity;
+            """.trimIndent(),
+            """
+                .class public Lp/AppProvider;
+                .super Landroid/content/ContentProvider;
+            """.trimIndent(),
+        )
+        val discovered = FridaLifecycleInjector.discover(listOf("classes.dex" to original))
+        assertEquals(8, discovered.size)
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT && it.classDescriptor == "Lp/App;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.APPLICATION_ON_CREATE && it.classDescriptor == "Lp/App;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE && it.classDescriptor == "Lp/MainActivity;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_START && it.classDescriptor == "Lp/MainActivity;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME && it.classDescriptor == "Lp/MainActivity;" })
+        assertTrue(discovered.any { it.kind == FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE && it.classDescriptor == "Lp/AppProvider;" })
+    }
+
+    @Test fun `lifecycle injection resolves Application parents across dex files`() {
+        val baseDex = dex(
+            """
+                .class public Lp/BaseApp;
+                .super Landroid/app/Application;
+            """.trimIndent(),
+        )
+        val appDex = dex(
+            """
+                .class public Lp/App;
+                .super Lp/BaseApp;
+            """.trimIndent(),
+        )
+        val injected = FridaLifecycleInjector.validateAndInject(
+            listOf("classes.dex" to baseDex, "classes2.dex" to appDex),
+            setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, "Lp/App;")),
+        )
+        assertEquals(setOf("classes2.dex"), injected.keys)
+        val result = DexBackedDexFile(Opcodes.forApi(24), injected.getValue("classes2.dex"))
+        val app = result.classes.single { it.type == "Lp/App;" }
+        assertTrue(app.methods.any { it.name == "attachBaseContext" && it.parameterTypes.size == 1 })
+        assertEquals("Lp/BaseApp;", app.superclass)
+    }
+
+    @Test fun `all selected lifecycle methods are added without changing class hierarchy`() {
+        val original = dex(
+            """
+                .class public Lp/App;
+                .super Lp/BaseApp;
+            """.trimIndent(),
+            """
+                .class public Lp/BaseApp;
+                .super Landroid/app/Application;
+            """.trimIndent(),
+            """
+                .class public Lp/MainActivity;
+                .super Landroid/app/Activity;
+            """.trimIndent(),
+            """
+                .class public Lp/AppProvider;
+                .super Landroid/content/ContentProvider;
+            """.trimIndent(),
+        )
+        val hooks = setOf(
+            FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, "Lp/App;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ON_CREATE, "Lp/App;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE, "Lp/MainActivity;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_START, "Lp/MainActivity;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lp/MainActivity;"),
+            FridaLifecycleHook(FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE, "Lp/AppProvider;"),
+        )
+        val patched = FridaLifecycleInjector.validateAndInject(listOf("classes.dex" to original), hooks).getValue("classes.dex")
+        val classes = DexBackedDexFile(Opcodes.forApi(24), patched).classes.associateBy { it.type }
+        assertEquals("Lp/BaseApp;", classes.getValue("Lp/App;").superclass)
+        assertEquals("Landroid/app/Activity;", classes.getValue("Lp/MainActivity;").superclass)
+        assertEquals("Landroid/content/ContentProvider;", classes.getValue("Lp/AppProvider;").superclass)
+        hooks.forEach { hook ->
+            assertTrue(classes.getValue(hook.classDescriptor).methods.any { it.name == hook.kind.methodName })
+        }
+        val providerInstructions = classes.getValue("Lp/AppProvider;").methods.single { it.name == "onCreate" }
+            .implementation!!.instructions.map { it.opcode.name }
+        assertTrue(providerInstructions.indexOf("INVOKE_SUPER") < providerInstructions.indexOf("MOVE_RESULT"))
+        assertTrue(providerInstructions.indexOf("MOVE_RESULT") < providerInstructions.indexOf("CONST_STRING"))
+        assertEquals("RETURN", providerInstructions.last())
+    }
+
+    @Test fun `lifecycle injection refuses a class outside the requested framework hierarchy`() {
+        val original = dex(".class public Lp/Unrelated;\n.super Ljava/lang/Object;")
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.validateAndInject(
+                listOf("classes.dex" to original),
+                setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lp/Unrelated;")),
+            )
+        }
+    }
+
+    @Test fun `lifecycle injection preserves an existing Activity override and superclass call`() {
+        val original = dex(
+            """
+                .class public Lp/MainActivity;
+                .super Landroid/app/Activity;
+                .method public onResume()V
+                    .locals 0
+                    invoke-super {p0}, Landroid/app/Activity;->onResume()V
+                    return-void
+                .end method
+            """.trimIndent(),
+        )
+        val patched = FridaLifecycleInjector.validateAndInject(
+            listOf("classes.dex" to original),
+            setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lp/MainActivity;")),
+        ).getValue("classes.dex")
+        val method = DexBackedDexFile(Opcodes.forApi(24), patched).classes.single().methods.single { it.name == "onResume" }
+        assertEquals(2, method.implementation!!.registerCount)
+    }
+
+    @Test fun `compiled manifest component declarations resolve class names`() {
+        val manifest = AxmlFixtures.manifestWithComponents(
+            "example.app.CustomApp",
+            listOf(".HomeActivity", "example.app.SettingsActivity"),
+            listOf(".StartupProvider"),
+        )
+        val components = AxmlEditor.componentDeclarations(manifest)
+        assertEquals(setOf("Lexample/app/HomeActivity;", "Lexample/app/SettingsActivity;"), components.activities)
+        assertEquals(setOf("Lexample/app/StartupProvider;"), components.providers)
+    }
+
+    @Test fun `lifecycle discovery rejects duplicate class definitions across dex files`() {
+        val first = dex(".class public Lp/App;\n.super Landroid/app/Application;")
+        val second = dex(".class public Lp/App;\n.super Landroid/app/Application;")
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.discover(listOf("classes.dex" to first, "classes2.dex" to second))
+        }
+    }
+
+    @Test fun `lifecycle selection refuses incomplete and cyclic custom hierarchies`() {
+        val incomplete = dex(".class public Lp/App;\n.super Lp/MissingBase;")
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.validateAndInject(
+                listOf("classes.dex" to incomplete),
+                setOf(FridaLifecycleHook(FridaLifecycleHook.Kind.APPLICATION_ON_CREATE, "Lp/App;")),
+            )
+        }
+        val cyclic = dex(
+            ".class public Lp/A;\n.super Lp/B;",
+            ".class public Lp/B;\n.super Lp/A;",
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaLifecycleInjector.discover(listOf("classes.dex" to cyclic))
         }
     }
 }

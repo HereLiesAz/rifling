@@ -1,0 +1,75 @@
+package com.azzahid.jezail
+
+import com.azzahid.jezail.features.managers.FridaGadgetConfig
+import com.azzahid.jezail.features.managers.FridaGadgetSettings
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class FridaGadgetConfigTest {
+    @Test
+    fun `default config matches Frida documented listen defaults`() {
+        val root = Json.parseToJsonElement(FridaGadgetConfig.generate().toString(Charsets.UTF_8)).jsonObject
+        val interaction = root.getValue("interaction").jsonObject
+        assertEquals("listen", interaction.getValue("type").jsonPrimitive.content)
+        assertEquals("127.0.0.1", interaction.getValue("address").jsonPrimitive.content)
+        assertEquals(27042, interaction.getValue("port").jsonPrimitive.content.toInt())
+        assertEquals("fail", interaction.getValue("on_port_conflict").jsonPrimitive.content)
+        assertEquals("wait", interaction.getValue("on_load").jsonPrimitive.content)
+        assertEquals("minimal", root.getValue("teardown").jsonPrimitive.content)
+        assertEquals("default", root.getValue("runtime").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `optional documented values are serialized only when supplied`() {
+        val root = Json.parseToJsonElement(
+            FridaGadgetConfig.generate(FridaGadgetSettings(onLoad = "resume", token = "local-token")).toString(Charsets.UTF_8)
+        ).jsonObject
+        val interaction = root.getValue("interaction").jsonObject
+        assertEquals("resume", interaction.getValue("on_load").jsonPrimitive.content)
+        assertEquals("local-token", interaction.getValue("token").jsonPrimitive.content)
+        assertFalse(interaction.containsKey("certificate"))
+    }
+
+    @Test
+    fun `invalid settings are rejected before writing`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetConfig.generate(FridaGadgetSettings(port = 70000))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetConfig.generate(FridaGadgetSettings(onLoad = "block"))
+        }
+    }
+
+    @Test
+    fun `writes one correctly named config into each selected ABI directory`() {
+        val root = createTempDir(prefix = "gadget-config-")
+        try {
+            val files = FridaGadgetConfig.writeForAbis(root, listOf("arm64-v8a", "x86_64"))
+            assertEquals(2, files.size)
+            assertTrue(File(root, "lib/arm64-v8a/libgadget.config.so").isFile)
+            assertTrue(File(root, "lib/x86_64/libgadget.config.so").isFile)
+            assertEquals(files[0].readBytes().toList(), files[1].readBytes().toList())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `does not infer or accept unsupported ABIs`() {
+        val root = createTempDir(prefix = "gadget-config-")
+        try {
+            assertThrows(IllegalArgumentException::class.java) { FridaGadgetConfig.writeForAbis(root, emptyList()) }
+            assertThrows(IllegalArgumentException::class.java) { FridaGadgetConfig.writeForAbis(root, listOf("mips")) }
+            assertFalse(File(root, "lib").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}

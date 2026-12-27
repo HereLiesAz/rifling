@@ -31,14 +31,27 @@ internal object PatchWorkspace {
         scratchDir: File,
         outputName: String = "patched.apk",
         minSdk: Int? = null,
+        gadget: FridaGadgetRequest? = null,
     ): PatchBuild {
         require(StaticNameOk.matches(outputName) && outputName.endsWith(".apk")) { "Unsupported output name" }
-        val bundle = PatchBundleReader.read(bundleBytes)
+        val suppliedBundle = PatchBundleReader.read(bundleBytes)
+        val bundle = gadget?.let { FridaGadgetPatcher.prepare(apk, suppliedBundle, it) } ?: suppliedBundle
         require((keystore == null) == (storePassphrase == null)) { "A keystore needs its passphrase" }
         val signing = keystore?.let { KeystoreSigner.load(it, requireNotNull(storePassphrase), alias?.takeIf { a -> a.isNotBlank() }) }
         scratchDir.mkdirs()
         val output = File(scratchDir, outputName)
-        val provenance = ApkPatcher.apply(apk, bundle.patchSet, bundle.contents, output, signing, minSdk)
+        val baseProvenance = ApkPatcher.apply(apk, bundle.patchSet, bundle.contents, output, signing, minSdk)
+        val provenance = if (gadget == null) baseProvenance else baseProvenance.copy(
+            notes = baseProvenance.notes + buildList {
+                add("Frida Gadget ${FridaGadgetAssets.VERSION} was injected into ${gadget.applicationClass}.")
+                add("Selected lifecycle hooks: ${gadget.hooks.map { it.kind.name + "@" + it.classDescriptor }.sorted().joinToString(", ").ifEmpty { "Application.attachBaseContext@" + gadget.applicationClass }}.")
+                add("Selected Gadget ABIs: ${gadget.abis.sorted().joinToString(", ")}.")
+                gadget.abis.sorted().forEach { abi ->
+                    add("Frida Gadget ${abi} release archive SHA-256: ${FridaGadgetAssets.assetFor(abi).sha256}.")
+                }
+                add("Gadget configuration is libgadget.config.so using the documented listen mode.")
+            }
+        )
         val gson = GsonBuilder().setPrettyPrinting().create()
         val comparison = runCatching {
             BuildComparison.compare(StaticArtifactReader.fingerprint(apk), StaticArtifactReader.fingerprint(output))

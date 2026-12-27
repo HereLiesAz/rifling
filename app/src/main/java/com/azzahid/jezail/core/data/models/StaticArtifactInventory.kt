@@ -1,5 +1,7 @@
 package com.azzahid.jezail.core.data.models
 
+import com.azzahid.jezail.features.managers.AxmlEditor
+
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -48,6 +50,37 @@ data class DexClassInfo(
     val virtualMethods: Int,
 )
 
+/** Result of resolving the manifest-declared Application class through packaged DEX definitions. */
+data class ApplicationClassAnalysis(
+    val status: String,
+    val packageName: String?,
+    val declaredName: String?,
+    val resolvedName: String?,
+    val classFound: Boolean,
+    val superclassChain: List<String>,
+)
+
+/** Exact method instruction bytes at their original DEX offsets; headers, debug info and handlers are separate items. */
+data class DexMethodCodeBytes(
+    val methodIndex: Long,
+    val codeItemOffset: Long,
+    val instructionsOffset: Long,
+    val instructionsBytes: ByteArray,
+    val sha256: String,
+)
+
+/** Exact class_def_item, encoded class_data_item and non-empty method instruction arrays from one DEX. */
+data class DexClassBytes(
+    val dexFile: String,
+    val name: String,
+    val classDefOffset: Long,
+    val classDefBytes: ByteArray,
+    val classDataOffset: Long?,
+    val classDataBytes: ByteArray,
+    val methodCodeBytes: List<DexMethodCodeBytes>,
+    val sha256: String,
+)
+
 /**
  * A method reference with its prototype, read from the DEX method, proto and type tables: the declaring class, the
  * method name, the return type and the parameter types, as readable Java names (`int`, `java.lang.String`, `byte[]`).
@@ -86,6 +119,12 @@ data class StaticArtifactInventory(
     val dexMethods: List<DexMethodRef>? = null,
     /** Static call references from DEX bytecode (bounded); null for inventories read before this existed. */
     val dexCalls: List<DexCallEdge>? = null,
+    /** Exact class_def_item and class_data_item bytes, with source offsets and per-class digest. */
+    val dexClassBytes: List<DexClassBytes>? = null,
+    /** ABI directory names derived from packaged native library paths; null for older inventories. */
+    val abis: List<String>? = null,
+    /** Manifest declaration and DEX hierarchy resolution; null for older inventories. */
+    val applicationClass: ApplicationClassAnalysis? = null,
 ) {
     /**
      * Return all retained candidates in the exact ABI/library entry, without nearest-symbol
@@ -105,6 +144,10 @@ internal object StaticArtifactReader {
     private const val MAX_TOTAL_BYTES = 64L * 1024 * 1024
     private const val MAX_ENTRIES = 256
     private const val MAX_SYMBOLS = 4096
+    private const val MAX_DEX_CLASS_BYTE_ROWS = 512
+    private const val MAX_DEX_CLASS_BYTES_TOTAL = 16 * 1024 * 1024
+    private const val MAX_DEX_CLASS_BYTES_ENTRY = 192 * 1024
+    private const val MAX_DEX_CLASS_METHOD_CODE_ROWS = 4096
     private const val MAX_TABLE_ROWS = 1_000_000
     private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
     private val libPath = Regex("lib/[A-Za-z0-9_-]+/[A-Za-z0-9_.+-]+\\.so")
@@ -127,8 +170,9 @@ internal object StaticArtifactReader {
     }
 
     /** Inspect only conventional code entries, never unpack archive paths to disk. */
-    fun read(apk: File): StaticArtifactInventory {
+    fun read(apk: File, maxClassByteBytes: Int = MAX_DEX_CLASS_BYTES_TOTAL): StaticArtifactInventory {
         require(apk.length() in 1..MAX_ARCHIVE_BYTES)
+        require(maxClassByteBytes in 0..MAX_DEX_CLASS_BYTES_TOTAL)
         val hash = apk.inputStream().use { digestStream(it, MAX_ARCHIVE_BYTES).second }
         val dex = mutableListOf<String>()
         val libraries = mutableListOf<String>()
@@ -137,12 +181,32 @@ internal object StaticArtifactReader {
         var truncated = false
         var total = 0L
         val dexClassList = mutableListOf<DexClassInfo>()
+        val dexClassByteList = mutableListOf<DexClassBytes>()
+        var dexClassBytesTotal = 0
+        var dexClassInventoryTruncated = false
         val needsList = mutableListOf<NativeLibraryNeeds>()
         val dexMethodList = mutableListOf<DexMethodRef>()
         val dexCallList = mutableListOf<DexCallEdge>()
         var dexSymbolCount = 0
         var elfSymbolCount = 0
+        var applicationDeclaration: AxmlEditor.ApplicationDeclaration? = null
+        var manifestStatus = "MANIFEST_MISSING"
         ZipFile(apk).use { zip ->
+            val manifest = zip.getEntry("AndroidManifest.xml")
+            if (manifest != null) {
+                try {
+                    require(manifest.size in 1..(8L * 1024 * 1024))
+                    val bytes = zip.getInputStream(manifest).use { input ->
+                        val out = ByteArray(manifest.size.toInt())
+                        var cursor = 0
+                        while (cursor < out.size) { val n = input.read(out, cursor, out.size - cursor); require(n > 0); cursor += n }
+                        require(input.read() == -1)
+                        out
+                    }
+                    applicationDeclaration = AxmlEditor.applicationDeclaration(bytes)
+                    manifestStatus = "READ"
+                } catch (_: Exception) { manifestStatus = "MANIFEST_UNREADABLE" }
+            }
             val all = zip.entries()
             var entryCount = 0
             val seen = mutableSetOf<String>()
@@ -200,9 +264,31 @@ internal object StaticArtifactReader {
                             dexMethodList.addAll(found)
                             if (cut) truncated = true
                         }
-                        runCatching { dexClasses(content, name, MAX_DEX_CLASSES - dexClassList.size) }.getOrNull()?.let { (found, cut) ->
+                        try {
+                            val (found, cut) = dexClasses(content, name, MAX_DEX_CLASSES - dexClassList.size)
                             dexClassList.addAll(found)
-                            if (cut) truncated = true
+                            if (cut) {
+                                truncated = true
+                                dexClassInventoryTruncated = true
+                                skipped.add("$name (class inventory truncated)")
+                            }
+                        } catch (_: IllegalArgumentException) {
+                            truncated = true
+                            dexClassInventoryTruncated = true
+                            skipped.add("$name (class inventory)")
+                        }
+                        try {
+                            val (found, cut) = dexClassBytes(content, name, MAX_DEX_CLASS_BYTE_ROWS - dexClassByteList.size,
+                                maxClassByteBytes - dexClassBytesTotal, MAX_DEX_CLASS_BYTES_ENTRY)
+                            dexClassByteList.addAll(found)
+                            dexClassBytesTotal += found.sumOf { it.classDefBytes.size + it.classDataBytes.size + it.methodCodeBytes.sumOf { method -> method.instructionsBytes.size } }
+                            if (cut) {
+                                truncated = true
+                                skipped.add("$name (class byte extraction truncated)")
+                            }
+                        } catch (_: IllegalArgumentException) {
+                            skipped.add("$name (class byte extraction)")
+                            truncated = true
                         }
                     }
                     symbols.addAll(result.first)
@@ -215,8 +301,59 @@ internal object StaticArtifactReader {
             }
         }
         require(dex.isNotEmpty() || libraries.isNotEmpty())
+        val applicationClass = resolveApplicationClass(applicationDeclaration, manifestStatus, dexClassList, dexClassInventoryTruncated)
         return StaticArtifactInventory(hash, dex, libraries, symbols.toList(), skipped, truncated,
-            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList(), dexMethodList.toList(), dexCallList.toList())
+            fingerprint(apk, hash), DependencyScanner.scan(apk), dexClassList.toList(), needsList.toList(), dexMethodList.toList(), dexCallList.toList(),
+            dexClassByteList.toList(), libraries.map { it.removePrefix("lib/").substringBefore('/') }.distinct().sorted(), applicationClass)
+    }
+
+    private fun resolveApplicationClass(
+        declaration: AxmlEditor.ApplicationDeclaration?, manifestStatus: String, classes: List<DexClassInfo>, inventoryTruncated: Boolean
+    ): ApplicationClassAnalysis {
+        if (declaration == null) return ApplicationClassAnalysis(manifestStatus, null, null, null, false, emptyList())
+        val packageName = declaration.packageName
+        val declared = declaration.className
+        if (declared == null) return ApplicationClassAnalysis(
+            if (declaration.classNamePresent) "APPLICATION_NAME_UNRESOLVED" else "DEFAULT_APPLICATION",
+            packageName, null, null, false, emptyList()
+        )
+        val resolved = when {
+            declared.startsWith(".") -> packageName?.plus(declared)
+            '.' !in declared -> packageName?.plus(".")?.plus(declared)
+            else -> declared
+        }
+        if (resolved == null) return ApplicationClassAnalysis("PACKAGE_UNRESOLVED", packageName, declared, null, false, emptyList())
+        val grouped = classes.groupBy { it.name }
+        if (grouped[resolved].orEmpty().size > 1) return ApplicationClassAnalysis("DUPLICATE_CLASS_DEFINITION", packageName, declared, resolved, false, emptyList())
+        if (grouped[resolved].isNullOrEmpty()) return ApplicationClassAnalysis(
+            if (inventoryTruncated) "CLASS_NOT_FOUND_IN_INCOMPLETE_INVENTORY" else "CLASS_NOT_FOUND",
+            packageName, declared, resolved, false, emptyList()
+        )
+        val chain = mutableListOf<String>()
+        val visited = mutableSetOf<String>()
+        var current: String? = resolved
+        repeat(64) {
+            val name = current ?: return ApplicationClassAnalysis("SUPERCLASS_UNRESOLVED", packageName, declared, resolved, true, chain)
+            if (!visited.add(name)) return ApplicationClassAnalysis("HIERARCHY_CYCLE", packageName, declared, resolved, true, chain)
+            chain += name
+            if (name == "android.app.Application") return ApplicationClassAnalysis("CUSTOM_APPLICATION_SUBCLASS", packageName, declared, resolved, true, chain)
+            val definitions = grouped[name].orEmpty()
+            if (definitions.size > 1) return ApplicationClassAnalysis("DUPLICATE_CLASS_DEFINITION", packageName, declared, resolved, true, chain)
+            current = definitions.singleOrNull()?.superclass
+            if (current == null) return ApplicationClassAnalysis(
+                if (inventoryTruncated) "DEX_CLASS_INVENTORY_INCOMPLETE" else "SUPERCLASS_UNRESOLVED",
+                packageName, declared, resolved, true, chain
+            )
+            if (current == "android.app.Application") {
+                chain += current!!
+                return ApplicationClassAnalysis("CUSTOM_APPLICATION_SUBCLASS", packageName, declared, resolved, true, chain)
+            }
+            if (current !in grouped) return ApplicationClassAnalysis(
+                if (inventoryTruncated) "DEX_CLASS_INVENTORY_INCOMPLETE" else "SUPERCLASS_UNRESOLVED",
+                packageName, declared, resolved, true, chain + current!!
+            )
+        }
+        return ApplicationClassAnalysis("HIERARCHY_TOO_DEEP", packageName, declared, resolved, true, chain)
     }
 
     /**
@@ -716,6 +853,117 @@ internal object StaticArtifactReader {
             }
             if (out.size >= limit) return out to true
             out += DexClassInfo(dexName, name, superclass, b.u32(p + 4), counts[0], counts[1], counts[2], counts[3])
+        }
+        return out to false
+    }
+
+    /** Extract exact class_def_item and encoded class_data_item source ranges. */
+    internal fun dexClassBytes(
+        data: ByteArray, dexName: String, limit: Int, totalBytesLimit: Int, entryBytesLimit: Int
+    ): Pair<List<DexClassBytes>, Boolean> {
+        val b = Binary(data)
+        require(data.size >= 112 && String(data, 0, 4, Charsets.US_ASCII) == "dex\n" && data[7] == 0.toByte())
+        require(String(data, 4, 3, Charsets.US_ASCII) in setOf("035", "037", "038", "039", "040"))
+        require(b.u32(32) == data.size.toLong() && b.u32(36) == 112L && b.u32(40) == 0x12345678L)
+        val stringCount = b.u32(56); val stringIds = b.u32(60)
+        val typeCount = b.u32(64); val typeIds = b.u32(68)
+        val classCount = b.u32(96); val classDefs = b.u32(100)
+        b.table(stringIds, stringCount, 4); b.table(typeIds, typeCount, 4); b.table(classDefs, classCount, 32)
+        fun string(index: Long): String {
+            require(index in 0 until stringCount)
+            var p = b.u32(stringIds + index * 4)
+            var done = false
+            repeat(5) { if (!done) { val n = b.u8(p++); if (n and 128 == 0) done = true } }
+            require(done)
+            return requireNotNull(b.ascii(p, data.size.toLong()))
+        }
+        fun className(typeIndex: Long): String? {
+            require(typeIndex in 0 until typeCount)
+            val descriptor = string(b.u32(typeIds + typeIndex * 4))
+            if (!descriptor.startsWith("L") || !descriptor.endsWith(";")) return null
+            return descriptor.substring(1, descriptor.length - 1).replace('/', '.')
+                .takeIf { it.length <= 160 && identifier.matches(it) }
+        }
+        fun uleb(cursor: Long): Pair<Long, Long> {
+            var value = 0L; var p = cursor
+            for (shift in 0..4) {
+                val n = b.u8(p++)
+                value = value or ((n and 0x7f).toLong() shl (shift * 7))
+                if (n and 0x80 == 0) return value to p
+            }
+            throw IllegalArgumentException("ULEB128 too long")
+        }
+        val out = mutableListOf<DexClassBytes>()
+        var used = 0
+        for (i in 0 until classCount) {
+            val def = classDefs + i * 32
+            val name = className(b.u32(def)) ?: continue
+            if (out.size >= limit) return out to true
+            val dataOffset = b.u32(def + 24)
+            var dataEnd = dataOffset
+            val code = mutableListOf<DexMethodCodeBytes>()
+            val codeRefs = mutableListOf<Pair<Long, Long>>()
+            if (dataOffset != 0L) {
+                val counts = IntArray(4)
+                var cursor = dataOffset
+                for (k in 0..3) {
+                    val parsed = uleb(cursor)
+                    require(parsed.first <= Int.MAX_VALUE)
+                    counts[k] = parsed.first.toInt()
+                    cursor = parsed.second
+                }
+                require(counts.sumOf { it.toLong() } <= MAX_TABLE_ROWS.toLong()) { "Class data item exceeds the row limit" }
+                repeat(counts[0] + counts[1]) {
+                    cursor = uleb(cursor).second
+                    cursor = uleb(cursor).second
+                }
+                fun methods(count: Int) {
+                    var methodIndex = 0L
+                    repeat(count) {
+                        val indexDelta = uleb(cursor)
+                        methodIndex += indexDelta.first
+                        cursor = indexDelta.second
+                        require(methodIndex <= 65535L)
+                        cursor = uleb(cursor).second // access_flags
+                        val codeRef = uleb(cursor)
+                        cursor = codeRef.second
+                        val codeOffset = codeRef.first
+                        if (codeOffset != 0L) {
+                            require(codeRefs.size < MAX_DEX_CLASS_METHOD_CODE_ROWS) { "Class has too many method code items" }
+                            codeRefs += methodIndex to codeOffset
+                        }
+                    }
+                }
+                methods(counts[2])
+                methods(counts[3])
+                dataEnd = cursor
+                require(dataEnd >= dataOffset && dataEnd <= data.size.toLong())
+            }
+            val dataLength = (dataEnd - dataOffset).toInt()
+            var required = 32 + dataLength
+            if (required > entryBytesLimit || required > totalBytesLimit - used) return out to true
+            val defBytes = data.copyOfRange(def.toInt(), (def + 32).toInt())
+            val classData = if (dataLength == 0) byteArrayOf() else data.copyOfRange(dataOffset.toInt(), dataEnd.toInt())
+            for ((methodIndex, codeOffset) in codeRefs) {
+                require(codeOffset % 4L == 0L)
+                b.check(codeOffset, 16)
+                val instructionCount = b.u32(codeOffset + 12)
+                require(instructionCount <= MAX_TABLE_ROWS.toLong())
+                val instructionOffset = codeOffset + 16
+                val instructionBytes = instructionCount * 2
+                if (instructionBytes > entryBytesLimit - required || instructionBytes > totalBytesLimit - used - required) return out to true
+                b.check(instructionOffset, instructionBytes)
+                val bytes = data.copyOfRange(instructionOffset.toInt(), (instructionOffset + instructionBytes).toInt())
+                val methodDigest = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                code += DexMethodCodeBytes(methodIndex, codeOffset, instructionOffset, bytes, methodDigest)
+                required += instructionBytes.toInt()
+            }
+            val digest = MessageDigest.getInstance("SHA-256").apply {
+                update(defBytes); update(classData); code.forEach { update(it.instructionsBytes) }
+            }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            out += DexClassBytes(dexName, name, def, defBytes, dataOffset.takeIf { it != 0L }, classData, code, digest)
+            used += required
         }
         return out to false
     }

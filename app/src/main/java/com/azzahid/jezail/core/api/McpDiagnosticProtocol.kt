@@ -30,7 +30,7 @@ internal object McpDiagnosticProtocol {
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
         "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "calls", "correlation_groups", "bookmarks", "dex_classes", "native_needs", "dex_methods",
-        "dex_calls", "comparison_metrics", "comparison_coverage", "comparison_sites", "comparison_hotspots"
+        "dex_calls", "abis", "dex_class_bytes", "application_class", "comparison_metrics", "comparison_coverage", "comparison_sites", "comparison_hotspots"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -293,6 +293,10 @@ internal object McpDiagnosticProtocol {
             "static_symbols" -> baseline?.symbols
             "dex_files" -> baseline?.dexFiles
             "dex_classes" -> baseline?.dexClasses
+            "abis" -> report.staticArtifactSet?.mergedAbis() ?: baseline?.abis
+            "dex_class_bytes" -> report.staticArtifactSet?.mergedClassBytes() ?: baseline?.dexClassBytes
+            "application_class" -> report.staticArtifactSet?.mergedApplicationClass()?.let { listOf(it) }
+                ?: baseline?.applicationClass?.let { listOf(it) }
             "native_needs" -> baseline?.nativeNeeds
             "dex_methods" -> baseline?.dexMethods
             "dex_calls" -> baseline?.dexCalls
@@ -326,7 +330,7 @@ internal object McpDiagnosticProtocol {
                 mapOf(
                     "name" to e.name, "role" to e.role.name, "sha256" to e.inventory.sha256,
                     "dexFiles" to e.inventory.dexFiles.size, "nativeLibraries" to e.inventory.nativeLibraries.size,
-                    "symbols" to e.inventory.symbols.size, "truncated" to e.inventory.truncated
+                    "symbols" to e.inventory.symbols.size, "abis" to e.inventory.abis.orEmpty(), "classByteRecords" to e.inventory.dexClassBytes?.size, "truncated" to e.inventory.truncated
                 )
             }
             else -> null
@@ -336,7 +340,8 @@ internal object McpDiagnosticProtocol {
     /** Read a contiguous page, retaining the same indices as search and the JSON report. */
     private fun page(report: DiagnosticSession, section: String, offset: Int, limit: Int): JsonObject {
         val rows = sectionRows(report, section)
-        val items = rows?.drop(offset)?.take(limit).orEmpty()
+        val pageLimit = if (section == "dex_class_bytes") minOf(limit, 1) else limit
+        val items = rows?.drop(offset)?.take(pageLimit).orEmpty()
         return buildJsonObject {
             put("report_id", reportId(report)); put("section", section)
             put("available", rows != null); put("offset", offset)
@@ -364,8 +369,10 @@ internal object McpDiagnosticProtocol {
         val matches = mutableListOf<JsonObject>()
         var cursor = offset
         var scanned = 0
+        val matchLimit = if (section == "dex_class_bytes") minOf(limit, 1) else limit
+        val scanLimit = if (section == "dex_class_bytes") 1 else MAX_SEARCH_SCAN
         if (rows != null) {
-            while (cursor < rows.size && scanned < MAX_SEARCH_SCAN && matches.size < limit) {
+            while (cursor < rows.size && scanned < scanLimit && matches.size < matchLimit) {
                 val row = json(rows[cursor])
                 if (filter.accepts(row) && containsText(row, query)) matches.add(buildJsonObject {
                     put("index", cursor)

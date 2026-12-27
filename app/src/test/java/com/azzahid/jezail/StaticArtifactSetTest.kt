@@ -2,6 +2,7 @@ package com.azzahid.jezail
 
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.data.models.ArtifactRole
+import com.azzahid.jezail.core.data.models.DexClassBytes
 import com.azzahid.jezail.core.data.models.DiagnosticCoverage
 import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticSession
@@ -9,6 +10,8 @@ import com.azzahid.jezail.core.data.models.EvidenceSource
 import com.azzahid.jezail.core.data.models.EvidenceStatus
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
+import com.azzahid.jezail.core.data.models.StaticArtifactEntry
+import com.azzahid.jezail.core.data.models.StaticArtifactInventory
 import com.google.gson.Gson
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.int
@@ -99,8 +102,27 @@ class StaticArtifactSetTest {
         assertEquals(1, set.entries[1].inventory.nativeLibraries.size)
         assertEquals(1, set.dexFileCount)
         assertEquals(1, set.nativeLibraryCount)
+        assertEquals(listOf("arm64-v8a"), set.mergedAbis())
         assertEquals(64, set.combinedSha256.length)
         set.validate()
+    }
+
+    @Test
+    fun `merged class byte records retain their artifact identity and legacy absence stays unavailable`() {
+        val record = DexClassBytes("classes.dex", "example.App", 112L, ByteArray(32), null,
+            byteArrayOf(), emptyList(), "a".repeat(64))
+        val inventory = StaticArtifactInventory("b".repeat(64), listOf("classes.dex"),
+            listOf("lib/arm64-v8a/libsample.so"), emptyList(), emptyList(), false,
+            dexClassBytes = listOf(record), abis = listOf("arm64-v8a"))
+        val entry = StaticArtifactEntry("base.apk", ArtifactRole.BASE, inventory)
+        val set = StaticArtifactSet(listOf(entry), StaticArtifactSetReader.combine(listOf(entry)))
+        assertEquals(listOf("arm64-v8a"), set.mergedAbis())
+        assertEquals(listOf("base.apk"), set.mergedClassBytes()!!.map { it.artifact })
+        val legacy = inventory.copy(dexClassBytes = null, abis = null)
+        val legacyEntry = StaticArtifactEntry("base.apk", ArtifactRole.BASE, legacy)
+        val legacySet = StaticArtifactSet(listOf(legacyEntry), StaticArtifactSetReader.combine(listOf(legacyEntry)))
+        assertEquals(null, legacySet.mergedAbis())
+        assertEquals(null, legacySet.mergedClassBytes())
     }
 
     @Test

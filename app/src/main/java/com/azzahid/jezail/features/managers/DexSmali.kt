@@ -44,6 +44,99 @@ internal object DexSmali {
         }
     }
 
+    /**
+     * Adds Gadget loading to the manifest-declared Application class without replacing its startup implementation.
+     * The class must directly extend android.app.Application in this first supported path. Custom intermediate
+     * Application hierarchies are deliberately refused until their complete DEX hierarchy can be resolved.
+     */
+    fun injectApplicationAttachBaseContext(dex: ByteArray, className: String): Result {
+        require(className.matches(Regex("L[A-Za-z0-9_$/]+;"))) { "Invalid Application class descriptor" }
+        val api = apiLevelFor(dex)
+        val file = DexBackedDexFile(Opcodes.forApi(api), dex)
+        val work = File.createTempFile("rifling-app-smali-", "").also { it.delete(); it.mkdirs() }
+        try {
+            val source = File(work, "src").also { it.mkdirs() }
+            require(Baksmali.disassembleDexFile(file, source, 1, BaksmaliOptions().apply { apiLevel = api })) {
+                "The Application DEX could not be disassembled"
+            }
+            val candidates = source.walkTopDown().filter { it.isFile && it.name.endsWith(".smali") && declared(it) == className }.toList()
+            require(candidates.size == 1) { "The manifest Application class is missing or ambiguous in this DEX" }
+            val target = candidates.single()
+            val lines = target.readLines(Charsets.UTF_8).toMutableList()
+            val superLine = lines.singleOrNull { it.trim().startsWith(".super ") }
+                ?: throw IllegalArgumentException("The Application class has no unique superclass declaration")
+            val superClass = superLine.trim().removePrefix(".super ").trim()
+            require(superClass == "Landroid/app/Application;") {
+                "Gadget injection currently requires an Application class that directly extends android.app.Application"
+            }
+            val methodStart = lines.indices.filter { lines[it].trim().startsWith(".method ") &&
+                lines[it].trim().contains(" attachBaseContext(Landroid/content/Context;)V") }
+            require(methodStart.size <= 1) { "Application attachBaseContext is ambiguous" }
+            if (methodStart.isEmpty()) {
+                lines += listOf(
+                    "",
+                    ".method protected attachBaseContext(Landroid/content/Context;)V",
+                    "    .locals 1",
+                    "    invoke-super {p0, p1}, Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V",
+                    "    const-string v0, \"gadget\"",
+                    "    invoke-static {v0}, Ljava/lang/System;->loadLibrary(Ljava/lang/String;)V",
+                    "    return-void",
+                    ".end method",
+                )
+            } else {
+                val start = methodStart.single()
+                val end = (start + 1 until lines.size).firstOrNull { lines[it].trim() == ".end method" }
+                    ?: throw IllegalArgumentException("Application attachBaseContext has no end marker")
+                val method = lines.subList(start, end + 1)
+                val methodDeclaration = lines[start].trim()
+                require(!Regex("\\b(static|abstract|native|private)\\b").containsMatchIn(methodDeclaration) &&
+                    Regex("\\b(protected|public)\\b").containsMatchIn(methodDeclaration)) {
+                    "Application attachBaseContext is not an overridable protected/public instance method"
+                }
+                require(method.none { it.trim().startsWith(".catch ") || it.trim().startsWith(".catchall") }) {
+                    "Application attachBaseContext uses exception handlers; refusing to alter their coverage"
+                }
+                require(method.none { it.contains("Ljava/lang/System;->loadLibrary") && it.contains("\"gadget\"") }) {
+                    "Gadget is already loaded by this Application method"
+                }
+                val superCalls = (start + 1 until end).filter {
+                    lines[it].contains("invoke-super") &&
+                        it.contains("Landroid/app/Application;->attachBaseContext(Landroid/content/Context;)V")
+                }
+                require(superCalls.size == 1) {
+                    "Application attachBaseContext must contain exactly one direct superclass call; refusing to change its behavior"
+                }
+                val superCall = superCalls.single()
+                val executableBeforeSuper = (start + 1 until superCall).map { lines[it].trim() }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith(".") }
+                require(executableBeforeSuper.isEmpty()) {
+                    "Application attachBaseContext must call its superclass before other instructions or branches"
+                }
+                val registerLine = (start + 1 until end).firstOrNull {
+                    lines[it].trim().startsWith(".locals ") || lines[it].trim().startsWith(".registers ")
+                } ?: throw IllegalArgumentException("Application attachBaseContext has no register declaration")
+                val declaration = lines[registerLine].trim()
+                val count = declaration.substringAfter(' ').toIntOrNull()
+                    ?: throw IllegalArgumentException("Application attachBaseContext has an invalid register declaration")
+                val usesLocals = declaration.startsWith(".locals ")
+                val localRegister = if (usesLocals) count else count - 2
+                require(localRegister >= 0 && count < 65535) { "Application attachBaseContext register count is unsupported" }
+                lines[registerLine] = if (usesLocals) ".locals ${count + 1}" else ".registers ${count + 1}"
+                val at = superCall + 1
+                lines.addAll(at, listOf(
+                    "    const-string v$localRegister, \"gadget\"",
+                    "    invoke-static {v$localRegister}, Ljava/lang/System;->loadLibrary(Ljava/lang/String;)V",
+                ))
+            }
+            val replacement = lines.joinToString("\n", postfix = "\n")
+            return apply(dex, listOf(PatchOp.SmaliClassPatch(
+                "classes.dex", ApkPatcher.sha256(dex), className, true, replacement
+            )))
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
     fun apply(dex: ByteArray, ops: List<PatchOp.SmaliClassPatch>): Result {
         require(ops.isNotEmpty()) { "No Smali operations" }
         require(dex.size in 112..MAX_DEX_BYTES) { "The DEX is too large to reassemble from Smali (limit ${MAX_DEX_BYTES / (1024 * 1024)} MiB)" }

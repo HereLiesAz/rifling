@@ -327,3 +327,78 @@ as a draft patch-set document (same bundle format, same reader) with every repla
 unedited and building changes nothing. The operator edits a replacement, of the same byte length, to make it do something, then loads
 it as the patch set. Declined, and not built: embedding a Frida gadget in a patched APK (persistent runtime instrumentation baked into
 the binary) — out of scope for this assistant regardless of the pentest framing. Not verified on a device.
+
+
+## Class-byte, ABI and Application-subclass inventory
+
+Approved scope (2026-12-27): automate extraction of exact class bytes, SHA-256 hashes, ABI inventory, and custom `android.app.Application` subclasses for supplied APKs and installed split-APK sets. Integrate with existing static inventory, exports and MCP reports. Do not change unrelated functionality.
+
+### Plan
+- [ ] 1. Reconcile current DEX/manifest/archive/export/MCP paths and define bounded, deterministic data contracts. Preserve compatibility for older serialized inventories.
+- [ ] 2. Implement exact DEX class-definition byte extraction. Record source artifact, DEX entry, class descriptor, byte range/offset semantics, byte length and SHA-256. Validate ranges and malformed DEX input; make truncation explicit rather than returning partial class bytes as complete.
+- [ ] 3. Implement ABI inventory from native library paths, preserving per-artifact provenance and distinguishing no native libraries from incomplete scans.
+- [ ] 4. Resolve manifest application class names (fully qualified, relative and shorthand forms) against DEX definitions; traverse superclass chains to identify custom Application subclasses, and report missing/ambiguous hierarchy evidence.
+- [ ] 5. Integrate all outputs into single-APK and split-set models, JSON export and MCP report sections/pages; retain per-artifact identity.
+- [ ] 6. Add regression tests for exact bytes/hash, multidex, split APKs, multiple ABIs, obfuscated/inherited Application subclasses, unresolved classes, malformed inputs, limits, serialization and MCP exposure.
+- [ ] 7. Run available JVM verification, inspect diff against main, update documentation and this plan with observed evidence. CI/device checks remain pending until actually observed.
+
+
+Implementation status (2026-12-27): source changes and regression tests are on `feature/class-byte-abi-inventory`. The new fields are nullable for older saved inventories. Verification is pending; no checklist item is marked complete until the repository CI result is observed.
+
+### Acceptance criteria
+- Each reported DEX byte range is an exact, independently verifiable slice of the originating DEX; a class record groups its non-contiguous class definition, encoded class data and method instruction ranges, not Smali or reconstructed code.
+- Each class digest is SHA-256 over the retained source ranges; the parent APK SHA, split filename (when applicable) and DEX entry make provenance unambiguous.
+- ABI results are derived from actual packaged native library paths and retain the owning APK/split.
+- Manifest-declared custom Application subclasses are resolved through superclass relationships without treating unresolved data as proof.
+- Bounds, malformed data and truncation are surfaced explicitly; no silent partial extraction.
+- Existing sessions and old JSON inventories remain readable.
+- Production callers, regression tests and observed verification are recorded before any task is marked complete.
+
+### Verification
+- Independent SHA-256 calculation for fixture byte slices.
+- Byte-for-byte equality against source DEX ranges.
+- Hand-built DEX/manifest fixtures for edge cases; split-set tests for provenance.
+- Export round-trip and MCP page assertions.
+- JVM unit tests; Android CI result recorded when available. No device verification claimed without a device run.
+
+
+## Frida Gadget injection (approved 2026-12-27)
+
+The earlier capture-suggestion note declined persistent Gadget injection as out of scope. That decision is superseded by the owner's explicit approval on 2026-12-27. Scope remains developer-owned or explicitly authorized APKs; no protection bypass.
+
+### Plan
+- [x] 1. Reconcile the existing patch v1 contract, APK/split ABI evidence, DEX class/method inventory, manifest Application resolution, and patch UI. Preserve v1 semantics.
+- [ ] 2. Acquire Frida Gadget 17.32.3 from the published Rifling release frida-gadget-v17.32; pin the four compressed SHA-256 digests, download only selected ABI assets, verify before XZ extraction, verify ELF machine/class, and cache verified extracted libraries. **No bundled fallback**: the approved architecture keeps binaries out of the app repository. Asset manager is now called by the production patch path; executed tests remain pending.
+- [ ] 3. Wire the UTF-8 JSON libgadget.config.so generator into patch preparation for each selected ABI; validate documented Frida options, retain safe loopback defaults, and include config/version/hash data in provenance. Production generation and provenance notes are now wired; UI controls for non-default settings remain.
+- [ ] 4. Discover injection candidates from actual DEX method declarations and manifest hierarchy: custom Application attachBaseContext/onCreate first, then discovered ContentProvider/Activity lifecycle methods. Require explicit selection; never silently create/register an Application subclass. Initial production support is deliberately narrower: explicit manifest Application class, exactly one DEX definition, direct android.app.Application superclass, and attachBaseContext(Context) only. Broader hierarchy/candidate discovery remains.
+- [x] 5. Add backward-compatible patch format v2 class-level and containing-DEX SHA-256 preconditions; retain format v1 behavior exactly. Parser, validation and patch-application checks are implemented; regression tests are added but not yet executed.
+- [ ] 6. Package verified Gadget and generated config under lib/<abi>/ for selected, evidenced ABIs; require explicit ABI choice if evidence is absent or incomplete. Production patch preparation now adds both entries per ABI, rejects path conflicts, stores native entries and preserves 16 KiB alignment through signing.
+- [ ] 7. Add regression tests for download/integrity/cache, ELF validation, config serialization/path placement, ABI selection, hook discovery/selection, v1 compatibility, v2 mismatch behavior, packaging and provenance.
+- [ ] 8. Update documentation, inspect the diff against PR #40's head, run available JVM checks, then leave CI/device checks marked pending until observed.
+
+### Progress
+- [x] Created `feature/frida-gadget-injection` from PR #40 head `393513674910b2239c74b9ea5dd27cf8540ace67`.
+- [x] Added the initial documented-listen config generator and JVM tests for defaults, optional fields, invalid settings, per-ABI paths and explicit ABI selection.
+- [x] Added `docs/frida-gadget.md` with the approved packaging/configuration and injection-selection contract.
+- [x] Published and verified the five release assets at `frida-gadget-v17.32` (four ABI archives plus `SHA256SUMS.txt`); GitHub asset digests match the pinned archive hashes.
+- [x] Added release-pinned ABI asset metadata, bounded download, compressed SHA-256 verification, XZ extraction, ELF class/type/machine validation, and a digest-checked private cache in `FridaGadgetAssets`.
+- [x] Added strict patch-set v2 parsing and class + containing-DEX SHA-256 precondition enforcement in `ApkPatcher`; v1 remains the default and keeps its original schema.
+- [x] Added tests for release mapping/ELF validation and v1/v2 parsing plus class/DEX mismatch rejection.
+- [x] Wired the verified asset manager, config generator, explicit Application/hook/ABI selection UI, DEX injector, native-library packaging and provenance into PatchWorkspace/ApkPatcher. The initial injector supports only direct Application subclasses and attachBaseContext; it refuses unsupported hierarchies, raw manifest rewrites and ambiguous control flow. Gadget listen mode requires INTERNET, which must already be declared or be added by an explicit manifestPermission patch operation.
+- [ ] Regression tests now cover lifecycle injection, preservation/refusal cases, ABI packaging and stored native entries. Tests have not been executed here: Gradle plugin resolution is unavailable in this environment. No CI run is currently available for the latest branch head; device validation is pending.
+
+### Results review
+The production patch path now downloads only selected pinned release assets, verifies archive hashes and ELF architecture through FridaGadgetAssets, injects Gadget loading into an explicitly selected manifest Application class, creates companion config entries, packages native libraries with 16 KiB alignment, and records version/hook/ABI/archive digests in provenance. The first supported hook is intentionally limited to a direct android.app.Application subclass. The target must declare android.permission.INTERNET or add it through the selected patch set. Regression tests were added but no CI or device result has been observed; the feature is not marked complete. Binaries remain release-hosted only, not bundled in the app repository.
+
+
+## Frida Gadget lifecycle expansion (2026-12-27)
+
+- [x] Add six selectable lifecycle hook definitions: Application attachBaseContext/onCreate, Activity onCreate/onStart/onResume, ContentProvider onCreate.
+- [x] Resolve app-defined superclass chains across all target DEX files; reject duplicate class definitions, missing selected classes, cycles and incompatible framework ancestry.
+- [x] Inject into multiple DEX files without replacing the manifest Application class or changing class superclasses.
+- [x] Validate Activity and ContentProvider targets against compiled manifest declarations, including activity-alias targetActivity.
+- [x] Add regression coverage for indirect Application inheritance, cross-DEX resolution, discovery and all six hook types.
+- [ ] Replace manual Activity/ContentProvider class entry with a candidate picker backed by lifecycle discovery.
+- [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
+- [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
+- Status: implementation staged on feature branch; test execution and device validation remain pending.
