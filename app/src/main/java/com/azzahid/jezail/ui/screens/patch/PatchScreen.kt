@@ -257,6 +257,12 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
     var versionCode by remember { mutableStateOf("") }
     var addPermissions by remember { mutableStateOf("") }
     var removePermissions by remember { mutableStateOf("") }
+    var minSdk by remember { mutableStateOf("") }
+    var targetSdk by remember { mutableStateOf("") }
+    var maxSdk by remember { mutableStateOf("") }
+    var metadataName by remember { mutableStateOf("") }
+    var metadataValue by remember { mutableStateOf("") }
+    var removeMetadataName by remember { mutableStateOf("") }
     var overrides by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     var values by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     LaunchedEffect(apkName) {
@@ -265,6 +271,12 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
         versionCode = ""
         addPermissions = ""
         removePermissions = ""
+        minSdk = ""
+        targetSdk = ""
+        maxSdk = ""
+        metadataName = ""
+        metadataValue = ""
+        removeMetadataName = ""
         overrides = emptyMap()
         values = emptyMap()
     }
@@ -276,7 +288,8 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
         "testOnly" to "Test-only install",
     )
     val hasChanges = label.isNotBlank() || versionName.isNotBlank() || versionCode.isNotBlank() ||
-        addPermissions.isNotBlank() || removePermissions.isNotBlank() || overrides.isNotEmpty()
+        addPermissions.isNotBlank() || removePermissions.isNotBlank() || minSdk.isNotBlank() || targetSdk.isNotBlank() || maxSdk.isNotBlank() ||
+        metadataName.isNotBlank() || metadataValue.isNotBlank() || removeMetadataName.isNotBlank() || overrides.isNotEmpty()
     RiflingCard {
         SectionHeader("Point-and-click manifest patches")
         Hint("Generate a patch set from supported manifest edits. The selected APK's exact manifest hash is attached automatically; the original APK is never changed. Text values must be printable ASCII.")
@@ -301,6 +314,15 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
                 }
             }
         }
+        SectionHeader("SDK compatibility")
+        ConveyField(value = minSdk, onValueChange = { minSdk = it.filter(Char::isDigit) }, label = "Minimum SDK version")
+        ConveyField(value = targetSdk, onValueChange = { targetSdk = it.filter(Char::isDigit) }, label = "Target SDK version")
+        ConveyField(value = maxSdk, onValueChange = { maxSdk = it.filter(Char::isDigit) }, label = "Maximum SDK version")
+        Hint("SDK changes can make an APK incompatible with its APIs or installation environment. Set only values you have checked.")
+        SectionHeader("Application metadata")
+        ConveyField(value = metadataName, onValueChange = { metadataName = it }, label = "Metadata name to add or update")
+        ConveyField(value = metadataValue, onValueChange = { metadataValue = it }, label = "Metadata string value")
+        ConveyField(value = removeMetadataName, onValueChange = { removeMetadataName = it }, label = "Metadata name to remove")
         SectionHeader("Permissions")
         ConveyField(value = addPermissions, onValueChange = { addPermissions = it }, label = "Add permissions (comma or newline separated)")
         ConveyField(value = removePermissions, onValueChange = { removePermissions = it }, label = "Remove permissions (comma or newline separated)")

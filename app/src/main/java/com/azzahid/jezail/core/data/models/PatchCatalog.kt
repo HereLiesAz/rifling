@@ -19,8 +19,8 @@ object PatchCatalog {
         PatchCapability("manifest.identity", "Application label and version", PatchCatalogCategory.IDENTITY, "Edit application label, version name and version code.", PatchAvailability.NATIVE_EDITOR, true),
         PatchCapability("manifest.flags", "Application flags", PatchCatalogCategory.MANIFEST, "Edit supported debuggable, backup, cleartext, native-library and test-only flags.", PatchAvailability.NATIVE_EDITOR, true),
         PatchCapability("manifest.permissions", "Manifest permissions", PatchCatalogCategory.MANIFEST, "Add or remove supported uses-permission declarations; this does not grant runtime permissions.", PatchAvailability.NATIVE_EDITOR, true),
-        PatchCapability("manifest.metadata", "Application metadata", PatchCatalogCategory.MANIFEST, "Add, edit or remove supported application metadata entries.", PatchAvailability.PATCH_SET_ONLY, true),
-        PatchCapability("manifest.sdk", "SDK and version metadata", PatchCatalogCategory.MANIFEST, "Edit supported min/target/max SDK metadata.", PatchAvailability.PATCH_SET_ONLY, true),
+        PatchCapability("manifest.metadata", "Application metadata", PatchCatalogCategory.MANIFEST, "Add, edit or remove supported application metadata entries.", PatchAvailability.NATIVE_EDITOR, true),
+        PatchCapability("manifest.sdk", "SDK and version metadata", PatchCatalogCategory.MANIFEST, "Edit supported min/target/max SDK metadata.", PatchAvailability.NATIVE_EDITOR, true),
         PatchCapability("dex.smali", "DEX class injection", PatchCatalogCategory.DEX, "Add or replace a class through validated Smali and exact DEX preconditions.", PatchAvailability.PATCH_SET_ONLY, true),
         PatchCapability("dex.method", "DEX method edits", PatchCatalogCategory.DEX, "Replace bounded whole instruction ranges in uniquely identified methods.", PatchAvailability.PATCH_SET_ONLY, true),
         PatchCapability("native.frida-gadget", "Frida Gadget injection", PatchCatalogCategory.NATIVE, "Inject pinned, digest-verified Gadget libraries with selected lifecycle hooks and ABI checks.", PatchAvailability.NATIVE_EDITOR, true),
@@ -49,4 +49,6 @@ data class ManifestPatchDraft(
     val applicationLabel: String? = null, val versionName: String? = null, val versionCode: String? = null,
     val applicationFlags: Map<String, Boolean> = emptyMap(),
     val permissionsToAdd: List<String> = emptyList(), val permissionsToRemove: List<String> = emptyList(),
+    val minSdkVersion: String? = null, val targetSdkVersion: String? = null, val maxSdkVersion: String? = null,
+    val metadataToSet: Map<String, String> = emptyMap(), val metadataToRemove: List<String> = emptyList(),
 )

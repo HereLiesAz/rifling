@@ -59,6 +59,43 @@ object ManifestPatchSetGenerator {
                     put("attribute", attribute); put("value", value)
                 })
             }
+
+            val sdkValues = listOf(
+                "minSdkVersion" to draft.minSdkVersion,
+                "targetSdkVersion" to draft.targetSdkVersion,
+                "maxSdkVersion" to draft.maxSdkVersion,
+            ).mapNotNull { (attribute, raw) ->
+                raw?.takeIf(String::isNotBlank)?.let { attribute to (it.toIntOrNull() ?: throw IllegalArgumentException("$attribute must be a whole number")) }
+            }
+            sdkValues.forEach { (attribute, value) ->
+                require(value > 0) { "$attribute must be greater than zero" }
+                add(manifestInt(expectedManifestSha256, "uses-sdk", attribute, value))
+            }
+            val minSdk = sdkValues.firstOrNull { it.first == "minSdkVersion" }?.second
+            val targetSdk = sdkValues.firstOrNull { it.first == "targetSdkVersion" }?.second
+            val maxSdk = sdkValues.firstOrNull { it.first == "maxSdkVersion" }?.second
+            require(minSdk == null || targetSdk == null || minSdk <= targetSdk) { "Minimum SDK cannot exceed target SDK" }
+            require(targetSdk == null || maxSdk == null || targetSdk <= maxSdk) { "Target SDK cannot exceed maximum SDK" }
+
+            val setMetadata = draft.metadataToSet.toSortedMap()
+            val removeMetadata = draft.metadataToRemove.map(String::trim).filter(String::isNotEmpty)
+            require(setMetadata.keys.intersect(removeMetadata.toSet()).isEmpty()) {
+                "A metadata name cannot be both set and removed"
+            }
+            require(removeMetadata.distinct().size == removeMetadata.size) { "Duplicate metadata removal" }
+            setMetadata.forEach { (name, value) ->
+                add(buildJsonObject {
+                    put("type", "manifestMetaData"); put("path", PatchOp.MANIFEST_PATH)
+                    put("expectedSha256", expectedManifestSha256); put("name", name); put("value", value)
+                })
+            }
+            removeMetadata.forEach { name ->
+                add(buildJsonObject {
+                    put("type", "manifestMetaData"); put("path", PatchOp.MANIFEST_PATH)
+                    put("expectedSha256", expectedManifestSha256); put("name", name)
+                    put("value", kotlinx.serialization.json.JsonNull)
+                })
+            }
             val addPermissions = draft.permissionsToAdd.map(String::trim).filter(String::isNotEmpty)
             val removePermissions = draft.permissionsToRemove.map(String::trim).filter(String::isNotEmpty)
             require(addPermissions.distinct().size == addPermissions.size && removePermissions.distinct().size == removePermissions.size) {

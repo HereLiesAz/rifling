@@ -125,6 +125,36 @@ class PatchCatalogTest {
         }
     }
 
+
+    @Test fun `manifest editor generates SDK and application metadata operations`() {
+        val text = ManifestPatchSetGenerator.render(
+            sha,
+            ManifestPatchDraft(
+                minSdkVersion = "24", targetSdkVersion = "35", maxSdkVersion = "40",
+                metadataToSet = mapOf("com.example.feature" to "enabled"),
+                metadataToRemove = listOf("com.example.legacy"),
+            ),
+        )
+        val ops = PatchBundleReader.read(text.toByteArray()).patchSet.ops
+        assertEquals(5, ops.size)
+        assertTrue(ops.filterIsInstance<PatchOp.SetManifestInt>().all { it.expectedOriginalSha256 == sha })
+        assertEquals(setOf("minSdkVersion", "targetSdkVersion", "maxSdkVersion"), ops.filterIsInstance<PatchOp.SetManifestInt>().map { it.attribute }.toSet())
+        assertEquals("enabled", ops.filterIsInstance<PatchOp.SetManifestMetaData>().single { it.name == "com.example.feature" }.value)
+        assertEquals(null, ops.filterIsInstance<PatchOp.SetManifestMetaData>().single { it.name == "com.example.legacy" }.value)
+    }
+
+    @Test fun `manifest editor rejects conflicting SDK and metadata edits`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(minSdkVersion = "35", targetSdkVersion = "24"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToSet = mapOf("x" to "a"), metadataToRemove = listOf("x")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToSet = mapOf("x" to "")))
+        }
+    }
+
     @Test fun `manifest editor refuses stale fingerprints invalid values and conflicting permissions`() {
         assertThrows(IllegalArgumentException::class.java) { ManifestPatchSetGenerator.render("bad", ManifestPatchDraft(applicationLabel = "x")) }
         assertThrows(IllegalArgumentException::class.java) { ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(versionCode = "nope")) }
