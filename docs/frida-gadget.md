@@ -6,7 +6,7 @@ Rifling's Gadget integration is for APKs the operator owns or is explicitly auth
 
 Android requires the companion configuration to be named `libgadget.config.so` beside `libgadget.so` under each selected `lib/<abi>/` directory. Despite the suffix, the config file is UTF-8 JSON, not a shared library.
 
-Rifling generates the file. The initial settings follow Frida's documented defaults:
+Rifling's generator implementation creates the file, but it is not yet wired into the production patch-build path. The initial settings follow Frida's documented defaults:
 
 ~~~json
 {
