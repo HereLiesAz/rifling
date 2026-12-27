@@ -111,3 +111,9 @@ Patterns that cost time once. Review at session start.
 - Binary XML UTF-8 string pools store UTF-16 character length and UTF-8 byte length separately. Fixtures must encode both lengths independently or Unicode names become unreadable and tests misdiagnose component matching.
 - Relative Android component names beginning with one dot (for example `.Shortcut`) are valid Java class names after package resolution. Validate the remainder, while rejecting empty segments and repeated/trailing dots.
 - Corrupt DEX encoded class data at the class_def_item's class_data_off, not at an arbitrary end-of-file offset; malformed-input tests must mutate the structure they claim to exercise.
+
+
+## Regression follow-up after PR #54 merge
+- Binary XML string-pool encoding is shared by attribute names and attribute values. Attribute values such as labels may contain spaces; validate attribute-name syntax at the attribute-name boundary, not in the generic string-pool encoder.
+- ARSCLib fixture packages should be created with `TableBlock.newPackage(...)`; `getOrCreatePackage(...)` can return a placeholder package from an empty table and leave the serialized fixture without a valid package.
+- Filter haystacks should retain machine-readable enum tokens alongside display labels. Display text is for people; filters and tests may rely on stable category identifiers.
