@@ -16,6 +16,7 @@ object Preferences {
     private const val KEY_REDACTION_PATTERNS = "redaction_patterns"
     private const val KEY_ARCHIVE_RETENTION = "archive_retention_count"
     private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
+    private const val KEY_COMPARISON_TOLERANCE = "comparison_tolerance_percent"
     const val DEFAULT_ARCHIVE_RETENTION = 20
     private const val KEY_DEBUG_MODE = "debug_mode_requested"
     private const val KEY_DEBUG_MODE_PENDING_OFF = "debug_mode_pending_disable"
@@ -63,6 +64,11 @@ object Preferences {
     var archiveMaxAgeDays: Int
         get() = prefs.getInt(KEY_ARCHIVE_MAX_AGE_DAYS, 0).coerceIn(0, ArchiveRetentionInput.MAX_DAYS)
         set(value) = prefs.edit().putInt(KEY_ARCHIVE_MAX_AGE_DAYS, value.coerceIn(0, ArchiveRetentionInput.MAX_DAYS)).apply()
+
+    /** Session-comparison relative tolerance, as a whole percentage; read at export time, not retroactive. */
+    var comparisonTolerancePercent: Int
+        get() = prefs.getInt(KEY_COMPARISON_TOLERANCE, ComparisonToleranceInput.DEFAULT_PERCENT).coerceIn(0, ComparisonToleranceInput.MAX_PERCENT)
+        set(value) = prefs.edit().putInt(KEY_COMPARISON_TOLERANCE, value.coerceIn(0, ComparisonToleranceInput.MAX_PERCENT)).apply()
 
     /** Start the HTTP server at boot. Off by default: the server starts only on explicit request. */
     var serverStartOnBoot: Boolean
