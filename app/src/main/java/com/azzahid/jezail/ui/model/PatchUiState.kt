@@ -3,7 +3,7 @@ package com.azzahid.jezail.ui.model
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 
 /** A chosen input file. */
-data class PickedFile(val name: String)
+data class PickedFile(val name: String, val selectionId: String = java.util.UUID.randomUUID().toString())
 
 /** A patch set that was read and passed strict validation. */
 data class PatchSetUi(val id: String, val operations: Int, val description: String)
