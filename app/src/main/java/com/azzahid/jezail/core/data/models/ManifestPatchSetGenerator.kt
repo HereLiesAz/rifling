@@ -86,6 +86,7 @@ object ManifestPatchSetGenerator {
             val maxSdk = sdkValues.firstOrNull { it.first == "maxSdkVersion" }?.second
             require(minSdk == null || targetSdk == null || minSdk <= targetSdk) { "Minimum SDK cannot exceed target SDK" }
             require(targetSdk == null || maxSdk == null || targetSdk <= maxSdk) { "Target SDK cannot exceed maximum SDK" }
+            require(minSdk == null || maxSdk == null || minSdk <= maxSdk) { "Minimum SDK cannot exceed maximum SDK" }
 
             val setMetadata = draft.metadataToSet.toSortedMap()
             val removeMetadata = draft.metadataToRemove.map(String::trim).filter(String::isNotEmpty)

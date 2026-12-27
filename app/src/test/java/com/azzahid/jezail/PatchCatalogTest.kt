@@ -148,6 +148,12 @@ class PatchCatalogTest {
             ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(minSdkVersion = "35", targetSdkVersion = "24"))
         }
         assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(minSdkVersion = "35", maxSdkVersion = "24"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToRemove = listOf("x", " x ")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
             ManifestPatchSetGenerator.render(sha, ManifestPatchDraft(metadataToSet = mapOf("x" to "a"), metadataToRemove = listOf("x")))
         }
         assertThrows(IllegalArgumentException::class.java) {
