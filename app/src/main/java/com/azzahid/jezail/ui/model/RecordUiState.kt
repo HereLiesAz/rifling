@@ -126,6 +126,8 @@ data class EvidenceSectionUi(
     val claim: BuildClaimUi? = null,
     val reveal: RevealUi? = null,
     val clearLabel: String? = null,
+    /** A bounded flame-graph tree to draw alongside [lines], behind the same [reveal]; null where there is none. */
+    val flameGraph: com.azzahid.jezail.core.data.models.FlameNode? = null,
 )
 
 /** Whether the recording is safely on disk. */
