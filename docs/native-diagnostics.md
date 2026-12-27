@@ -99,3 +99,12 @@ The flame-graph section on the Record screen now draws the graph (nested, propor
 shaded by depth only) above the existing text outline, both behind the same reveal toggle. `FlameGraphBounds.prune` bounds
 the tree first (depth, children per row, a minimum share of the total), folding anything cut into one grey remainder bar
 of the same combined width, so the drawn view never lays out an unbounded tree and never silently loses width.
+
+## ScenarioRunner
+
+`ScenarioRunner` (internal) runs a `Scenario` — an ordered list of steps (`Launch`, `SendIntent`, `Wait`, `Assert`)
+with per-step timeouts — against a `ScenarioEnvironment` seam, the same fake-driven pattern as `SamplingLoop`/
+`SamplingEnvironment`. It stops at the first failed or timed-out step, or the moment the environment reports it is
+no longer active (cancellation), and reports which outcome ended the run (`ScenarioEnd`). No real environment exists
+yet: that needs a fixture app to drive (P5.1), so nothing here is wired into live recording. `ScenarioRunnerTest`
+covers completion, a plain wait step, a failed step stopping the run, a timed-out step, and cancellation.
