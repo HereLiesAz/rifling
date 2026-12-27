@@ -386,7 +386,7 @@ private fun ManifestIntentFilterQuickEditorCard(
     var query by remember(selectionId) { mutableStateOf("") }
     var selectedKey by remember(selectionId) { mutableStateOf("") }
     val matches = components.filter { it.key.contains(query, ignoreCase = true) }.take(30)
-    val selected = components.firstOrNull { it.key == selectedKey } ?: matches.firstOrNull() ?: components.firstOrNull()
+    val selected = components.firstOrNull { it.key == selectedKey } ?: matches.firstOrNull()
     var mode by remember(selectionId, selected?.key) { mutableStateOf("add") }
     var filterIndex by remember(selectionId, selected?.key) { mutableStateOf(0) }
     var actionsText by remember(selectionId, selected?.key) { mutableStateOf("android.intent.action.VIEW") }
@@ -620,7 +620,7 @@ private fun ResourceQuickEditorCard(apkName: String?, candidates: List<String>, 
     val matches = candidates.filter { it.contains(query, ignoreCase = true) }.take(100)
     RiflingCard {
         SectionHeader("Icon and image resources")
-        Hint("Replace an existing PNG or WebP drawable/mipmap entry. The replacement must match the original format and pixel dimensions. Adaptive-icon XML and resource-table edits are not included in this first editor.")
+        Hint("Replace an existing PNG or WebP drawable/mipmap entry. The replacement must match the original format and pixel dimensions. Adaptive-icon layer selection and compiled string/color edits have separate native editors below.")
         if (apkName == null) {
             Hint("Choose an APK first.")
         } else if (candidates.isEmpty()) {
