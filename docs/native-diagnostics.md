@@ -99,3 +99,10 @@ Trace schema v5's correlation groups (events the app itself marked with one iden
 list on the Record screen ("Related events"), one row per group: its id, event count, the categories it spans and its
 time span. Previously only a count appeared; each group's members were visible only in the export. The app asserts the
 identifier; nothing here verifies the events are actually related, only that the app claimed they are.
+
+## Drawn flame graph
+
+The flame-graph section on the Record screen now draws the graph (nested, proportionally-widthed bars, heaviest first,
+shaded by depth only) above the existing text outline, both behind the same reveal toggle. `FlameGraphBounds.prune` bounds
+the tree first (depth, children per row, a minimum share of the total), folding anything cut into one grey remainder bar
+of the same combined width, so the drawn view never lays out an unbounded tree and never silently loses width.
