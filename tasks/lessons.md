@@ -115,7 +115,7 @@ Patterns that cost time once. Review at session start.
 
 ## Regression follow-up after PR #54 merge
 - Binary XML string-pool encoding is shared by attribute names and attribute values. Attribute values such as labels may contain spaces; validate attribute-name syntax at the attribute-name boundary, not in the generic string-pool encoder.
-- ARSCLib resource-table fixtures should create explicit packages with `TableBlock.newPackage(...)`; `getOrCreatePackage(...)` can resolve a placeholder package on an empty table and leave the serialized fixture without a valid package.
+- ARSCLib 1.4.0 `TableBlock.getBytes()` writes the current chunk state; it does not guarantee nested package/table sizes have been refreshed. Call `refreshFull()` before serializing a synthetic table, then reload the bytes and assert that the package survived.
 - Filter haystacks should retain machine-readable enum tokens alongside display labels. Display text is for people; filters and tests may rely on stable category identifiers.
 
 
@@ -123,3 +123,5 @@ Patterns that cost time once. Review at session start.
 - Refresh ARSCLib 1.4.0 table and nested package chunks before serializing synthetic resource-table fixtures; `getBytes()` alone can serialize an empty chunk before refresh. Validate the serialized table by loading it and confirming its package list.
 - Validate attribute-name grammar in `ensureAttributeName`, not in the shared string-pool encoder: string-pool values can contain spaces, while attribute names cannot.
 - After Smali reassembly, inspect the actual DEX instructions for each injected lifecycle hook. Preserve the superclass call and capture non-void results before inserting Gadget loading.
+
+- DEX has both `invoke-super` and `invoke-super/range` encodings. Tests that verify superclass-call semantics must recognize both opcodes; this is not a behavioral relaxation.
