@@ -41,3 +41,19 @@ Already verified on an emulator (no root): install and launch, all five screens,
 
 ## 7. Assistant
 - [ ] Choose a model from Azphalt Store; "Download weights" shows a percentage and the digest check passes.
+
+## 8. Device tab (parity with the bridge's web interface)
+None of this has been run. Each line is one thing to press, and what should happen. Compare with the web interface on the same phone.
+- [ ] Info: every group fills (Device, Build, SELinux, Battery, CPU, Memory, Storage, Network). The SELinux button flips the mode and Refresh shows it.
+- [ ] Logs: each buffer lists lines; the filter narrows them; "Stream live" adds lines until you stop it, and leaving the section stops it (`pgrep logcat` is empty). "Clear all logs" empties them.
+- [ ] Files: browse `/sdcard` and `/data/local/tmp`; open and edit a text file and Save; New folder; Rename; Change mode (`ls -l` agrees); hold-to-delete. Upload a file into the folder (an existing name is refused). "Save a copy" of a file and "Save as zip" of a folder open the system save dialog; the files are intact.
+- [ ] Packages: the user list loads; search narrows it; open one: Launch, Force stop, Grant and Revoke a permission, signing certificates, app ops (set CAMERA to deny, then reset). Install an APK, then an XAPK, then a zip of splits. "Save the APK" and "Back up" write files that open as zips.
+- [ ] App data: for a debuggable app, read its preferences and databases; set one value of each type (a bad number is refused); delete a key; run a SELECT; a second statement after a `;` is refused; execute a harmless INSERT behind the hold.
+- [ ] Certs: list the user store; install a `.pem`; remove it by hold. The system store lists too.
+- [ ] Controls: Home, Back, Recent and the volume keys act; type text into a focused field; send key code 24; clipboard read, set and clear; a screenshot shows; an intent (`android.intent.action.VIEW` with `https://example.com`) opens the browser.
+- [ ] Frida: install, start, stop; the port is the configured one; the server listens on loopback only.
+- [ ] Mirror: Start shows the screen about twice a second; Sharper and Faster change it; leaving the section stops the capture.
+- [ ] Terminal: open a root shell, run `id` (uid=0) and `cd /data` then `pwd` (the folder line follows); close it and confirm `pgrep -f "su"` shows no leftover shell from this app.
+- [ ] Processes: the list loads; stop a process you started (`sleep 600` from the terminal).
+- [ ] System: set and clear the proxy and DNS; read the properties; set one harmless property such as `debug.rifling.test`.
+- [ ] Bridge parity: the same read in the web interface and in the app gives the same values.
