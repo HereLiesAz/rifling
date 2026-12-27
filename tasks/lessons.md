@@ -33,3 +33,6 @@ Patterns that cost time once. Review at session start.
 - Frida 17 does not bundle the Java bridge; a script that uses `Java` must be compiled with `frida-java-bridge` (tools/frida/trace).
 - Every download or long step is shown on the control that started it: `RiflingOffer` with `phase = Progress`, and `progress = fraction` plus `percentLabel(words, fraction)` when the size or the steps are known (a `Hint("Working")` is not enough). Thread a callback through the engine (`downloadFile(onProgress)`, `SplitApkMerger.merge(onStep)`, `FridaInjectManager.install(onProgress)`) and keep fractions monotonic.
 
+
+## Bounded DEX class extraction
+- DEX class metadata, encoded class data and method instruction arrays live in separate, non-contiguous ranges. Preserve each source offset and length; do not describe a concatenation as a standalone JVM class file. Parse method code offsets first, then enforce per-class, per-APK and per-split-set byte budgets before copying instruction arrays. A post-allocation size check is too late for adversarial or unusually large DEX files.

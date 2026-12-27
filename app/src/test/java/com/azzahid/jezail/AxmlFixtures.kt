@@ -89,6 +89,21 @@ internal object AxmlFixtures {
         return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
     }
 
+    /** A compiled manifest with a manifest package and a declared custom Application class. */
+    fun manifestWithApplicationClass(className: String): ByteArray {
+        val strings = listOf("label", "allowBackup", "name", "android", ns, "manifest", "application", "package", "example.app", "App", className)
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID, AxmlEditor.NAME_ID)))
+        body.bytes(node(0x100) { u32(3); u32(4) })
+        body.bytes(startElement(5, attr(-1, 7, 8, 3, 8)))
+        body.bytes(startElement(6, attr(4, 0, 9, 3, 9), attr(4, 2, 10, 3, 10)))
+        body.bytes(endElement(6)); body.bytes(endElement(5))
+        body.bytes(node(0x101) { u32(3); u32(4) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
     const val VERSION_CODE_ID = 0x0101021b
     const val MIN_SDK_ID = 0x0101020c
 

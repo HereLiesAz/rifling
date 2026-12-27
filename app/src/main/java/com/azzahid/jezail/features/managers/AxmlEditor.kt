@@ -191,6 +191,40 @@ internal object AxmlEditor {
 
     /** The framework resource id of `android:name`. */
     const val NAME_ID = 0x01010003
+
+    data class ApplicationDeclaration(val packageName: String?, val className: String?, val classNamePresent: Boolean)
+
+    /** Read only the manifest package and application android:name; resource references remain unresolved. */
+    fun applicationDeclaration(manifest: ByteArray): ApplicationDeclaration {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val androidUri = (0 until pool.strings.size).firstOrNull { pool.text(it) == ANDROID_NS }
+            ?: throw IllegalArgumentException("The manifest does not declare the android namespace")
+        fun attribute(element: ByteArray, name: String, namespace: Int): Pair<Boolean, String?> {
+            val b = buffer(element)
+            val start = 16 + attributeStart(element)
+            val stride = b.getShort(26).toInt() and 0xffff
+            val count = b.getShort(28).toInt() and 0xffff
+            require(stride == ATTRIBUTE_BYTES && start + count * stride <= element.size)
+            for (i in 0 until count) {
+                val at = start + i * stride
+                if (b.getInt(at) != namespace || pool.text(b.getInt(at + 4)) != name) continue
+                if ((element[at + 15].toInt() and 255) != TYPE_STRING) return true to null
+                return true to pool.text(b.getInt(at + 16))
+            }
+            return false to null
+        }
+        val manifestElement = doc.chunks.firstOrNull {
+            it.type == START_ELEMENT && pool.text(buffer(it.bytes).getInt(20)) == "manifest"
+        } ?: throw IllegalArgumentException("No <manifest> element")
+        val applicationElement = doc.chunks.firstOrNull {
+            it.type == START_ELEMENT && pool.text(buffer(it.bytes).getInt(20)) == "application"
+        } ?: throw IllegalArgumentException("No <application> element")
+        val packageName = attribute(manifestElement.bytes, "package", NONE).second
+        val appName = attribute(applicationElement.bytes, "name", androidUri)
+        return ApplicationDeclaration(packageName, appName.second, appName.first)
+    }
     private const val PERMISSION_ELEMENT = "uses-permission"
     private const val START_ELEMENT_BYTES = 56
     private const val END_ELEMENT_BYTES = 24

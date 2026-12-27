@@ -327,3 +327,36 @@ as a draft patch-set document (same bundle format, same reader) with every repla
 unedited and building changes nothing. The operator edits a replacement, of the same byte length, to make it do something, then loads
 it as the patch set. Declined, and not built: embedding a Frida gadget in a patched APK (persistent runtime instrumentation baked into
 the binary) — out of scope for this assistant regardless of the pentest framing. Not verified on a device.
+
+
+## Class-byte, ABI and Application-subclass inventory
+
+Approved scope (2026-12-27): automate extraction of exact class bytes, SHA-256 hashes, ABI inventory, and custom `android.app.Application` subclasses for supplied APKs and installed split-APK sets. Integrate with existing static inventory, exports and MCP reports. Do not change unrelated functionality.
+
+### Plan
+- [ ] 1. Reconcile current DEX/manifest/archive/export/MCP paths and define bounded, deterministic data contracts. Preserve compatibility for older serialized inventories.
+- [ ] 2. Implement exact DEX class-definition byte extraction. Record source artifact, DEX entry, class descriptor, byte range/offset semantics, byte length and SHA-256. Validate ranges and malformed DEX input; make truncation explicit rather than returning partial class bytes as complete.
+- [ ] 3. Implement ABI inventory from native library paths, preserving per-artifact provenance and distinguishing no native libraries from incomplete scans.
+- [ ] 4. Resolve manifest application class names (fully qualified, relative and shorthand forms) against DEX definitions; traverse superclass chains to identify custom Application subclasses, and report missing/ambiguous hierarchy evidence.
+- [ ] 5. Integrate all outputs into single-APK and split-set models, JSON export and MCP report sections/pages; retain per-artifact identity.
+- [ ] 6. Add regression tests for exact bytes/hash, multidex, split APKs, multiple ABIs, obfuscated/inherited Application subclasses, unresolved classes, malformed inputs, limits, serialization and MCP exposure.
+- [ ] 7. Run available JVM verification, inspect diff against main, update documentation and this plan with observed evidence. CI/device checks remain pending until actually observed.
+
+
+Implementation status (2026-12-27): source changes and regression tests are on `feature/class-byte-abi-inventory`. The new fields are nullable for older saved inventories. Verification is pending; no checklist item is marked complete until the repository CI result is observed.
+
+### Acceptance criteria
+- Each reported DEX byte range is an exact, independently verifiable slice of the originating DEX; a class record groups its non-contiguous class definition, encoded class data and method instruction ranges, not Smali or reconstructed code.
+- Each class digest is SHA-256 over the retained source ranges; the parent APK SHA, split filename (when applicable) and DEX entry make provenance unambiguous.
+- ABI results are derived from actual packaged native library paths and retain the owning APK/split.
+- Manifest-declared custom Application subclasses are resolved through superclass relationships without treating unresolved data as proof.
+- Bounds, malformed data and truncation are surfaced explicitly; no silent partial extraction.
+- Existing sessions and old JSON inventories remain readable.
+- Production callers, regression tests and observed verification are recorded before any task is marked complete.
+
+### Verification
+- Independent SHA-256 calculation for fixture byte slices.
+- Byte-for-byte equality against source DEX ranges.
+- Hand-built DEX/manifest fixtures for edge cases; split-set tests for provenance.
+- Export round-trip and MCP page assertions.
+- JVM unit tests; Android CI result recorded when available. No device verification claimed without a device run.

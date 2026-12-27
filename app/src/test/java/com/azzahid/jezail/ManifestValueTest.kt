@@ -48,6 +48,20 @@ class ManifestValueTest {
         return out
     }
 
+    @Test fun `the declared Application class and package are read without rewriting the manifest`() {
+        val manifest = AxmlFixtures.manifestWithApplicationClass(".runtime.CustomApp")
+        val declaration = AxmlEditor.applicationDeclaration(manifest)
+        assertEquals("example.app", declaration.packageName)
+        assertEquals(".runtime.CustomApp", declaration.className)
+    }
+
+    @Test fun `missing android name is distinguishable from an unresolved resource value`() {
+        val declaration = AxmlEditor.applicationDeclaration(AxmlFixtures.manifest())
+        assertEquals("example.app", declaration.packageName)
+        assertNull(declaration.className)
+        assertFalse(declaration.classNamePresent)
+    }
+
     @Test fun `the fixture reads as expected`() {
         assertEquals(mapOf<String, Any?>("manifest.versionCode" to 7, "manifest.package" to "example.app", "uses-sdk.minSdkVersion" to 24, "application.label" to "App"), attributes(manifest))
     }
