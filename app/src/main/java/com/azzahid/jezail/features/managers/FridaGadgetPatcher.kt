@@ -1,0 +1,139 @@
+package com.azzahid.jezail.features.managers
+
+import com.android.tools.smali.dexlib2.Opcodes
+import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.azzahid.jezail.core.data.models.PatchBundle
+import com.azzahid.jezail.core.data.models.PatchOp
+import com.azzahid.jezail.core.data.models.PatchSet
+import java.io.File
+import java.util.zip.ZipFile
+
+/** Explicit, fail-closed request to add Gadget to one manifest-declared Application class and selected target ABIs. */
+internal data class FridaGadgetRequest(
+    val applicationClass: String,
+    val abis: Set<String>,
+    val cacheRoot: File,
+    val settings: FridaGadgetSettings = FridaGadgetSettings(),
+    val onProgress: (String, Float?) -> Unit = { _, _ -> },
+)
+
+/**
+ * Converts a normal patch bundle into one that also injects Gadget. The caller must explicitly name the hook class and
+ * ABIs. This path does not rewrite the manifest or replace the Application class; unsupported startup hierarchies fail.
+ */
+internal object FridaGadgetPatcher {
+    private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
+    private val abiPath = Regex("lib/([A-Za-z0-9_-]+)/[^/]+\\.so")
+
+    fun prepare(
+        apk: File,
+        bundle: PatchBundle,
+        request: FridaGadgetRequest,
+        acquire: (String) -> File = { abi ->
+            FridaGadgetAssets.acquire(abi, request.cacheRoot, request.onProgress)
+        },
+    ): PatchBundle {
+        require(request.applicationClass.isNotBlank()) { "Select the manifest-declared Application class as the Gadget hook" }
+        require(request.abis.isNotEmpty()) { "Select at least one target ABI for Gadget" }
+        val selectedAbis = request.abis.toSortedSet()
+        require(selectedAbis.all { it in FridaGadgetAssets.supportedAbis() }) { "The Gadget ABI selection is unsupported" }
+        request.settings.validate()
+
+        val archiveEntries = linkedSetOf<String>()
+        val dexEntries = ArrayList<Pair<String, ByteArray>>()
+        val nativeAbis = linkedSetOf<String>()
+        var manifestBytes: ByteArray? = null
+        ZipFile(apk).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                require(archiveEntries.add(entry.name)) { "APK contains duplicate entry names" }
+                if (entry.name == PatchOp.MANIFEST_PATH) {
+                    require(entry.size in 1..(8L * 1024 * 1024)) { "APK manifest exceeds the size limit" }
+                    manifestBytes = zip.getInputStream(entry).use { it.readBytes() }
+                }
+                if (dexPath.matches(entry.name)) {
+                    require(entry.size in 112..DexSmali.MAX_DEX_BYTES.toLong()) { "Target DEX is outside the supported size limit: ${entry.name}" }
+                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                    require(bytes.size.toLong() == entry.size) { "Target DEX was truncated: ${entry.name}" }
+                    dexEntries += entry.name to bytes
+                }
+                abiPath.matchEntire(entry.name)?.groupValues?.get(1)?.let { nativeAbis += it }
+            }
+        }
+        val declaration = AxmlEditor.applicationDeclaration(
+            requireNotNull(manifestBytes) { "APK has no readable AndroidManifest.xml" }
+        )
+        val declared = requireNotNull(declaration.className) {
+            "The manifest does not declare a literal Application class; refusing to replace Android's default Application"
+        }
+        require(declaration.classNamePresent) { "The manifest Application class could not be resolved" }
+        val packageName = requireNotNull(declaration.packageName) { "The manifest package name is missing" }
+        val resolved = when {
+            declared.startsWith(".") -> packageName + declared
+            '.' !in declared -> "$packageName.$declared"
+            else -> declared
+        }
+        val descriptor = "L" + resolved.replace('.', '/') + ";"
+        require(request.applicationClass == resolved || request.applicationClass == descriptor) {
+            "Selected hook class does not match the manifest Application declaration"
+        }
+
+        val definitions = dexEntries.mapNotNull { (name, bytes) ->
+            val dex = DexBackedDexFile(Opcodes.forApi(DexSmali.apiLevelFor(bytes)), bytes)
+            if (dex.classes.any { it.type == descriptor }) name to bytes else null
+        }
+        require(definitions.size == 1) {
+            if (definitions.isEmpty()) "The manifest Application class is not present in the target DEX files"
+            else "The manifest Application class is defined in more than one DEX"
+        }
+        if (nativeAbis.isNotEmpty()) {
+            require(selectedAbis.all { it in nativeAbis }) {
+                "Selected Gadget ABI is not present in the APK's native-library inventory"
+            }
+        }
+
+        val (dexName, originalDex) = definitions.single()
+        val injectedDex = DexSmali.injectApplicationAttachBaseContext(originalDex, descriptor).bytes
+        val ops = bundle.patchSet.ops.toMutableList()
+        val contents = bundle.contents.toMutableMap()
+        require(ops.none { it.path == dexName }) {
+            "The patch set already changes $dexName; combine the DEX edits before enabling Gadget"
+        }
+        val dexContentId = "frida_gadget_dex"
+        contents[dexContentId] = injectedDex
+        ops += PatchOp.ReplaceEntry(dexName, ApkPatcher.sha256(originalDex), dexContentId)
+
+        val config = FridaGadgetConfig.generate(request.settings)
+        for (abi in selectedAbis) {
+            val library = acquire(abi)
+            require(library.isFile && library.length() in 20..(128L * 1024 * 1024)) {
+                "Verified Gadget library is unavailable for $abi"
+            }
+            val libraryPath = "lib/$abi/libgadget.so"
+            val configPath = "lib/$abi/${FridaGadgetConfig.FILE_NAME}"
+            require(libraryPath !in archiveEntries && configPath !in archiveEntries) {
+                "APK already contains a Gadget library or configuration for $abi"
+            }
+            require(ops.none { it.path == libraryPath || it.path == configPath }) {
+                "The patch set already changes a Gadget destination for $abi"
+            }
+            val libraryId = "frida_gadget_${abi.replace('-', '_')}"
+            val configId = "${libraryId}_config"
+            contents[libraryId] = library.readBytes()
+            contents[configId] = config
+            ops += PatchOp.AddEntry(libraryPath, libraryId)
+            ops += PatchOp.AddEntry(configPath, configId)
+        }
+        val combined = PatchSet(
+            bundle.patchSet.id,
+            bundle.patchSet.description,
+            ops,
+            bundle.patchSet.formatVersion,
+            bundle.patchSet.preconditions,
+        )
+        combined.validate()
+        request.onProgress("Frida Gadget injection prepared", 1f)
+        return PatchBundle(combined, contents)
+    }
+}
