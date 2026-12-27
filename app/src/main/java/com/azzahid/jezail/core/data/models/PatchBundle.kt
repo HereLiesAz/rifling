@@ -28,6 +28,7 @@ class PatchBundle(val patchSet: PatchSet, val contents: Map<String, ByteArray>)
 @OptIn(ExperimentalEncodingApi::class)
 object PatchBundleReader {
     const val FORMAT = "rifling-patch-set-1"
+    const val FORMAT_V2 = "rifling-patch-set-2"
     const val MAX_BYTES = 16 * 1024 * 1024
     const val MAX_CONTENT_BYTES = 8 * 1024 * 1024
 
@@ -38,15 +39,27 @@ object PatchBundleReader {
         } catch (e: Exception) {
             throw IllegalArgumentException("Not a JSON document")
         }
-        require(root is JsonObject && root.keys == setOf("format", "id", "description", "ops")) { "Unexpected document fields" }
-        require(text(root["format"]) == FORMAT) { "Unsupported format" }
+        require(root is JsonObject) { "Unexpected document fields" }
+        val version = when (text(root["format"])) {
+            FORMAT -> 1
+            FORMAT_V2 -> 2
+            else -> throw IllegalArgumentException("Unsupported format")
+        }
+        val expectedKeys = if (version == 1) setOf("format", "id", "description", "ops")
+            else setOf("format", "id", "description", "preconditions", "ops")
+        require(root.keys == expectedKeys) { "Unexpected document fields" }
         val id = requireNotNull(text(root["id"])) { "Missing id" }
         val description = requireNotNull(text(root["description"])) { "Missing description" }
+        val preconditions = if (version == 2) {
+            val values = root["preconditions"] as? JsonArray ?: throw IllegalArgumentException("preconditions must be an array")
+            require(values.size in 1..PatchSet.MAX_PRECONDITIONS) { "Unsupported number of preconditions" }
+            values.mapIndexed { index, element -> precondition(element, index) }
+        } else emptyList()
         val array = root["ops"] as? JsonArray ?: throw IllegalArgumentException("ops must be an array")
         require(array.size in 1..PatchSet.MAX_OPS) { "Unsupported number of operations" }
         val contents = LinkedHashMap<String, ByteArray>()
         val ops = array.mapIndexed { index, element -> op(element, index, contents) }
-        return PatchBundle(PatchSet(id, description, ops).also { it.validate() }, contents)
+        return PatchBundle(PatchSet(id, description, ops, version, preconditions).also { it.validate() }, contents)
     }
 
     private fun text(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -58,6 +71,20 @@ object PatchBundleReader {
         val bytes = try { Base64.decode(encoded) } catch (_: Exception) { throw IllegalArgumentException("Content is not base64") }
         require(bytes.size <= MAX_CONTENT_BYTES) { "Content too large" }
         return bytes
+    }
+
+    private fun precondition(element: JsonElement, index: Int): PatchPrecondition {
+        val value = element as? JsonObject ?: throw IllegalArgumentException("Precondition $index is not an object")
+        require(value.keys == setOf("type", "path", "class", "dexSha256", "classSha256")) {
+            "Precondition $index has unexpected fields"
+        }
+        require(text(value["type"]) == "dexClass") { "Precondition $index has an unsupported type" }
+        return PatchPrecondition(
+            requireNotNull(text(value["path"])) { "Precondition $index has no DEX path" },
+            requireNotNull(text(value["class"])) { "Precondition $index has no class descriptor" },
+            requireNotNull(text(value["dexSha256"])) { "Precondition $index has no DEX SHA-256" },
+            requireNotNull(text(value["classSha256"])) { "Precondition $index has no class SHA-256" },
+        )
     }
 
     private fun op(element: JsonElement, index: Int, contents: MutableMap<String, ByteArray>): PatchOp {
