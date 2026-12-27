@@ -63,7 +63,7 @@ class ResourceTablePatchTest {
         try {
             val values = ResourceTablePatchSetGenerator.discover(apk)
             assertTrue(values.any { it.packageName == "example.app" && it.type == "string" && it.name == "welcome" && it.value == "Hello" })
-            assertTrue(values.any { it.packageName == "example.app" && it.type == "color" && it.name == "accent" && it.value.equals("#123456", true) })
+            assertTrue(values.any { it.packageName == "example.app" && it.type == "color" && it.name == "accent" && it.value.equals("#ff123456", true) })
         } finally {
             apk.delete()
         }
