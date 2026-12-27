@@ -17,6 +17,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResourceTablePatchTest {
+    /** ARSCLib 1.4.0 needs the table and nested package chunks refreshed before serialization. */
+    private fun serializedTable(table: TableBlock): ByteArray {
+        table.refreshFull()
+        val bytes = table.getBytes()
+        require(bytes.size >= 12) { "The ARSCLib fixture did not serialize a resource table" }
+        val parsed = TableBlock.load(ByteArrayInputStream(bytes))
+        require(parsed.getPackages().hasNext()) { "The serialized fixture has no resource package" }
+        return bytes
+    }
     private fun apk(): java.io.File {
         val table = TableBlock.createEmpty()
         val pkg = table.newPackage(0x7f, "example.app")
@@ -25,7 +34,7 @@ class ResourceTablePatchTest {
         val file = Files.createTempFile("resource-table", ".apk").toFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("resources.arsc"))
-            zip.write(table.getBytes())
+            zip.write(serializedTable(table))
             zip.closeEntry()
         }
         return file
@@ -42,7 +51,7 @@ class ResourceTablePatchTest {
                 fun put(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
-                put("resources.arsc", table.getBytes())
+                put("resources.arsc", serializedTable(table))
                 put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(vectorId, vectorId))
                 put("res/drawable/vector_layer.xml", AxmlFixtures.vectorDrawable())
             }
@@ -82,7 +91,7 @@ class ResourceTablePatchTest {
                 fun put(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
-                put("resources.arsc", table.getBytes())
+                put("resources.arsc", serializedTable(table))
                 put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(backgroundId, foregroundId))
                 listOf("mdpi", "xhdpi").forEach { density ->
                     put("res/mipmap-$density/icon_bg.png", byteArrayOf(1, 2, 3))
