@@ -87,6 +87,13 @@ sealed class PatchOp {
         override val path: String get() = MANIFEST_PATH
     }
 
+    /** Enable or disable one uniquely named existing activity, service, receiver or provider. */
+    data class SetManifestComponentEnabled(
+        val expectedOriginalSha256: String, val componentType: String, val componentName: String, val enabled: Boolean,
+    ) : PatchOp() {
+        override val path: String get() = MANIFEST_PATH
+    }
+
     /**
      * Assemble Smali into a DEX file: with [replace] the class [className] (a descriptor such as `Lcom/example/A;`) must
      * exist and is replaced by [smali]; without it the class must not exist and is added. The DEX is disassembled,
@@ -196,6 +203,11 @@ data class PatchSet(
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
                     require(op.name.length <= 128 && PERMISSION.matches(op.name)) { "Invalid permission name" }
                 }
+                is PatchOp.SetManifestComponentEnabled -> {
+                    require(op.expectedOriginalSha256.matches(SHA)) { "Invalid manifest operation" }
+                    require(op.componentType in setOf("activity", "service", "receiver", "provider")) { "Unsupported component type" }
+                    require(op.componentName.length in 1..255 && COMPONENT_NAME.matches(op.componentName)) { "Invalid component name" }
+                }
                 is PatchOp.SmaliClassPatch -> {
                     require(Regex("classes[0-9]*\\.dex").matches(op.path)) { "Smali classes apply to classes*.dex" }
                     require(op.expectedOriginalSha256.matches(SHA)) { "Invalid Smali operation" }
@@ -235,10 +247,12 @@ data class PatchSet(
             is PatchOp.SetManifestString -> op.expectedOriginalSha256
             is PatchOp.SetManifestPermission -> op.expectedOriginalSha256
             is PatchOp.SetManifestMetaData -> op.expectedOriginalSha256
+            is PatchOp.SetManifestComponentEnabled -> op.expectedOriginalSha256
             else -> null
         }
         private val META_NAME = Regex("[A-Za-z0-9_.:-]+")
         private val PERMISSION = Regex("[A-Za-z0-9_.]+")
+        private val COMPONENT_NAME = Regex("[A-Za-z0-9_.$]+")
         private val CLASS_DESCRIPTOR = Regex("L[A-Za-z0-9_$/]{1,200};")
         private val METHOD = Regex("[A-Za-z0-9_.$<>]+")
         private val ID = Regex("[A-Za-z0-9_.-]{1,64}")
