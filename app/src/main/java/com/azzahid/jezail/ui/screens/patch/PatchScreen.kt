@@ -287,6 +287,7 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
         "extractNativeLibs" to "Extract native libraries",
         "testOnly" to "Test-only install",
     )
+    val metadataDraftValid = (metadataName.isBlank() && metadataValue.isBlank()) || (metadataName.isNotBlank() && metadataValue.isNotBlank())
     val hasChanges = label.isNotBlank() || versionName.isNotBlank() || versionCode.isNotBlank() ||
         addPermissions.isNotBlank() || removePermissions.isNotBlank() || minSdk.isNotBlank() || targetSdk.isNotBlank() || maxSdk.isNotBlank() ||
         metadataName.isNotBlank() || metadataValue.isNotBlank() || removeMetadataName.isNotBlank() || overrides.isNotEmpty()
@@ -341,10 +342,11 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
                     )
                 )
             },
-            blocked = !enabled || !hasChanges,
+            blocked = !enabled || !hasChanges || !metadataDraftValid,
             fullWidth = true,
         )
         if (!enabled) Hint("Choose an APK first.")
+        else if (!metadataDraftValid) Hint("Enter both a metadata name and value, or leave both blank.")
         else if (!hasChanges) Hint("Choose at least one field or flag to change.")
         else Hint("The generated patch set replaces the currently selected patch set. Review it before building.")
     }

@@ -443,3 +443,13 @@ Documentation and architecture are recorded in docs/patch-catalog.md. The native
 
 ### Results review
 The native editor handles one existing raster resource per generated patch set. It intentionally does not create resource-table entries, resize assets, rewrite adaptive-icon XML or batch all density variants. Tests are authored; no execution result is claimed.
+
+
+## Native manifest metadata and SDK editors (2026-12-27)
+
+- [ ] Add point-and-click editors for min/target/max SDK metadata and application string metadata using existing typed manifest operations. Implemented; regression execution pending.
+- [ ] Validate SDK ordering, metadata name/value pairing, duplicate/conflicting metadata operations and exact manifest fingerprint. Implemented; regression execution pending.
+- [ ] Run JVM/Gradle tests and Android CI; verify the compiled manifest editor on device. Pending.
+
+### Results review
+The native manifest form now emits supported SDK integer and application metadata operations. SDK cross-field ordering is checked when the relevant values are both supplied. Existing AxmlEditor remains the only writer; no new manifest rewrite path was added. CI and device verification are not claimed.
