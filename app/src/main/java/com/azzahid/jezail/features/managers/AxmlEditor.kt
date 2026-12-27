@@ -37,6 +37,7 @@ internal object AxmlEditor {
     private const val END_ELEMENT = 0x0103
     private const val CDATA = 0x0104
     private const val UTF8_FLAG = 0x100
+    private const val TYPE_REFERENCE = 0x01
     private const val TYPE_STRING = 0x03
     private const val TYPE_BOOLEAN = 0x12
     private const val NONE = -1
