@@ -316,6 +316,171 @@ internal object AxmlEditor {
         return Edited(raw.bytes, if (raw.beforeType == TYPE_BOOLEAN) raw.beforeData != 0 else null, raw.inserted)
     }
 
+    private val INTENT_DATA_ATTRIBUTES = mapOf(
+        "mimeType" to 0x01010026, "scheme" to 0x01010027, "host" to 0x01010028, "port" to 0x01010029,
+        "path" to 0x0101002a, "pathPrefix" to 0x0101002b, "pathPattern" to 0x0101002c,
+    )
+
+    private data class IntentAttribute(val nameIndex: Int, val resourceId: Int, val valueIndex: Int)
+
+    /** Add, replace or remove one intent-filter at an exact index on one unique existing component. */
+    fun setIntentFilter(
+        manifest: ByteArray, componentType: String, componentName: String, filterIndex: Int, mode: String,
+        actions: List<String>, categories: List<String>, dataRules: List<Map<String, String>>,
+    ): EditedValue {
+        require(manifest.size in 40..MAX_BYTES) { "Not a compiled manifest" }
+        require(componentType in PATCHABLE_COMPONENT_TYPES) { "Unsupported manifest component type" }
+        require(componentName.length in 1..255 && componentName.split('.').all { part ->
+            part.isNotEmpty() && part.first().isJavaIdentifierStart() && part.drop(1).all { it.isJavaIdentifierPart() }
+        }) { "Unsupported component class name" }
+        require(mode in setOf("add", "replace", "remove")) { "Unsupported intent-filter operation" }
+        require(filterIndex in 0..100) { "Invalid intent-filter index" }
+        require(actions.size <= 32 && actions.distinct().size == actions.size &&
+            actions.all { it.length in 1..127 && it.matches(Regex("[A-Za-z0-9_.:-]+")) }) { "Invalid intent-filter actions" }
+        require(categories.size <= 32 && categories.distinct().size == categories.size &&
+            categories.all { it.length in 1..127 && it.matches(Regex("[A-Za-z0-9_.:-]+")) }) { "Invalid intent-filter categories" }
+        require(dataRules.size <= 16 && dataRules.distinct().size == dataRules.size) { "Invalid intent-filter data rules" }
+        dataRules.forEach { rule ->
+            require(rule.isNotEmpty() && rule.keys.all { it in INTENT_DATA_ATTRIBUTES } &&
+                rule.values.all { it.length in 1..127 && it.all { ch -> ch.code in 33..126 } }) { "Invalid intent-filter data rule" }
+        }
+        if (mode == "remove") {
+            require(actions.isEmpty() && categories.isEmpty() && dataRules.isEmpty()) { "Removing a filter cannot carry new contents" }
+        } else {
+            require(actions.isNotEmpty()) { "An intent filter needs at least one action" }
+        }
+
+        val doc = Document(manifest)
+        val pool = doc.pool
+        val uri = doc.uri()
+        val packageName = requireNotNull(applicationDeclaration(manifest).packageName) { "The manifest package name is missing" }
+        val componentStarts = doc.chunks.indices.filter { index ->
+            val chunk = doc.chunks[index]
+            if (chunk.type != START_ELEMENT || pool.text(buffer(chunk.bytes).getInt(20)) != componentType) return@filter false
+            val nameIndex = findAttribute(chunk.bytes, uri, NAME_ID, doc.ids, pool, "name") ?: return@filter false
+            val at = 16 + attributeStart(chunk.bytes) + nameIndex * ATTRIBUTE_BYTES
+            if ((chunk.bytes[at + 15].toInt() and 255) != TYPE_STRING) return@filter false
+            val rawName = pool.text(buffer(chunk.bytes).getInt(at + 16)) ?: return@filter false
+            val resolved = when {
+                rawName.startsWith(".") -> packageName + rawName
+                '.' !in rawName -> "$packageName.$rawName"
+                else -> rawName
+            }
+            resolved == componentName
+        }
+        require(componentStarts.size == 1) {
+            if (componentStarts.isEmpty()) "No <$componentType> named $componentName" else "The <$componentType> named $componentName is ambiguous"
+        }
+        val componentStart = componentStarts.single()
+        val componentEnd = matchingElementEnd(doc.chunks, componentStart, pool)
+        val filterStarts = mutableListOf<Int>()
+        var depth = 0
+        for (index in componentStart + 1 until componentEnd) {
+            val chunk = doc.chunks[index]
+            when (chunk.type) {
+                START_ELEMENT -> {
+                    if (depth == 0 && pool.text(buffer(chunk.bytes).getInt(20)) == "intent-filter") filterStarts += index
+                    depth++
+                }
+                END_ELEMENT -> depth--
+            }
+        }
+        if (mode == "add") require(filterIndex == filterStarts.size) { "New intent filters must be appended at index ${filterStarts.size}" }
+        else require(filterIndex in filterStarts.indices) { "No intent-filter exists at index $filterIndex" }
+
+        val replacement = if (mode == "remove") emptyList() else buildIntentFilter(doc, uri, actions, categories, dataRules)
+        val insertionIndex = if (mode == "add") componentEnd else filterStarts[filterIndex]
+        if (mode != "add") {
+            val end = matchingElementEnd(doc.chunks, insertionIndex, pool)
+            doc.chunks.subList(insertionIndex, end + 1).clear()
+        }
+        if (replacement.isNotEmpty()) doc.chunks.addAll(insertionIndex, replacement.map { Chunk(it.first, it.second) })
+        return EditedValue(
+            doc.toBytes(),
+            when (mode) {
+                "add" -> null
+                "replace" -> "intent-filter $filterIndex replaced"
+                else -> "intent-filter $filterIndex removed"
+            },
+            inserted = mode == "add",
+        )
+    }
+
+    private fun buildIntentFilter(
+        doc: Document, uri: Int, actions: List<String>, categories: List<String>, dataRules: List<Map<String, String>>,
+    ): List<Pair<Int, ByteArray>> {
+        val attributeNames = linkedMapOf("name" to NAME_ID)
+        dataRules.flatMap { it.keys }.distinct().forEach { name ->
+            attributeNames[name] = requireNotNull(INTENT_DATA_ATTRIBUTES[name])
+        }
+        attributeNames.forEach { (name, id) -> doc.ensureAttributeName(id, name) }
+        val tags = listOf("intent-filter", "action", "category", "data").associateWith { doc.stringIndex(it) }
+        fun attributes(values: Map<String, String>): List<IntentAttribute> = values.map { (name, value) ->
+            val id = requireNotNull(attributeNames[name])
+            val nameIndex = requireNotNull(doc.nameIndexOf(id, name))
+            IntentAttribute(nameIndex, id, doc.stringIndex(value))
+        }.sortedBy { it.resourceId }
+        val chunks = mutableListOf<Pair<Int, ByteArray>>()
+        chunks += START_ELEMENT to startElementChunk(tags.getValue("intent-filter"), NONE, uri, emptyList())
+        actions.forEach { action ->
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("action"), NONE, uri, attributes(mapOf("name" to action)))
+            chunks += END_ELEMENT to endElementChunk(tags.getValue("action"))
+        }
+        categories.forEach { category ->
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("category"), NONE, uri, attributes(mapOf("name" to category)))
+            chunks += END_ELEMENT to endElementChunk(tags.getValue("category"))
+        }
+        dataRules.forEach { rule ->
+            chunks += START_ELEMENT to startElementChunk(tags.getValue("data"), NONE, uri, attributes(rule))
+            chunks += END_ELEMENT to endElementChunk(tags.getValue("data"))
+        }
+        chunks += END_ELEMENT to endElementChunk(tags.getValue("intent-filter"))
+        return chunks
+    }
+
+    private fun startElementChunk(tagIndex: Int, namespace: Int, attributeNamespace: Int, attributes: List<IntentAttribute>): ByteArray {
+        val size = 36 + attributes.size * ATTRIBUTE_BYTES
+        val bytes = ByteArray(size)
+        val b = buffer(bytes)
+        b.putShort(0, START_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, size)
+        b.putInt(8, 0); b.putInt(12, NONE); b.putInt(16, namespace); b.putInt(20, tagIndex)
+        b.putShort(24, 20); b.putShort(26, ATTRIBUTE_BYTES.toShort()); b.putShort(28, attributes.size.toShort())
+        b.putShort(30, 0); b.putShort(32, 0); b.putShort(34, 0)
+        attributes.forEachIndexed { index, attribute ->
+            val at = 36 + index * ATTRIBUTE_BYTES
+            b.putInt(at, attributeNamespace)
+            b.putInt(at + 4, attribute.nameIndex)
+            b.putInt(at + 8, attribute.valueIndex)
+            b.putShort(at + 12, 8); bytes[at + 14] = 0; bytes[at + 15] = TYPE_STRING.toByte()
+            b.putInt(at + 16, attribute.valueIndex)
+        }
+        return bytes
+    }
+
+    private fun endElementChunk(tagIndex: Int): ByteArray {
+        val bytes = ByteArray(24)
+        val b = buffer(bytes)
+        b.putShort(0, END_ELEMENT.toShort()); b.putShort(2, 16); b.putInt(4, 24)
+        b.putInt(8, 0); b.putInt(12, NONE); b.putInt(16, NONE); b.putInt(20, tagIndex)
+        return bytes
+    }
+
+    private fun matchingElementEnd(chunks: List<Chunk>, start: Int, pool: Pool): Int {
+        val stack = ArrayList<String>()
+        for (index in start until chunks.size) {
+            val chunk = chunks[index]
+            when (chunk.type) {
+                START_ELEMENT -> stack += requireNotNull(pool.text(buffer(chunk.bytes).getInt(20))) { "Unnamed manifest element" }
+                END_ELEMENT -> {
+                    val name = requireNotNull(pool.text(buffer(chunk.bytes).getInt(20))) { "Unnamed manifest end element" }
+                    require(stack.isNotEmpty() && stack.removeAt(stack.lastIndex) == name) { "Malformed manifest element nesting" }
+                    if (stack.isEmpty()) return index
+                }
+            }
+        }
+        throw IllegalArgumentException("Manifest element has no matching end tag")
+    }
+
     data class AdaptiveIconLayer(val element: String, val resourceId: Int)
 
     /** Read resource-backed drawable references from an existing compiled adaptive-icon XML document. */
