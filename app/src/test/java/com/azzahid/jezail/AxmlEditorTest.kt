@@ -46,6 +46,56 @@ class AxmlEditorTest {
         return result
     }
 
+    private fun readIntentFilters(bytes: ByteArray): List<List<Pair<String, Map<String, String>>>> {
+        val parser = AndroidBinXmlParser(ByteBuffer.wrap(bytes))
+        val result = mutableListOf<List<Pair<String, Map<String, String>>>>()
+        var current: MutableList<Pair<String, Map<String, String>>>? = null
+        var event = parser.eventType
+        while (event != AndroidBinXmlParser.EVENT_END_DOCUMENT) {
+            if (event == AndroidBinXmlParser.EVENT_START_ELEMENT) {
+                when (parser.name) {
+                    "intent-filter" -> current = mutableListOf()
+                    "action", "category", "data" -> current?.add(
+                        parser.name to (0 until parser.attributeCount).associate { i ->
+                            parser.getAttributeName(i) to parser.getAttributeStringValue(i)
+                        }
+                    )
+                }
+            } else if (event == AndroidBinXmlParser.EVENT_END_ELEMENT && parser.name == "intent-filter") {
+                current?.let { result += it.toList() }
+                current = null
+            }
+            event = parser.next()
+        }
+        return result
+    }
+
+    @Test fun `intent filters can be appended replaced and removed on an exact component`() {
+        val original = AxmlFixtures.manifestWithIntentFilter()
+        val added = AxmlEditor.setIntentFilter(
+            original, "activity", "example.app.HomeActivity", 1, "add",
+            actions = listOf("android.intent.action.VIEW"),
+            categories = listOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
+            dataRules = listOf(mapOf("scheme" to "https", "host" to "example.org", "pathPrefix" to "/open")),
+        )
+        val afterAdd = readIntentFilters(added.bytes)
+        assertEquals(2, afterAdd.size)
+        assertEquals("android.intent.action.VIEW", afterAdd[1].single { it.first == "action" }.second["name"])
+        assertEquals("example.org", afterAdd[1].single { it.first == "data" }.second["host"])
+        val replaced = AxmlEditor.setIntentFilter(
+            added.bytes, "activity", "example.app.HomeActivity", 0, "replace",
+            actions = listOf("example.action.REPLACED"), categories = listOf("example.category.TEST"),
+            dataRules = emptyList(),
+        )
+        assertEquals("example.action.REPLACED", readIntentFilters(replaced.bytes)[0].single { it.first == "action" }.second["name"])
+        val removed = AxmlEditor.setIntentFilter(
+            replaced.bytes, "activity", "example.app.HomeActivity", 0, "remove",
+            actions = emptyList(), categories = emptyList(), dataRules = emptyList(),
+        )
+        assertEquals(1, readIntentFilters(removed.bytes).size)
+        assertEquals("android.intent.action.VIEW", readIntentFilters(removed.bytes).single().single { it.first == "action" }.second["name"])
+    }
+
     @Test fun `adaptive icon layers resolve only resource-backed drawable references`() {
         val bytes = AxmlFixtures.adaptiveIconWithLayers(0x7f010001, 0x7f010002)
         val layers = AxmlEditor.adaptiveIconLayers(bytes)
