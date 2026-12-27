@@ -1,0 +1,71 @@
+package com.azzahid.jezail.core.data.models
+
+import com.azzahid.jezail.features.managers.AxmlEditor
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Converts native editor values to the existing strict patch-set contract. */
+object ManifestPatchSetGenerator {
+    fun render(expectedManifestSha256: String, draft: ManifestPatchDraft): String {
+        require(expectedManifestSha256.matches(Regex("[a-f0-9]{64}"))) { "The selected manifest fingerprint is invalid" }
+        val operations = buildList<JsonObject> {
+            draft.applicationLabel?.takeIf(String::isNotBlank)?.let {
+                add(manifestString(expectedManifestSha256, "application", "label", it))
+            }
+            draft.versionName?.takeIf(String::isNotBlank)?.let {
+                add(manifestString(expectedManifestSha256, "manifest", "versionName", it))
+            }
+            draft.versionCode?.takeIf(String::isNotBlank)?.let { raw ->
+                val value = raw.toIntOrNull() ?: throw IllegalArgumentException("Version code must be a whole number")
+                require(value >= 0) { "Version code cannot be negative" }
+                add(manifestInt(expectedManifestSha256, "manifest", "versionCode", value))
+            }
+            draft.applicationFlags.toSortedMap().forEach { (attribute, value) ->
+                require(attribute in AxmlEditor.BOOLEAN_ATTRIBUTES) { "Unsupported application flag: $attribute" }
+                add(buildJsonObject {
+                    put("type", "manifestBoolean"); put("path", PatchOp.MANIFEST_PATH)
+                    put("expectedSha256", expectedManifestSha256); put("element", "application")
+                    put("attribute", attribute); put("value", value)
+                })
+            }
+            val addPermissions = draft.permissionsToAdd.map(String::trim).filter(String::isNotEmpty)
+            val removePermissions = draft.permissionsToRemove.map(String::trim).filter(String::isNotEmpty)
+            require(addPermissions.distinct().size == addPermissions.size && removePermissions.distinct().size == removePermissions.size) {
+                "Duplicate permission in the editor"
+            }
+            require(addPermissions.intersect(removePermissions.toSet()).isEmpty()) {
+                "A permission cannot be both added and removed"
+            }
+            (addPermissions.map { it to true } + removePermissions.map { it to false }).forEach { (name, present) ->
+                add(buildJsonObject {
+                    put("type", "manifestPermission"); put("path", PatchOp.MANIFEST_PATH)
+                    put("expectedSha256", expectedManifestSha256); put("name", name); put("present", present)
+                })
+            }
+        }
+        require(operations.isNotEmpty()) { "Choose at least one manifest change" }
+        require(operations.size <= PatchSet.MAX_OPS) { "Too many manifest changes" }
+        val root = buildJsonObject {
+            put("format", PatchBundleReader.FORMAT); put("id", "native-manifest")
+            put("description", "Point-and-click manifest edits generated for the selected APK.")
+            put("ops", JsonArray(operations))
+        }
+        val text = root.toString()
+        PatchBundleReader.read(text.toByteArray(Charsets.UTF_8))
+        return text
+    }
+
+    private fun manifestString(sha: String, element: String, attribute: String, value: String): JsonObject =
+        buildJsonObject {
+            put("type", "manifestString"); put("path", PatchOp.MANIFEST_PATH); put("expectedSha256", sha)
+            put("element", element); put("attribute", attribute); put("value", value)
+        }
+
+    private fun manifestInt(sha: String, element: String, attribute: String, value: Int): JsonObject =
+        buildJsonObject {
+            put("type", "manifestInt"); put("path", PatchOp.MANIFEST_PATH); put("expectedSha256", sha)
+            put("element", element); put("attribute", attribute); put("value", value)
+        }
+}
