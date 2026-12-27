@@ -81,13 +81,13 @@ internal object FridaGadgetConfig {
         val bytes = generate(settings)
         return selected.map { abi ->
             val directory = File(root, "lib/$abi")
-            require(directory.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) { "Invalid Gadget output path" }
+            val rootPath = root.canonicalPath.trimEnd(File.separatorChar) + File.separator
+            require(directory.canonicalPath.startsWith(rootPath)) { "Invalid Gadget output path" }
             require(directory.exists() || directory.mkdirs()) { "Cannot create Gadget ABI directory" }
             val target = File(directory, FILE_NAME)
             val temporary = File(directory, ".$FILE_NAME.tmp")
             try {
                 temporary.writeBytes(bytes)
-                if (target.exists()) require(target.delete()) { "Cannot replace existing Gadget config" }
                 require(temporary.renameTo(target)) { "Cannot finalize Gadget config" }
             } finally {
                 temporary.delete()
