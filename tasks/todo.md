@@ -368,10 +368,10 @@ The earlier capture-suggestion note declined persistent Gadget injection as out 
 
 ### Plan
 - [x] 1. Reconcile the existing patch v1 contract, APK/split ABI evidence, DEX class/method inventory, manifest Application resolution, and patch UI. Preserve v1 semantics.
-- [ ] 2. Acquire Frida Gadget 17.32.3 from the published Rifling release `frida-gadget-v17.32`; pin the four compressed SHA-256 digests, download only selected ABI assets, verify before XZ extraction, verify ELF machine/class, and cache verified extracted libraries. **No bundled fallback**: the approved architecture keeps binaries out of the app repository.
+- [ ] 2. Acquire Frida Gadget 17.32.3 from the published Rifling release `frida-gadget-v17.32`; pin the four compressed SHA-256 digests, download only selected ABI assets, verify before XZ extraction, verify ELF machine/class, and cache verified extracted libraries. **No bundled fallback**: the approved architecture keeps binaries out of the app repository. (Asset map, download/integrity/cache implementation and ELF validation tests are in place; production caller and executed tests remain.)
 - [ ] 3. Wire the UTF-8 JSON `libgadget.config.so` generator into patch preparation for each selected ABI; validate documented Frida options, retain safe loopback defaults, and include config/version/hash data in provenance.
 - [ ] 4. Discover injection candidates from actual DEX method declarations and manifest hierarchy: custom Application attachBaseContext/onCreate first, then discovered ContentProvider/Activity lifecycle methods. Require explicit selection; never silently create/register an Application subclass.
-- [ ] 5. Add backward-compatible patch format v2 class-level and containing-DEX SHA-256 preconditions; retain format v1 behavior exactly.
+- [x] 5. Add backward-compatible patch format v2 class-level and containing-DEX SHA-256 preconditions; retain format v1 behavior exactly. Parser, validation and patch-application checks are implemented; regression tests are added but not yet executed.
 - [ ] 6. Package verified Gadget and generated config under `lib/<abi>/` for selected, evidenced ABIs; require explicit ABI choice if evidence is absent or incomplete.
 - [ ] 7. Add regression tests for download/integrity/cache, ELF validation, config serialization/path placement, ABI selection, hook discovery/selection, v1 compatibility, v2 mismatch behavior, packaging and provenance.
 - [ ] 8. Update documentation, inspect the diff against PR #40's head, run available JVM checks, then leave CI/device checks marked pending until observed.
@@ -381,8 +381,11 @@ The earlier capture-suggestion note declined persistent Gadget injection as out 
 - [x] Added the initial documented-listen config generator and JVM tests for defaults, optional fields, invalid settings, per-ABI paths and explicit ABI selection.
 - [x] Added `docs/frida-gadget.md` with the approved packaging/configuration and injection-selection contract.
 - [x] Published and verified the five release assets at `frida-gadget-v17.32` (four ABI archives plus `SHA256SUMS.txt`); GitHub asset digests match the pinned archive hashes.
-- [ ] The generator is not yet wired into the production patch build; download/cache, injection-point discovery, patch v2, packaging and UI integration remain outstanding.
-- [ ] Tests have not been executed here: Gradle plugin resolution is unavailable in this environment. CI result and device validation are pending.
+- [x] Added release-pinned ABI asset metadata, bounded download, compressed SHA-256 verification, XZ extraction, ELF class/type/machine validation, and a digest-checked private cache in `FridaGadgetAssets`.
+- [x] Added strict patch-set v2 parsing and class + containing-DEX SHA-256 precondition enforcement in `ApkPatcher`; v1 remains the default and keeps its original schema.
+- [x] Added tests for release mapping/ELF validation and v1/v2 parsing plus class/DEX mismatch rejection.
+- [ ] The asset manager and config generator are not yet wired into the production patch build; hook discovery, Gadget packaging, provenance and UI integration remain outstanding.
+- [ ] Tests have not been executed here: Gradle plugin resolution is unavailable in this environment. No CI run is currently available for this branch; device validation is pending.
 
 ### Results review
 The existing patcher supports bounded ZIP entry additions and Smali class replacement, and the static inventory already exposes native-library ABIs, class hierarchy and class-byte fingerprints. The release is published and its four archive digests are verified by GitHub. The app still has no production Gadget acquisition or injection path. No claim is made that Gadget injection is complete; binaries remain release-hosted only, not bundled in the app repository.
