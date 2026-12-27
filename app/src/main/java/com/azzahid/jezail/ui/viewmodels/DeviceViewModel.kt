@@ -87,6 +87,27 @@ class DeviceViewModel : ViewModel() {
         }
     }
 
+    fun setProxy(host: String, port: String) {
+        val p = port.toIntOrNull()
+        if (host.isBlank() || p == null || p !in 1..65535) { _state.update { it.copy(problem = "Enter a host and a port from 1 to 65535.", done = null) }; return }
+        act("Proxy set to $host:$p.", "Could not set the proxy") { DeviceManager.setProxy(host.trim(), p); true }
+    }
+
+    fun clearProxy() = act("Proxy cleared.", "Could not clear the proxy") { DeviceManager.clearProxy(); true }
+
+    fun setDns(primary: String, secondary: String) {
+        if (primary.isBlank()) { _state.update { it.copy(problem = "Enter a primary DNS address.", done = null) }; return }
+        act("DNS set.", "Could not set DNS") { DeviceManager.setDns(primary.trim(), secondary.trim().ifEmpty { null }); true }
+    }
+
+    fun clearDns() = act("DNS cleared.", "Could not clear DNS") { DeviceManager.clearDns(); true }
+
+    /** A system property is changed through the same `setprop` the bridge uses; the key is limited to the characters properties allow. */
+    fun setProperty(key: String, value: String) {
+        if (!key.matches(Regex("[A-Za-z0-9_.-]{1,92}"))) { _state.update { it.copy(problem = "A property name is letters, digits, dots, dashes and underscores.", done = null) }; return }
+        act("Set $key.", "Could not set $key") { DeviceManager.setSystemProperty(key, value) }
+    }
+
     private fun patch(f: (DeviceUiState) -> DeviceUiState) = f
 
     fun clearLogs() = act("Logs cleared.", "Could not clear the logs.") { DeviceManager.clearLogs("all") }

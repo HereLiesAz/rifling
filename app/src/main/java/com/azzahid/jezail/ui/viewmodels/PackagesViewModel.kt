@@ -1,6 +1,9 @@
 package com.azzahid.jezail.ui.viewmodels
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
+import com.azzahid.jezail.JezailApp
+import com.azzahid.jezail.features.managers.DeviceManager
 import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.ui.model.DeviceRows
@@ -48,6 +51,7 @@ class PackagesViewModel : ViewModel() {
                         MyPackageManager.isAppDebuggable(pkg),
                         PackageRows.permissions(MyPackageManager.getAllPermissions(pkg), MyPackageManager.getGrantedPermissions(pkg)),
                         runCatching { DeviceRows.flatten(MyPackageManager.getAppSignatures(pkg)) }.getOrDefault(emptyList()),
+                        DeviceManager.getAppOps(pkg),
                     )
                 }
             }.onSuccess { d -> _state.update { it.copy(detail = d, problem = null) } }
@@ -64,6 +68,35 @@ class PackagesViewModel : ViewModel() {
     fun uninstall(pkg: String) = act("Uninstalled $pkg.", "Could not uninstall $pkg", reload = true, closeDetail = true) { MyPackageManager.tryUninstallApp(pkg) }
     fun grant(pkg: String, permission: String) = act("Granted $permission.", "Could not grant $permission", reopen = pkg) { MyPackageManager.grantPermission(pkg, permission) }
     fun revoke(pkg: String, permission: String) = act("Revoked $permission.", "Could not revoke $permission", reopen = pkg) { MyPackageManager.revokePermission(pkg, permission) }
+
+    fun setAppOp(pkg: String, op: String, mode: String) =
+        act("Set $op to $mode.", "Could not set $op", reopen = pkg) { check(DeviceManager.setAppOp(pkg, op.trim(), mode.trim())) { "The system refused it" } }
+
+    fun resetAppOps(pkg: String) =
+        act("Reset the app ops of $pkg.", "Could not reset the app ops", reopen = pkg) { check(DeviceManager.resetAppOps(pkg)) { "The system refused it" } }
+
+    /** Copies the chosen file into the app's cache and installs it as the bridge's install route does (APK, XAPK or a zip of splits). */
+    fun install(uri: Uri, force: Boolean, grant: Boolean) {
+        if (_state.value.installing) return
+        _state.update { it.copy(installing = true, problem = null, done = null) }
+        viewModelScope.launch {
+            val r = runCatching {
+                withContext(Dispatchers.IO) {
+                    val ctx = JezailApp.appContext
+                    val tmp = java.io.File.createTempFile("install_", ".bin", ctx.cacheDir)
+                    try {
+                        val input = requireNotNull(ctx.contentResolver.openInputStream(uri)) { "The chosen file cannot be read" }
+                        input.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                        MyPackageManager.installAny(tmp, force, grant)
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+            }
+            _state.update { it.copy(installing = false, done = if (r.isSuccess) "Installed." else null, problem = r.exceptionOrNull()?.let { e -> "Could not install: ${e.message ?: e::class.java.simpleName}" }) }
+            if (r.isSuccess) reload()
+        }
+    }
 
     private fun problem(text: String) = _state.update { it.copy(problem = text, done = null) }
 

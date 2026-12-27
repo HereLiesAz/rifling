@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -43,6 +44,18 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
     val fridaState by frida.state.collectAsState()
     val context = LocalContext.current
     val notice = rememberTransientNotice()
+    var pendingDownload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val pickUpload = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) files.upload(uri)
+    }
+    val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val path = pendingDownload
+        pendingDownload = null
+        if (uri != null && path != null) files.download(path, uri)
+    }
+    val pickInstall = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pkgs.install(uri, force = true, grant = false)
+    }
     val pickCert = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { readCapped(it, 64 * 1024 + 1) } }.getOrNull()
@@ -107,18 +120,23 @@ fun DeviceRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
             onClearLogs = vm::clearLogs,
             onKill = vm::kill,
             onSelinux = vm::toggleSelinux,
+            onSetProxy = vm::setProxy, onClearProxy = vm::clearProxy, onSetDns = vm::setDns, onClearDns = vm::clearDns,
+            onSetProperty = vm::setProperty,
             onCopy = { label, text -> copyAndNotify(context, notice, label, text) },
         ),
         fileState,
         FilesActions(
             onGo = files::go, onUp = files::up, onView = files::view, onEdit = files::edit, onSave = files::save,
             onClose = files::close, onMkdir = files::mkdir, onRename = files::rename, onChmod = files::chmod, onDelete = files::delete,
+            onUpload = { pickUpload.launch(arrayOf("*/*")) },
+            onDownload = { path -> pendingDownload = path; saveCopy.launch(path.substringAfterLast('/')) },
         ),
         pkgState,
         PackagesActions(
             onScope = pkgs::setScope, onQuery = pkgs::setQuery, onOpen = pkgs::open, onClose = pkgs::close, onLaunch = pkgs::launch,
             onStop = pkgs::stop, onClearData = pkgs::clearData, onClearCache = pkgs::clearCache, onUninstall = pkgs::uninstall,
             onGrant = pkgs::grant, onRevoke = pkgs::revoke,
+            onInstall = { pickInstall.launch(arrayOf("*/*")) }, onSetAppOp = pkgs::setAppOp, onResetAppOps = pkgs::resetAppOps,
         ),
         dataState,
         AppDataActions(

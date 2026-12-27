@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.ui.components.HoldAction
@@ -33,6 +35,9 @@ data class PackagesActions(
     val onUninstall: (String) -> Unit,
     val onGrant: (String, String) -> Unit,
     val onRevoke: (String, String) -> Unit,
+    val onInstall: () -> Unit = {},
+    val onSetAppOp: (pkg: String, op: String, mode: String) -> Unit = { _, _, _ -> },
+    val onResetAppOps: (String) -> Unit = {},
 )
 
 /** The Packages section: a searchable list, and for the package opened, its actions, permissions and signing certificates. */
@@ -57,6 +62,8 @@ fun LazyListScope.packagesPanel(state: PackagesUiState, actions: PackagesActions
                 else RiflingOffer("Grant", OfferLabels("Grant"), { actions.onGrant(d.packageName, perm) })
             }
         }
+        item { SectionHeader("App ops") }
+        item { AppOpsEditor(d.packageName, d.appOps, actions) }
         item { SectionHeader("Signing certificates") }
         item { RiflingCard { if (d.signatures.isEmpty()) Hint("None readable."); d.signatures.forEach { (k, v) -> KeyValueRow(k, v, mono = true) } } }
         item { SectionHeader("Danger") }
@@ -70,6 +77,7 @@ fun LazyListScope.packagesPanel(state: PackagesUiState, actions: PackagesActions
         }
         return
     }
+    item { RiflingOffer(if (state.installing) "Installing…" else "Install an APK, XAPK or split zip", OfferLabels("Choose"), actions.onInstall, blocked = state.installing) }
     item {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PackageScope.entries.forEach { s ->
@@ -84,5 +92,20 @@ fun LazyListScope.packagesPanel(state: PackagesUiState, actions: PackagesActions
             KeyValueRow(p.name, if (p.running) "running" else "", modifier = Modifier)
             Hint(p.packageName)
         }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun AppOpsEditor(pkg: String, ops: List<String>, actions: PackagesActions) {
+    var op by androidx.compose.runtime.saveable.rememberSaveable(pkg) { androidx.compose.runtime.mutableStateOf("") }
+    var mode by androidx.compose.runtime.saveable.rememberSaveable(pkg) { androidx.compose.runtime.mutableStateOf("") }
+    RiflingCard {
+        if (ops.isEmpty()) Hint("No app ops reported.")
+        ops.forEach { com.azzahid.jezail.ui.components.MonoText(it, style = RiflingType.Caption) }
+        ConveyField(value = op, onValueChange = { op = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(64) }, label = "Operation (for example CAMERA)")
+        ConveyField(value = mode, onValueChange = { mode = it.filter(Char::isLetter).take(12) }, label = "Mode (allow, ignore, deny, default, foreground)")
+        if (op.isNotBlank() && mode.isNotBlank()) RiflingOffer("Set $op to $mode", OfferLabels("Set"), { actions.onSetAppOp(pkg, op, mode) })
+        Hint("Resetting returns every operation of this package to the system default.")
+        HoldAction("Hold to reset app ops", "Reset app ops of $pkg", { actions.onResetAppOps(pkg) })
     }
 }
