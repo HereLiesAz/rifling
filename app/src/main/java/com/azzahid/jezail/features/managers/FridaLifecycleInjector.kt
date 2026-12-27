@@ -106,7 +106,26 @@ internal object FridaLifecycleInjector {
                 classHooks.forEach { hook -> injectMethod(lines, className, parent, hook.kind) }
                 PatchOp.SmaliClassPatch("classes.dex", ApkPatcher.sha256(dex), className, true, lines.joinToString("\n", postfix = "\n"))
             }
-            return DexSmali.apply(dex, operations).bytes
+            val patched = DexSmali.apply(dex, operations).bytes
+            val output = DexBackedDexFile(Opcodes.forApi(api), patched)
+            hooks.forEach { hook ->
+                val parameterCount = when (hook.kind) {
+                    FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT, FridaLifecycleHook.Kind.ACTIVITY_ON_CREATE -> 1
+                    else -> 0
+                }
+                val method = output.classes.single { it.type == hook.classDescriptor }.methods
+                    .single { it.name == hook.kind.methodName && it.parameterTypes.size == parameterCount }
+                val opcodes = method.implementation?.instructions?.map { it.opcode.name }.orEmpty()
+                require("CONST_STRING" in opcodes && "INVOKE_STATIC" in opcodes) {
+                    "The assembled ${hook.kind.name} hook is missing its Gadget load sequence"
+                }
+                val superIndex = opcodes.indexOfFirst { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" }
+                require(superIndex >= 0) { "The assembled ${hook.kind.name} hook is missing its superclass lifecycle call" }
+                if (hook.kind.returnType == "Z") require(opcodes.getOrNull(superIndex + 1) == "MOVE_RESULT") {
+                    "The assembled ${hook.kind.name} hook does not capture the superclass boolean immediately"
+                }
+            }
+            return patched
         } finally { work.deleteRecursively() }
     }
 
