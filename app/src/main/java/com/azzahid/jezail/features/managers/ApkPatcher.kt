@@ -310,7 +310,7 @@ internal object ApkPatcher {
                 }
                 for (op in patch.ops.filterIsInstance<PatchOp.AddEntry>().sortedBy { it.path }) {
                     val content = contents.getValue(op.contentId)
-                    write(zos, counting, op.path, content, ZipEntry.DEFLATED)
+                    write(zos, counting, op.path, content, if (op.path.endsWith(".so")) ZipEntry.STORED else ZipEntry.DEFLATED)
                     applied += AppliedPatch("add", op.path, null, sha256(content))
                 }
             }
@@ -322,6 +322,7 @@ internal object ApkPatcher {
         val builder = ApkSigner.Builder(listOf(signer))
             .setInputApk(staged).setOutputApk(output)
             .setV1SigningEnabled(true).setV2SigningEnabled(true).setV3SigningEnabled(true)
+            .setAlignmentPreserved(true).setLibraryPageAlignmentBytes(16 * 1024)
         if (minSdk != null) builder.setMinSdkVersion(minSdk)
         builder.build().sign()
     }
