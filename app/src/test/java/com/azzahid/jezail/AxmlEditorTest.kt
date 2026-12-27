@@ -109,12 +109,14 @@ class AxmlEditorTest {
             original, "activity", "example.app.HomeActivity", 1, "add",
             actions = listOf("android.intent.action.VIEW"),
             categories = listOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
-            dataRules = listOf(mapOf("scheme" to "https", "host" to "example.org", "pathPrefix" to "/open")),
+            dataRules = listOf(mapOf("scheme" to "https", "host" to "example.org", "pathPrefix" to "/open", "schemeSpecificPart" to "user@host", "pathAdvancedPattern" to "/v[0-9]+", "pathSuffix" to ".json", "sspSuffix" to "tail")),
         )
         val afterAdd = readIntentFilters(added.bytes)
         assertEquals(2, afterAdd.size)
         assertEquals("android.intent.action.VIEW", afterAdd[1].single { it.first == "action" }.second["name"])
         assertEquals("example.org", afterAdd[1].single { it.first == "data" }.second["host"])
+        assertEquals("/v[0-9]+", afterAdd[1].single { it.first == "data" }.second["pathAdvancedPattern"])
+        assertEquals("user@host", afterAdd[1].single { it.first == "data" }.second["schemeSpecificPart"])
         val replaced = AxmlEditor.setIntentFilter(
             added.bytes, "activity", "example.app.HomeActivity", 0, "replace",
             actions = listOf("example.action.REPLACED"), categories = listOf("example.category.TEST"),
