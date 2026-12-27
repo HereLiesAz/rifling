@@ -10,6 +10,8 @@ import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.models.CallDiscovery
 import com.azzahid.jezail.core.data.models.PatchBundleReader
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
+import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
 import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
@@ -28,6 +30,7 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
+import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.PatchTaskKind
 import com.azzahid.jezail.ui.model.PatchTaskUi
 import com.azzahid.jezail.ui.model.UiMessage
@@ -240,6 +243,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
                 gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
                 resourceCandidates = runCatching { ResourcePatchSetGenerator.discover(target) }.getOrDefault(emptyList()),
+                manifestComponents = runCatching { ManifestComponentPatchSetGenerator.discover(target).map { ManifestComponentUi(it.type, it.name, it.enabled) } }.getOrDefault(emptyList()),
             )
         }
     }
@@ -265,6 +269,23 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     }
 
 
+
+    /** Creates hash-bound enabled-state operations for exact existing manifest component declarations. */
+    fun generateManifestComponentPatchSet(changes: List<ManifestComponentEnabledDraft>): Boolean = run("Could not generate the component patch set", task = PatchTaskKind.PatchSet) {
+        val input = apk ?: throw IllegalStateException(PatchMessages.CHOOSE_FIRST)
+        val text = ManifestComponentPatchSetGenerator.render(input, changes)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val bundle = PatchBundleReader.read(bytes)
+        discardBuild()
+        bundleBytes = bytes
+        _state.update {
+            it.copy(
+                bundle = PatchSetUi(bundle.patchSet.id, bundle.patchSet.ops.size, bundle.patchSet.description),
+                bundleError = null, bundleText = text,
+                notice = notice(UiMessage.Kind.Done, "Generated ${bundle.patchSet.ops.size} component operation(s). Review the patch set before building."),
+            )
+        }
+    }
 
     /** Creates a hash-bound replacement for one existing PNG/WebP drawable or mipmap resource. */
     fun generateResourceReplacement(path: String, uri: Uri): Boolean = run("Could not prepare the resource replacement", task = PatchTaskKind.PatchSet) {
