@@ -454,3 +454,16 @@ The native editor handles one existing raster resource per generated patch set. 
 
 ### Results review
 The native manifest form now emits supported SDK integer and application metadata operations. SDK cross-field ordering is checked when the relevant values are both supplied. Existing AxmlEditor remains the only writer; no new manifest rewrite path was added. CI and device verification are not claimed.
+
+
+## PR #41 review findings (2026-12-27)
+
+- [x] Keep the exact generated raster-resource target visible in the patch-set summary description.
+- [x] Fully decode original and replacement raster data before generating a patch, with a 16-megapixel input cap and sampled 4-megapixel decode budget.
+- [x] Discover valid locale-qualified resource folders, including region casing and BCP-47 `b+` qualifiers.
+- [x] Add regression coverage for locale-qualified discovery and target-path preview.
+- [ ] Run JVM tests, lint, debug/release builds and inspect CI results.
+
+### Results review
+
+The resource patch description now names the exact archive path, so changing the selector cannot hide which resource the generated operation targets. Image validation now performs a real BitmapFactory decode after bounded header inspection; decoded bitmaps are recycled immediately. Locale path matching permits uppercase and plus characters without relaxing the filename or resource-directory constraints. Tests are authored; CI execution is pending.

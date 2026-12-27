@@ -57,6 +57,8 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     val state: StateFlow<PatchWorkspaceState> = _state.asStateFlow()
 
     private val scratch = File(application.cacheDir, "patch-workspace")
+    private val MAX_RESOURCE_PIXELS = 16_000_000L
+    private val MAX_RESOURCE_DECODE_PIXELS = 4_000_000L
     /** The built APK and its provenance; survives process death, unlike [scratch]. */
     private val resultDir = File(application.noBackupFilesDir, "patch-result")
     // Written by the step that is running (on IO), read by the next one: volatile, since steps never overlap.
@@ -276,10 +278,30 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         }
         require(replacement.isNotEmpty()) { "The replacement image is empty" }
         fun dimensions(bytes: ByteArray): Triple<Int, Int, String?> {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            require(options.outWidth > 0 && options.outHeight > 0) { "The selected file is not a supported raster image" }
-            return Triple(options.outWidth, options.outHeight, options.outMimeType)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected file is not a supported raster image" }
+            require(bounds.outWidth.toLong() * bounds.outHeight <= MAX_RESOURCE_PIXELS) {
+                "The selected image exceeds the 16-megapixel safety limit"
+            }
+            var sampleSize = 1
+            while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > MAX_RESOURCE_DECODE_PIXELS) {
+                sampleSize *= 2
+            }
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+                ?: throw IllegalArgumentException("The selected image is truncated or cannot be fully decoded")
+            try {
+                require(decoded.width > 0 && decoded.height > 0) {
+                    "The selected image is truncated or cannot be fully decoded"
+                }
+            } finally {
+                decoded.recycle()
+            }
+            return Triple(bounds.outWidth, bounds.outHeight, bounds.outMimeType)
         }
         val before = dimensions(original)
         val after = dimensions(replacement)

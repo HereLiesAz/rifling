@@ -61,3 +61,9 @@ Patterns that cost time once. Review at session start.
 ## Resource replacement
 - A ZIP entry replacement is not a complete Android resource editor. Restrict the first native UI to existing raster entries with unique archive paths, same image format and identical dimensions; keep resource-table, XML and density-family editing explicitly separate.
 - Hash the original uncompressed ZIP entry and re-check it in the patch engine immediately before replacement. Never trust a path or fingerprint supplied by UI state alone.
+
+
+## Raster resource validation
+- `inJustDecodeBounds` validates headers only. Before accepting user-supplied image bytes, perform a real decode after enforcing compressed-byte and pixel-count limits; cap decoded pixel memory with `inSampleSize`, use a lower-memory config, and recycle each bitmap before decoding the next.
+- Keep the exact archive path in the generated patch-set description. A generic operation count is not enough when the UI selector can change after generation.
+- Android resource folder qualifiers are not ASCII lowercase only: region subtags may be uppercase and BCP-47 qualifiers use `+`. Keep path matching constrained to known resource folder prefixes and safe raster filenames.

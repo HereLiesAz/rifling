@@ -16,7 +16,7 @@ object ResourcePatchSetGenerator {
     const val MAX_RESOURCE_BYTES = 8 * 1024 * 1024
     private const val MAX_RESOURCE_CHOICES = 2_000
     private const val MAX_APK_ENTRIES = 10_000
-    private val RESOURCE_PATH = Regex("res/(?:mipmap|drawable)(?:-[a-z0-9-]+)?/[a-z0-9_]+\\.(?:png|webp)")
+    private val RESOURCE_PATH = Regex("res/(?:mipmap|drawable)(?:-[A-Za-z0-9+-]+)?/[a-z0-9_]+\\.(?:png|webp)")
 
     /** Existing raster resources only. Duplicate ZIP names are excluded rather than resolved ambiguously. */
     fun discover(apk: File): List<String> = ZipFile(apk).use { zip ->
@@ -73,7 +73,7 @@ object ResourcePatchSetGenerator {
         val root = buildJsonObject {
             put("format", PatchBundleReader.FORMAT)
             put("id", "native-resource")
-            put("description", "Raster resource replacement generated for the selected APK.")
+            put("description", "Raster resource replacement for $path.")
             put("ops", JsonArray(listOf(buildJsonObject {
                 put("type", "replace"); put("path", path)
                 put("expectedSha256", expectedOriginalSha256); put("content", Base64.encode(replacement))
