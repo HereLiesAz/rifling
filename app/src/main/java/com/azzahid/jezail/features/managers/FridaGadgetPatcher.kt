@@ -25,12 +25,24 @@ internal object FridaGadgetPatcher {
     private val dexPath = Regex("classes(?:[2-9]|[1-9][0-9]+)?\\.dex")
     private val abiPath = Regex("lib/([A-Za-z0-9_-]+)/[^/]+\\.so")
 
+    fun prepare(apk: File, bundle: PatchBundle, request: FridaGadgetRequest): PatchBundle =
+        prepareInternal(apk, bundle, request) { abi, report ->
+            FridaGadgetAssets.acquire(abi, request.cacheRoot, report)
+        }
+
+    /** Test seam for exercising packaging without a network download. */
     fun prepare(
         apk: File,
         bundle: PatchBundle,
         request: FridaGadgetRequest,
-        acquire: ((String, (String, Float?) -> Unit) -> File)? = null,
+        acquire: (String) -> File,
+    ): PatchBundle = prepareInternal(apk, bundle, request) { abi, _ -> acquire(abi) }
 
+    private fun prepareInternal(
+        apk: File,
+        bundle: PatchBundle,
+        request: FridaGadgetRequest,
+        acquire: (String, (String, Float?) -> Unit) -> File,
     ): PatchBundle {
         require(request.applicationClass.isNotBlank()) { "Select the manifest-declared Application class as the Gadget hook" }
         require(request.abis.isNotEmpty()) { "Select at least one target ABI for Gadget" }
@@ -108,7 +120,7 @@ internal object FridaGadgetPatcher {
             val report: (String, Float?) -> Unit = { label, fraction ->
                 request.onProgress(label, fraction?.let { (index + it.coerceIn(0f, 1f)) / selectedAbis.size })
             }
-            val library = acquire?.invoke(abi, report) ?: FridaGadgetAssets.acquire(abi, request.cacheRoot, report)
+            val library = acquire(abi, report)
             require(library.isFile && library.length() in 20..(128L * 1024 * 1024)) {
                 "Verified Gadget library is unavailable for $abi"
             }
