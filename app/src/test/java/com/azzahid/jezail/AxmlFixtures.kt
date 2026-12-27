@@ -153,6 +153,24 @@ internal object AxmlFixtures {
         return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
     }
 
+    /** Binary adaptive-icon XML with resource-backed background and foreground layers. */
+    fun adaptiveIconWithLayers(backgroundResourceId: Int, foregroundResourceId: Int): ByteArray {
+        val strings = listOf("drawable", "android", ns, "adaptive-icon", "background", "foreground")
+        val body = Out()
+        body.bytes(pool(strings))
+        body.bytes(map(listOf(0x01010119)))
+        body.bytes(node(0x100) { u32(1); u32(2) })
+        body.bytes(startElement(3))
+        body.bytes(startElement(4, attr(2, 0, -1, 0x01, backgroundResourceId)))
+        body.bytes(endElement(4))
+        body.bytes(startElement(5, attr(2, 0, -1, 0x01, foregroundResourceId)))
+        body.bytes(endElement(5))
+        body.bytes(endElement(3))
+        body.bytes(node(0x101) { u32(1); u32(2) })
+        val all = body.toByteArray()
+        return Out().apply { u16(3); u16(8); u32(8 + all.size); bytes(all) }.toByteArray()
+    }
+
     const val VERSION_CODE_ID = 0x0101021b
     const val MIN_SDK_ID = 0x0101020c
 
