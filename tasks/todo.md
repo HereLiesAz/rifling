@@ -399,10 +399,11 @@ The production patch path now downloads only selected pinned release assets, ver
 - [x] Validate Activity and ContentProvider targets against compiled manifest declarations, including activity-alias targetActivity.
 - [x] Add regression coverage for indirect Application inheritance, cross-DEX resolution, discovery and all six hook types.
 - [x] Replace manual Activity/ContentProvider class entry with a candidate picker backed by lifecycle discovery. Candidates come from the selected APK's manifest and complete DEX inventory.
+- [x] Document the six hooks, candidate discovery, indirect/multidex inheritance, safe-injection limits, ABI and permission requirements, controller connection steps, and outstanding verification.
 - [ ] Add regression coverage for existing ContentProvider return-register preservation and multiple hooks on one class. Tests are now authored; execution remains pending CI.
 - [ ] Run JVM/Gradle tests in CI and fix any compile or behavioral failures.
 - [ ] Validate on-device startup behavior for all six lifecycle hooks and confirm Gadget is loaded once per process.
-- Status: candidate discovery and the picker are implemented on main. Code-side test execution is pending CI. Device startup, controller attachment, per-process single-load behavior, APK signing/alignment on target devices, and compatibility with real applications remain unverified and are assigned to owner device checks.
+- Status: candidate discovery and the picker are implemented on main. Code-side test execution is pending CI. Device startup, controller attachment, per-process single-load behavior, APK signing/alignment on target devices, and compatibility with real applications remain unverified and are assigned to owner device checks. Documentation: `docs/frida-gadget.md` is the operator guide and is linked from the README APK patching section.
 
 
 ## Native point-and-click APK patch catalog (approved 2026-12-27)
