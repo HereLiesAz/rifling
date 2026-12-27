@@ -38,6 +38,8 @@ data class PackagesActions(
     val onInstall: () -> Unit = {},
     val onSetAppOp: (pkg: String, op: String, mode: String) -> Unit = { _, _, _ -> },
     val onResetAppOps: (String) -> Unit = {},
+    val onSaveApk: (String) -> Unit = {},
+    val onBackup: (String) -> Unit = {},
 )
 
 /** The Packages section: a searchable list, and for the package opened, its actions, permissions and signing certificates. */
@@ -50,6 +52,8 @@ fun LazyListScope.packagesPanel(state: PackagesUiState, actions: PackagesActions
                 KeyValueRow("Debuggable", if (d.debuggable) "yes" else "no")
                 RiflingOffer("Launch", OfferLabels("Launch"), { actions.onLaunch(d.packageName) })
                 RiflingOffer("Force stop", OfferLabels("Stop"), { actions.onStop(d.packageName) })
+                RiflingOffer("Save the APK", OfferLabels("Save"), { actions.onSaveApk(d.packageName) })
+                RiflingOffer("Back up (APKs, data, manifest)", OfferLabels("Back up"), { actions.onBackup(d.packageName) })
                 RiflingOffer("Back to the list", OfferLabels("Back"), actions.onClose)
             }
         }

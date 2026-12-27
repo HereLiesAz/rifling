@@ -69,6 +69,25 @@ class PackagesViewModel : ViewModel() {
     fun grant(pkg: String, permission: String) = act("Granted $permission.", "Could not grant $permission", reopen = pkg) { MyPackageManager.grantPermission(pkg, permission) }
     fun revoke(pkg: String, permission: String) = act("Revoked $permission.", "Could not revoke $permission", reopen = pkg) { MyPackageManager.revokePermission(pkg, permission) }
 
+    /** Saves the package's APK (or a zip of its splits) or a full backup (APKs, data tarball, manifest) to the chosen document. */
+    fun export(pkg: String, backup: Boolean, uri: Uri) {
+        viewModelScope.launch {
+            _state.update { it.copy(installing = true, problem = null, done = null) }
+            val r = runCatching {
+                withContext(Dispatchers.IO) {
+                    val (file, _) = if (backup) com.azzahid.jezail.features.managers.PackageExport.backup(pkg) else com.azzahid.jezail.features.managers.PackageExport.apks(pkg)
+                    try {
+                        val out = requireNotNull(JezailApp.appContext.contentResolver.openOutputStream(uri)) { "The destination cannot be written" }
+                        file.inputStream().use { i -> out.use { o -> i.copyTo(o) } }
+                    } finally {
+                        file.delete()
+                    }
+                }
+            }
+            _state.update { it.copy(installing = false, done = if (r.isSuccess) "Saved." else null, problem = r.exceptionOrNull()?.let { e -> "Could not save: ${e.message ?: e::class.java.simpleName}" }) }
+        }
+    }
+
     fun setAppOp(pkg: String, op: String, mode: String) =
         act("Set $op to $mode.", "Could not set $op", reopen = pkg) { check(DeviceManager.setAppOp(pkg, op.trim(), mode.trim())) { "The system refused it" } }
 

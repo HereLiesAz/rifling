@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -24,11 +25,44 @@ class DeviceViewModel : ViewModel() {
     val state: StateFlow<DeviceUiState> = _state
 
     fun select(section: DeviceSection) {
+        if (section != DeviceSection.Logs) stopLive()
         _state.update { it.copy(section = section, problem = null, done = null) }
         refresh()
     }
 
-    fun setBuffer(buffer: LogBuffer) { _state.update { it.copy(buffer = buffer) }; refresh() }
+    fun setBuffer(buffer: LogBuffer) { stopLive(); _state.update { it.copy(buffer = buffer) }; refresh() }
+
+    private var liveJob: kotlinx.coroutines.Job? = null
+    private var liveProcess: Process? = null
+
+    /** Streams the selected buffer as the bridge's `/api/device/logs/live` socket does, keeping the newest [com.azzahid.jezail.ui.model.LiveLog.MAX_LINES] lines. */
+    fun startLive() {
+        if (liveJob?.isActive == true) return
+        val s = _state.value
+        val name = s.buffer.name.lowercase()
+        _state.update { it.copy(live = true, lines = emptyList(), problem = null) }
+        liveJob = viewModelScope.launch(Dispatchers.IO) {
+            val proc = runCatching { DeviceManager.startLogcatProcess(name, s.filter.ifBlank { null }) }
+            proc.onFailure { e -> _state.update { it.copy(live = false, problem = "Could not stream the log: ${e.message ?: e::class.java.simpleName}") } }
+            proc.onSuccess { p ->
+                liveProcess = p
+                try {
+                    p.inputStream.bufferedReader().useLines { seq ->
+                        for (line in seq) {
+                            if (!kotlinx.coroutines.currentCoroutineContext().isActive) break
+                            _state.update { it.copy(lines = com.azzahid.jezail.ui.model.LiveLog.append(it.lines, line)) }
+                        }
+                    }
+                } finally {
+                    p.destroy()
+                    _state.update { it.copy(live = false) }
+                }
+            }
+        }
+    }
+
+    fun stopLive() { liveProcess?.destroy(); liveProcess = null; liveJob?.cancel(); liveJob = null; _state.update { it.copy(live = false) } }
+    override fun onCleared() { stopLive() }
     fun setFilter(text: String) { _state.update { it.copy(filter = text.take(80)) } }
 
     fun refresh() {
@@ -71,7 +105,7 @@ class DeviceViewModel : ViewModel() {
             }
             patch { it.copy(lines = lines) }
         }
-        DeviceSection.Files, DeviceSection.Packages, DeviceSection.AppData, DeviceSection.Certs, DeviceSection.Controls, DeviceSection.Frida -> patch { it }
+        DeviceSection.Files, DeviceSection.Packages, DeviceSection.AppData, DeviceSection.Certs, DeviceSection.Controls, DeviceSection.Frida, DeviceSection.Mirror, DeviceSection.Terminal -> patch { it }
         DeviceSection.Processes -> {
             val rows = DeviceRows.processes(DeviceManager.getRunningProcesses())
             patch { it.copy(processes = rows) }

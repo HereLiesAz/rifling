@@ -92,6 +92,36 @@ class FilesViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Saves a folder as a zip to the chosen document, as the bridge's download route does. The folder is copied out first and refused
+     * above [MAX_FOLDER_BYTES], so a huge tree cannot fill the phone.
+     */
+    fun downloadFolder(path: String, uri: Uri) = run("Saved ${path.substringAfterLast('/')}.zip.", "Could not save $path") {
+        val ctx = JezailApp.appContext
+        val tmp = java.io.File(ctx.cacheDir, "folder_${System.nanoTime()}").also { it.mkdirs() }
+        try {
+            withRootFSFile(path) { src ->
+                require(src.isDirectory) { "Not a folder" }
+                val total = src.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                require(total <= MAX_FOLDER_BYTES) { "The folder is ${total / (1024 * 1024)} MiB; the limit is ${MAX_FOLDER_BYTES / (1024 * 1024)} MiB" }
+                src.copyRecursively(java.io.File(tmp, "x"), overwrite = true)
+            }
+            val out = requireNotNull(ctx.contentResolver.openOutputStream(uri)) { "The destination cannot be written" }
+            java.util.zip.ZipOutputStream(out.buffered()).use { zos ->
+                val root = java.io.File(tmp, "x")
+                root.walkTopDown().filter { it.isFile }.forEach { f ->
+                    zos.putNextEntry(java.util.zip.ZipEntry(f.relativeTo(root).path))
+                    f.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    private companion object { const val MAX_FOLDER_BYTES = 512L * 1024 * 1024 }
+
     private fun problem(text: String) = _state.update { it.copy(problem = text, done = null) }
 
     private fun run(ok: String, bad: String, reload: Boolean = false, block: suspend () -> Unit) {

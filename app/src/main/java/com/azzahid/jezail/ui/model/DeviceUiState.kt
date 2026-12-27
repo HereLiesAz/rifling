@@ -10,6 +10,8 @@ enum class DeviceSection(val label: String) {
     Certs("Certs"),
     Controls("Controls"),
     Frida("Frida"),
+    Mirror("Mirror"),
+    Terminal("Terminal"),
     Processes("Processes"),
     System("System"),
 }
@@ -36,6 +38,7 @@ data class DeviceUiState(
     val buffer: LogBuffer = LogBuffer.Main,
     val filter: String = "",
     val lines: List<String> = emptyList(),
+    val live: Boolean = false,
     val processes: List<ProcessRow> = emptyList(),
     val problem: String? = null,
     val done: String? = null,
@@ -194,6 +197,7 @@ enum class IntentKind(val label: String, val command: String) {
 
 data class ControlsUiState(
     val text: String = "",
+    val keycode: String = "",
     val clipboard: String = "",
     val kind: IntentKind = IntentKind.Activity,
     val action: String = "",
@@ -228,3 +232,45 @@ data class FridaUiState(
     val problem: String? = null,
     val done: String? = null,
 )
+
+/** The live screen: the latest JPEG frame, and how it is captured. */
+data class MirrorUiState(
+    val running: Boolean = false,
+    val frame: ByteArray? = null,
+    val frames: Int = 0,
+    val quality: Int = 50,
+    val scale: Float = 0.5f,
+    val problem: String? = null,
+) {
+    override fun equals(other: Any?) = other is MirrorUiState && running == other.running && frames == other.frames && quality == other.quality && scale == other.scale && problem == other.problem
+    override fun hashCode() = frames * 31 + quality
+}
+
+/** The root shell: what it has printed (bounded), the command being typed, and whether the shell is open. */
+data class TerminalUiState(
+    val open: Boolean = false,
+    val output: String = "",
+    val command: String = "",
+    val cwd: String = "",
+    val problem: String? = null,
+)
+
+object LiveLog {
+    const val MAX_LINES = 500
+
+    /** Keeps the newest [MAX_LINES]: a live stream never grows without bound. */
+    fun append(lines: List<String>, line: String): List<String> = (lines + line).takeLast(MAX_LINES)
+}
+
+object TerminalText {
+    const val MAX_CHARS = 30_000
+    const val MARKER = "__RIFLING_PWD__"
+
+    /** Appends shell output, drops what exceeds the cap from the front, and pulls the working-directory marker out of the text. */
+    fun append(output: String, chunk: String): Pair<String, String?> {
+        val re = Regex(Regex.escape(MARKER) + "(.*?)" + Regex.escape(MARKER))
+        val cwd = re.findAll(chunk).lastOrNull()?.groupValues?.get(1)
+        val clean = re.replace(chunk, "")
+        return (output + clean).takeLast(MAX_CHARS) to cwd
+    }
+}

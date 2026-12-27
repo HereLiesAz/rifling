@@ -37,6 +37,12 @@ class ControlsViewModel : ViewModel() {
         act("Pressed $name.", "Could not press $name", press)
     }
 
+    fun sendKeycode() {
+        val code = _state.value.keycode.toIntOrNull()
+        if (code == null || code !in 0..400) { _state.update { it.copy(problem = "A key code is a number from 0 to 400.", done = null) }; return }
+        act("Sent key code $code.", "Could not send key code $code") { DeviceManager.sendKeyCode(code) }
+    }
+
     fun type() { val t = _state.value.text; if (t.isNotEmpty()) act("Typed ${t.length} characters.", "Could not type the text") { DeviceManager.inputText(t) } }
 
     fun readClipboard() {

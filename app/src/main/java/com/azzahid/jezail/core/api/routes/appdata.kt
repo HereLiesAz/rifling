@@ -144,29 +144,7 @@ fun Route.appDataRoutes() {
                 val key = call.parameters.getOrFail("key")
                 val value = call.receiveText()
                 val type = call.request.queryParameters["type"] ?: "string"
-                val path = "/data/data/${sanitize(pkg).trim('\'')}/shared_prefs/$name"
-
-                val newEntry = when (type) {
-                    "int" -> """<int name="$key" value="$value" />"""
-                    "long" -> """<long name="$key" value="$value" />"""
-                    "float" -> """<float name="$key" value="$value" />"""
-                    "boolean" -> """<boolean name="$key" value="$value" />"""
-                    else -> """<string name="$key">$value</string>"""
-                }
-
-                val readResult = shellExec("cat ${sanitize(path)}")
-                require(readResult.isSuccess) { "Failed to read preferences file" }
-                val xml = readResult.out.joinToString("\n")
-
-                val keyPattern = """<(string|int|long|float|boolean)\s+name="${key.replace(".", "\\.")}"[^>]*(?:>.*?</\1>|/>)\n?"""
-                val updatedXml = if (Regex(keyPattern).containsMatchIn(xml)) {
-                    xml.replace(Regex(keyPattern), newEntry)
-                } else {
-                    xml.replace("</map>", "    $newEntry\n</map>")
-                }
-
-                val writeResult = shellExec("echo ${sanitize(updatedXml)} > ${sanitize(path)}")
-                require(writeResult.isSuccess) { "Failed to write preferences file" }
+                com.azzahid.jezail.features.managers.AppDataManager.putPref(pkg, name, key, value, type)
                 call.respond(Success("Updated"))
             }
 

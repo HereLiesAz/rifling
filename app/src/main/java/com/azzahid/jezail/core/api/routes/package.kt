@@ -177,7 +177,7 @@ fun Route.packageRoutes() {
                 }
             }
         }) {
-            val pkg = call.parameters.getOrFail("package")
+            val pkg = validatePackage(call.parameters.getOrFail("package"))
             val manifest = MyPackageManager.getBackupManifest(pkg)
             val apkPaths = MyPackageManager.getApkPaths(pkg)
 

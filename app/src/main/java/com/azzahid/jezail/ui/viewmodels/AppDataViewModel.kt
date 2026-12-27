@@ -48,6 +48,16 @@ class AppDataViewModel : ViewModel() {
         }
     }
 
+    fun putPref(key: String, value: String, type: String) {
+        val s = _state.value
+        val name = s.prefsOpen ?: return
+        run("Could not set $key") {
+            AppDataManager.putPref(s.pkg, name, key.trim(), value, type)
+            val map = AppDataManager.prefs(s.pkg, name)
+            _state.update { it.copy(done = "Set $key.", prefs = map.map { (k, v) -> k to (v?.toString() ?: "—") }.sortedBy { p -> p.first }) }
+        }
+    }
+
     fun openDb(name: String) = run("Could not open $name") {
         val tables = AppDataManager.tables(_state.value.pkg, name)
         _state.update { it.copy(dbOpen = name, tables = tables, schema = "", result = "") }
