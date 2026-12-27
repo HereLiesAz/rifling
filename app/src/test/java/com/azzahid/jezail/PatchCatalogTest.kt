@@ -156,6 +156,34 @@ class PatchCatalogTest {
         }
     }
 
+    @Test fun `density variants are grouped and replaced as one strict multi-entry patch`() {
+        val apk = Files.createTempFile("density-family", ".apk").toFile()
+        val originals = mapOf(
+            "res/mipmap-mdpi/ic_launcher.png" to byteArrayOf(1, 2, 3),
+            "res/mipmap-xhdpi/ic_launcher.png" to byteArrayOf(4, 5, 6),
+            "res/mipmap-xxhdpi/ic_launcher.png" to byteArrayOf(7, 8, 9),
+        )
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                originals.forEach { (path, bytes) ->
+                    zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
+                }
+            }
+            val family = ResourcePatchSetGenerator.discoverDensityFamilies(apk).single()
+            assertEquals(3, family.paths.size)
+            val replacements = family.paths.associateWith { path -> "replacement:$path".toByteArray() }
+            val bundle = PatchBundleReader.read(ResourcePatchSetGenerator.renderDensityFamily(apk, replacements).toByteArray())
+            assertEquals(3, bundle.patchSet.ops.size)
+            assertEquals(replacements.keys, bundle.patchSet.ops.map { it.path }.toSet())
+            replacements.forEach { (path, bytes) -> assertTrue(bundle.contents.values.any { it.contentEquals(bytes) }) }
+            assertThrows(IllegalArgumentException::class.java) {
+                ResourcePatchSetGenerator.renderDensityFamily(apk, replacements - family.paths.first())
+            }
+        } finally {
+            apk.delete()
+        }
+    }
+
     @Test fun `manifest fingerprint hashes the exact bounded zip entry bytes`() {
         val apk = Files.createTempFile("manifest-fingerprint", ".apk").toFile()
         val manifest = byteArrayOf(1, 2, 3, 4, 5)
