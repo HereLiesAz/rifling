@@ -127,6 +127,19 @@ shaded by depth only) above the existing text outline, both behind the same reve
 the tree first (depth, children per row, a minimum share of the total), folding anything cut into one grey remainder bar
 of the same combined width, so the drawn view never lays out an unbounded tree and never silently loses width.
 
+## Fixture modules (P5.1, started)
+
+`:fixture-jvm` is a new, minimal Gradle module (plain `kotlin("jvm")`, no Android plugin): two never-obfuscated
+classes (`PlainTarget`, `LinkedTarget`) with a fixed, documented method/field contract, meant as ground truth for a
+future collector fixture test (P3.2-style exact-byte assertions) before anything is run through DEX or R8. Not
+depended on by `:app`. **Important limitation:** this session has no Android SDK or Gradle execution available, so
+only the module's own Kotlin source was verified (compiled and its 3 unit tests run on a standalone JVM harness,
+outside Gradle). Whether `settings.gradle.kts`'s new `include` and the module's `build.gradle.kts` actually resolve
+under a real Gradle sync has not been checked here; that needs CI or a local build.
+
+Explicitly not attempted: `:fixture-native` (would need the NDK/CMake toolchain), an obfuscated R8 variant with a
+mapping file, and Flutter AOT — each needs a toolchain or build step this session cannot run or verify at all, and a
+mistake in any of them risks breaking the whole project's Gradle sync, not just one file.
 ## ScenarioRunner
 
 `ScenarioRunner` (internal) runs a `Scenario` — an ordered list of steps (`Launch`, `SendIntent`, `Wait`, `Assert`)

@@ -21,5 +21,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "rifling"
-include(":app", ":trace-producer")
+include(":app", ":trace-producer", ":fixture-jvm")
  
