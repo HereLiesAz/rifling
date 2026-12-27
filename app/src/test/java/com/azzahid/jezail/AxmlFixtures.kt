@@ -107,18 +107,20 @@ internal object AxmlFixtures {
     /** A compiled manifest with a custom Application, Activity declarations and ContentProvider declarations. */
     fun manifestWithComponents(
         applicationClass: String, activities: List<String>, providers: List<String>,
-        services: List<String> = emptyList(), receivers: List<String> = emptyList(),
+        services: List<String> = emptyList(), receivers: List<String> = emptyList(), activityAliases: List<String> = emptyList(),
     ): ByteArray {
         val activityStart = 13
         val providerStart = activityStart + activities.size
-        val serviceTag = providerStart + providers.size
+        val aliasTag = providerStart + providers.size
+        val serviceTag = aliasTag + 1
         val receiverTag = serviceTag + 1
         val serviceStart = receiverTag + 1
         val receiverStart = serviceStart + services.size
+        val aliasStart = receiverStart + receivers.size
         val strings = listOf(
             "label", "allowBackup", "name", "android", ns, "manifest", "application", "package",
             "example.app", "App", applicationClass, "activity", "provider",
-        ) + activities + providers + listOf("service", "receiver") + services + receivers
+        ) + activities + providers + listOf("activity-alias", "service", "receiver") + services + receivers + activityAliases
         val body = Out()
         body.bytes(pool(strings))
         body.bytes(map(listOf(LABEL_ID, ALLOW_BACKUP_ID, AxmlEditor.NAME_ID)))
@@ -136,6 +138,10 @@ internal object AxmlFixtures {
         services.forEachIndexed { i, _ ->
             body.bytes(startElement(serviceTag, attr(4, 2, serviceStart + i, 3, serviceStart + i)))
             body.bytes(endElement(serviceTag))
+        }
+        activityAliases.forEachIndexed { i, _ ->
+            body.bytes(startElement(aliasTag, attr(4, 2, aliasStart + i, 3, aliasStart + i)))
+            body.bytes(endElement(aliasTag))
         }
         receivers.forEachIndexed { i, _ ->
             body.bytes(startElement(receiverTag, attr(4, 2, receiverStart + i, 3, receiverStart + i)))
