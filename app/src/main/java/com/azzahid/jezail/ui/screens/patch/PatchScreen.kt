@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
+import com.azzahid.jezail.core.data.models.ResourceValueCandidate
 import com.azzahid.jezail.ui.model.ManifestComponentUi
+import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.core.data.models.PatchCatalog
 import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
@@ -71,6 +73,7 @@ data class PatchActions(
     val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
     val onChooseResourceImage: (String) -> Unit = {},
     val onGenerateComponentPatch: (List<ManifestComponentEnabledDraft>) -> Unit = {},
+    val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -119,6 +122,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
         item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
         item { ResourceQuickEditorCard(state.apk?.name, state.resourceCandidates, actions.onChooseResourceImage) }
+        item { ResourceValueQuickEditorCard(state.apk?.selectionId, state.resourceValues, actions.onGenerateResourceValue) }
         item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
         item {
@@ -402,6 +406,51 @@ private fun ManifestComponentQuickEditorCard(
                 blocked = changes.isEmpty(),
                 fullWidth = true,
             )
+        }
+    }
+}
+
+@Composable
+private fun ResourceValueQuickEditorCard(
+    selectionId: String?, candidates: List<ResourceValueUi>,
+    onGenerate: (ResourceValueCandidate, String) -> Unit,
+) {
+    var query by remember(selectionId) { mutableStateOf("") }
+    var selectedKey by remember(selectionId) { mutableStateOf("") }
+    val matches = candidates.filter { it.key.contains(query, ignoreCase = true) }.take(30)
+    val selected = candidates.firstOrNull { it.key == selectedKey } ?: matches.firstOrNull() ?: candidates.firstOrNull()
+    var replacement by remember(selectionId, selected?.key) { mutableStateOf(selected?.value.orEmpty()) }
+    RiflingCard {
+        SectionHeader("Compiled strings and colors")
+        Hint("Edit a literal string or color in resources.arsc. The selected configuration keeps its resource ID and qualifiers; styled strings, references and non-literal colors are excluded.")
+        if (selectionId == null) {
+            Hint("Choose an APK first.")
+        } else if (candidates.isEmpty()) {
+            Hint("No editable literal string or color resource values were found.")
+        } else {
+            KeyValueRow("Discovered values", candidates.size.toString())
+            ConveyField(value = query, onValueChange = { query = it }, label = "Find a string or color resource")
+            matches.forEach { candidate ->
+                TextButton(onClick = { selectedKey = candidate.key }) {
+                    Text(
+                        (if (selected?.key == candidate.key) "● " else "") + candidate.key + " · " + candidate.value.take(64),
+                        style = RiflingType.Caption,
+                    )
+                }
+            }
+            if (matches.isEmpty()) Hint("No resource values match that search.")
+            selected?.let { candidate ->
+                KeyValueRow("Selected", candidate.key)
+                ConveyField(value = replacement, onValueChange = { replacement = it }, label = if (candidate.type == "color") "New color (#RGB / #ARGB / #RRGGBB / #AARRGGBB)" else "New string value")
+                RiflingOffer(
+                    purpose = "Generate compiled resource-table edit",
+                    labels = OfferLabels("Prepare ${candidate.type} edit"),
+                    onInvoke = { onGenerate(ResourceValueCandidate(candidate.packageName, candidate.type, candidate.name, candidate.qualifiers, candidate.value), replacement) },
+                    blocked = replacement.isBlank() || replacement == candidate.value || matches.isEmpty(),
+                    fullWidth = true,
+                )
+            }
+            if (candidates.size > matches.size) Hint("Showing up to 30 matching values. Narrow the search to find a specific resource.")
         }
     }
 }
