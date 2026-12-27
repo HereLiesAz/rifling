@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
+import com.azzahid.jezail.core.data.models.ManifestPatchDraft
+import com.azzahid.jezail.core.data.models.PatchCatalog
+import com.azzahid.jezail.core.data.models.PatchAvailability
 import com.azzahid.jezail.ui.components.Hint
 import com.azzahid.jezail.ui.components.HoldAction
 import com.azzahid.jezail.ui.components.KeyValueRow
@@ -59,6 +63,7 @@ data class PatchActions(
     val onApplyPatchSet: (String) -> Unit = {},
     val onChooseRecording: () -> Unit = {},
     val onUseSuggestedPatchSet: () -> Unit = {},
+    val onGenerateManifestPatch: (ManifestPatchDraft) -> Unit = {},
 )
 
 /**
@@ -104,6 +109,8 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 )
             }
         }
+        item { ManifestQuickEditorCard(state.apk != null, actions.onGenerateManifestPatch) }
+        item { PatchCatalogCard() }
         item { SuggestionsCard(state, actions) }
         item {
             StepCard(2, "Patch set", state.patchSet?.let { "${it.id}: ${it.operations} operations" } ?: "No patch set chosen") {
@@ -235,6 +242,100 @@ private fun PatchTaskUi?.of(kind: PatchTaskKind): PatchTaskUi? = this?.takeIf { 
 private fun PatchTaskUi?.phase(): ConveyOfferPhase = if (this != null) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite
 
 private fun PatchTaskUi?.words(fallback: String = "Working"): String = if (this == null) fallback else percentLabel(label, fraction)
+
+
+@Composable
+private fun ManifestQuickEditorCard(enabled: Boolean, onGenerate: (ManifestPatchDraft) -> Unit) {
+    var label by remember { mutableStateOf("") }
+    var versionName by remember { mutableStateOf("") }
+    var versionCode by remember { mutableStateOf("") }
+    var addPermissions by remember { mutableStateOf("") }
+    var removePermissions by remember { mutableStateOf("") }
+    var overrides by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    var values by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    val flags = listOf(
+        "debuggable" to "Debuggable",
+        "allowBackup" to "Allow backup",
+        "usesCleartextTraffic" to "Allow cleartext traffic",
+        "extractNativeLibs" to "Extract native libraries",
+        "testOnly" to "Test-only install",
+    )
+    val hasChanges = label.isNotBlank() || versionName.isNotBlank() || versionCode.isNotBlank() ||
+        addPermissions.isNotBlank() || removePermissions.isNotBlank() || overrides.isNotEmpty()
+    RiflingCard {
+        SectionHeader("Point-and-click manifest patches")
+        Hint("Generate a patch set from supported manifest edits. The selected APK's exact manifest hash is attached automatically; the original APK is never changed.")
+        ConveyField(value = label, onValueChange = { label = it }, label = "Application label")
+        ConveyField(value = versionName, onValueChange = { versionName = it }, label = "Version name")
+        ConveyField(value = versionCode, onValueChange = { versionCode = it.filter(Char::isDigit) }, label = "Version code")
+        SectionHeader("Application flags")
+        flags.forEach { (key, title) ->
+            val active = key in overrides
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Checkbox(checked = active, onCheckedChange = { checked ->
+                    overrides = if (checked) overrides + (key to true) else overrides - key
+                })
+                Text("Override $title", style = RiflingType.Body)
+            }
+            if (active) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    RadioButton(selected = values[key] != false, onClick = { values = values + (key to true) })
+                    Text("On", style = RiflingType.Body)
+                    RadioButton(selected = values[key] == false, onClick = { values = values + (key to false) })
+                    Text("Off", style = RiflingType.Body)
+                }
+            }
+        }
+        SectionHeader("Permissions")
+        ConveyField(value = addPermissions, onValueChange = { addPermissions = it }, label = "Add permissions (comma or newline separated)")
+        ConveyField(value = removePermissions, onValueChange = { removePermissions = it }, label = "Remove permissions (comma or newline separated)")
+        RiflingOffer(
+            purpose = "Generate manifest patch set",
+            labels = OfferLabels("Generate patch set"),
+            onInvoke = {
+                onGenerate(
+                    ManifestPatchDraft(
+                        applicationLabel = label.takeIf { it.isNotBlank() },
+                        versionName = versionName.takeIf { it.isNotBlank() },
+                        versionCode = versionCode.takeIf { it.isNotBlank() },
+                        applicationFlags = overrides.keys.associateWith { values[it] ?: true },
+                        permissionsToAdd = addPermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
+                        permissionsToRemove = removePermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
+                    )
+                )
+            },
+            blocked = !enabled || !hasChanges,
+            fullWidth = true,
+        )
+        if (!enabled) Hint("Choose an APK first.")
+        else if (!hasChanges) Hint("Choose at least one field or flag to change.")
+        else Hint("The generated patch set replaces the currently selected patch set. Review it before building.")
+    }
+}
+
+@Composable
+private fun PatchCatalogCard() {
+    var query by remember { mutableStateOf("") }
+    val entries = PatchCatalog.search(query)
+    RiflingCard {
+        SectionHeader("Patch catalog")
+        ConveyField(value = query, onValueChange = { query = it }, label = "Search patch capabilities")
+        entries.groupBy { it.category }.forEach { (category, capabilities) ->
+            SectionHeader(category.label)
+            capabilities.forEach { capability ->
+                val availability = when (capability.availability) {
+                    PatchAvailability.NATIVE_EDITOR -> "Native editor"
+                    PatchAvailability.PATCH_SET_ONLY -> "Patch-set only"
+                    PatchAvailability.PLANNED -> "Planned"
+                    PatchAvailability.RESTRICTED -> "Not supported"
+                }
+                KeyValueRow(capability.title, availability)
+                Hint(capability.summary)
+            }
+        }
+        if (entries.isEmpty()) Hint("No matching patch capabilities.")
+    }
+}
 
 @Composable
 private fun StepCard(number: Int, title: String, status: String, content: @Composable () -> Unit) {

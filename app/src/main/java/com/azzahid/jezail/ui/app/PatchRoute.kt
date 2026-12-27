@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.ui.model.UiMessage
 import com.azzahid.jezail.ui.screens.patch.PatchActions
+import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
 import com.azzahid.jezail.ui.viewmodels.PatchWorkspaceViewModel
 
@@ -77,6 +78,7 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
             onApplyPatchSet = { text -> started(model.applyPatchSetText(text)) },
             onChooseRecording = { recordingPicker.launch(AnyType) },
             onUseSuggestedPatchSet = { model.useSuggestedPatchSet() },
+            onGenerateManifestPatch = { draft -> started(model.generateManifestPatchSet(draft)) },
             onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
