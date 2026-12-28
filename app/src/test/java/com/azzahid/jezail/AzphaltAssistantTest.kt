@@ -42,6 +42,7 @@ class AzphaltAssistantTest {
         assertEquals("on-device", result.promptHandling)
         assertEquals(1024L, result.local!!.size)
         assertEquals("LFM1.0", result.local!!.license)
+        assertEquals(4096L, result.local!!.minRamMB)
         assertEquals("", result.baseUrl)
         val messages = AssistantChatClient.localMessages(result, "Explain", null)
         assertEquals(2, messages.size)

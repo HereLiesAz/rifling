@@ -108,7 +108,12 @@ Java_com_azzahid_jezail_core_assistant_LocalInference_generate(
         std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
             llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
         if (!sampler) return nullptr;
-        llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
+        // Liquid AI's LFM3 tool-use guidance: temperature 0.1, top-k 50, repetition penalty 1.1.
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(50));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(
+                llama_vocab_n_tokens(vocab), 64, 1.1f, 0.0f, 0.0f));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.1f));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(42));
         // llama_batch_get_one tracks positions automatically for a single sequence.
         for (size_t offset = 0; offset < tokens.size();) {
             if (probe.cancelled()) return nullptr;

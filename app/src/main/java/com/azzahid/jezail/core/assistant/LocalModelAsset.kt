@@ -66,13 +66,23 @@ internal object HttpsModelDownloader : ModelDownloader {
 
 /** Private, checksum-addressed GGUF storage; no executable package payload is installed. */
 internal object LocalModelStore {
+    private data class VerifiedStamp(val path: String, val size: Long, val modified: Long)
+    private val verifiedStamps = java.util.concurrent.ConcurrentHashMap<String, VerifiedStamp>()
+
+    fun invalidate(checksum: String) { verifiedStamps.remove(checksum) }
+
     private fun target(context: Context, asset: LocalModelAsset): File =
         File(File(context.noBackupFilesDir, "assistant-models"), asset.checksum + ".gguf")
 
     /** Validate size, GGUF magic and SHA-256, including cached bytes. */
     suspend fun verified(context: Context, asset: LocalModelAsset): File? = withContext(Dispatchers.IO) {
         val file = target(context, asset)
-        if (!file.isFile || file.length() != asset.size) return@withContext null
+        if (!file.isFile || file.length() != asset.size) {
+            verifiedStamps.remove(asset.checksum)
+            return@withContext null
+        }
+        val stamp = VerifiedStamp(file.absolutePath, file.length(), file.lastModified())
+        if (verifiedStamps[asset.checksum] == stamp) return@withContext file
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val magic = ByteArray(4)
@@ -87,7 +97,15 @@ internal object LocalModelStore {
             }
         }
         val actual = "sha256-" + digest.digest().joinToString("") { "%02x".format(it) }
-        file.takeIf { actual == asset.checksum }
+        val unchanged = file.isFile && file.length() == stamp.size &&
+            file.lastModified() == stamp.modified && file.absolutePath == stamp.path
+        if (actual == asset.checksum && unchanged) {
+            verifiedStamps[asset.checksum] = stamp
+            file
+        } else {
+            verifiedStamps.remove(asset.checksum)
+            null
+        }
     }
 
     /** A declared minimum must be sane and met by the device's total memory; no declaration means no requirement. */

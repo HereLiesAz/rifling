@@ -144,8 +144,9 @@ internal object AzphaltModelReader {
         val req = asset["requirements"]?.jsonObject
         require(req?.str("runtime") in listOf(null, "llama.cpp"))
         require(req?.str("accelerator") in listOf(null, "cpu"))
-        val local = LocalModelAsset(url, checksum, size, licenseDisclosure,
-            req?.get("minRamMB")?.jsonPrimitive?.longOrNull)
+        val minRamMB = req?.get("minRamMB")?.jsonPrimitive?.longOrNull ?: 4096L
+        require(minRamMB in 4096L..65536L) { "Abliterated LFM3 requires a declared minimum of at least 4 GiB RAM" }
+        val local = LocalModelAsset(url, checksum, size, licenseDisclosure, minRamMB)
         return AzphaltModel(id, version, name, name, "", null, "none", null,
             "on-device", null, local)
     }
