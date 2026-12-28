@@ -96,8 +96,8 @@ class CallsEvidenceTest {
     fun `call capture needs root and a valid configuration before a recording starts`() {
         val config = CaptureConfig()
         assertNull(RecorderRules.captureRefusal(false, false, null, false, true, config))
-        assertEquals("Call capture requires root.", RecorderRules.captureRefusal(false, false, null, false, false, config))
+        assertEquals("Call capture requires root.", RecorderRules.captureRefusal(false, false, null, false, false, config)?.message)
         val bad = RecorderRules.captureRefusal(false, false, null, false, true, CaptureConfig(javaMethods = listOf("a;b")))
-        assertTrue(bad!!, "not a class" in bad)
+        assertTrue(bad!!.message, "not a class" in bad.message)
     }
 }
