@@ -32,6 +32,8 @@ data class FridaLifecycleHook(
 
 /** Resolves custom inheritance across the DEX set and edits only explicitly selected app classes. */
 internal object FridaLifecycleInjector {
+    internal fun normalizeOpcodeName(name: String): String = name.uppercase().replace("-", "_").replace("/", "_")
+
     private data class Definition(val dexName: String, val bytes: ByteArray, val type: String, val parent: String?)
 
     fun discover(dexEntries: List<Pair<String, ByteArray>>): List<FridaLifecycleHook> {
@@ -112,7 +114,7 @@ internal object FridaLifecycleInjector {
                 val parameterDescriptor = hook.kind.parameters.removePrefix("(").removeSuffix(")")
                 val method = output.classes.single { it.type == hook.classDescriptor }.methods
                     .single { it.name == hook.kind.methodName && it.parameterTypes.joinToString("") { type -> type.toString() } == parameterDescriptor }
-                val opcodes = method.implementation?.instructions?.map { it.opcode.name.uppercase() }.orEmpty()
+                val opcodes = method.implementation?.instructions?.map { normalizeOpcodeName(it.opcode.name) }.orEmpty()
                 val hasGadgetString = "CONST_STRING" in opcodes || "CONST_STRING_JUMBO" in opcodes
                 val hasStaticLoad = "INVOKE_STATIC" in opcodes || "INVOKE_STATIC_RANGE" in opcodes
                 require(hasGadgetString && hasStaticLoad) {

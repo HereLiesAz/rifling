@@ -569,3 +569,13 @@ The first repair pass addresses the deterministic fixture and validation defects
 - [ ] Refresh mutated resource tables in both string/color and adaptive-icon patch generators before serialization; retain parse-back regression coverage.
 - [ ] Normalize dexlib2 opcode names before lifecycle post-assembly validation; retain checks for compact/range forms and superclass result preservation.
 - [ ] Run full JVM tests, lint, debug/release builds and instrumentation APK compilation; record exact CI run and outcomes.
+
+
+## Main CI follow-up after PR #59 merge (2026-12-28)
+- [x] Diagnose the six remaining `SmaliPatchTest` failures from main run `52197628531`: opcode names were uppercased but retained dexlib2 hyphen/slash separators, so comparisons against underscore constants still failed.
+- [x] Normalize dexlib2 opcode punctuation (`-` and `/`) to `_` and add a direct regression test for compact and range opcode names.
+- [ ] Run the focused lifecycle tests and full JVM suite, lint, debug/release builds and instrumentation APK compilation; record the new main CI run before considering the repair verified.
+
+### Results review
+
+Run `52197628531` confirms resource-table serialization and release/lint build now pass, but six lifecycle tests still fail because the emitted opcode names are `INVOKE-SUPER`, `CONST-STRING`, and `INVOKE-STATIC`, while the validator expects underscores. The failure is separator normalization, not the earlier case normalization. The follow-up fixes the exact mismatch and adds regression coverage; verification is pending.

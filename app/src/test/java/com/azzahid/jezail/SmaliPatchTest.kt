@@ -381,6 +381,13 @@ class SmaliPatchTest {
         }
     }
 
+    @Test fun `DEX opcode names normalize separators for compact and range variants`() {
+        assertEquals("CONST_STRING", FridaLifecycleInjector.normalizeOpcodeName("const-string"))
+        assertEquals("CONST_STRING_JUMBO", FridaLifecycleInjector.normalizeOpcodeName("const-string/jumbo"))
+        assertEquals("INVOKE_STATIC_RANGE", FridaLifecycleInjector.normalizeOpcodeName("invoke-static/range"))
+        assertEquals("INVOKE_SUPER", FridaLifecycleInjector.normalizeOpcodeName("invoke-super"))
+    }
+
     @Test fun `lifecycle discovery covers all six hooks and indirect Application inheritance`() {
         val original = dex(
             """
