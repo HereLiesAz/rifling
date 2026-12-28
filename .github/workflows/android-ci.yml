@@ -15,13 +15,7 @@ on:
       - '.github/workflows/android-ci.yml'
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      emulator_matrix:
-        description: Run the emulator tests on every supported API level instead of API 34 only.
-        required: false
-        type: boolean
-        default: false
+  workflow_dispatch: {}
 permissions:
   contents: read
   id-token: write
@@ -97,16 +91,15 @@ jobs:
           summary: Android lint and release-configuration build
 
   emulator-test:
-    # Instrumented tests on an x86_64 emulator (ubuntu runners have KVM; arm64 images are not available there).
-    # Manual runs only (workflow_dispatch): the owner tests on a real phone, and this job added about 10 minutes to every push.
-    # A manual run uses API 34, or every supported API level when asked. The instrumented tests therefore do NOT run on pushes or pull requests.
-    if: github.event_name == 'workflow_dispatch'
+    # Instrumented tests on an x86_64 emulator (ubuntu runners have KVM; arm64 images are not available there, so
+    # armeabi-v7a/arm64-v8a devices are never covered here -- see docs/compatibility.md). Runs on every push and
+    # pull request, across every supported API level (D7: decided to run automatically, the cost accepted).
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        api-level: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.emulator_matrix && '["24","29","31","34","36"]' || '["34"]') }}
+        api-level: ["24", "29", "31", "34", "36"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
