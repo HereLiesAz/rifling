@@ -1,0 +1,23 @@
+{
+  "_comment": "Schema for a future R8 retrace/deobfuscation fixture test. Specified independently of any collector so the test's expectations don't come from the same code path it verifies. Values below are placeholders, not real build output: generating real content needs an actual Gradle/R8 build (the obfuscatedRelease build type added for this fixture), which this environment cannot run. Fill in buildType.mappingFileSha256 and each entry's obfuscatedName/obfuscatedMethodName from a real mapping.txt once one exists, then this file becomes real ground truth instead of a schema.",
+  "buildType": "obfuscatedRelease",
+  "mappingFileSha256": null,
+  "classes": [
+    {
+      "originalName": "com.hereliesaz.rifling.fixtureapp.FixtureActivity",
+      "obfuscatedName": null,
+      "_note": "Referenced by the manifest; AGP's default consumer rules keep the activity class itself, but not necessarily its members. Expected to survive renaming, or renaming only members not referenced by the manifest/framework."
+    },
+    {
+      "originalName": "com.hereliesaz.rifling.fixtureapp.ObfuscationTarget",
+      "obfuscatedName": null,
+      "_note": "Not referenced anywhere outside its own package; nothing keeps it. Expected to be renamed by R8 in a real obfuscatedRelease build -- this is the actual ground truth a retrace test checks.",
+      "methods": [
+        {
+          "originalName": "sumOfSquares",
+          "obfuscatedName": null
+        }
+      ]
+    }
+  ]
+}
