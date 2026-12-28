@@ -149,6 +149,7 @@ class ScreensTest {
         )
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
+        compose.onNodeWithText("Label for this moment").performClick()
         compose.onNodeWithText("Label for this moment").performTextInput("opened checkout")
         compose.onNodeWithText("Add bookmark (0 of 32)").performClick()
         compose.runOnIdle { assertEquals(listOf("opened checkout"), added) }
@@ -157,7 +158,7 @@ class ScreensTest {
 
     @Test fun reviewDrawsTheBoundedFlameGraphFrames() {
         val profile = DiagnosticFoldedProfileReader.read(
-            "main;root;checkout;submit 5\\nmain;root;checkout;validate 3\\n".byteInputStream()
+            "main;root;checkout;submit 5\nmain;root;checkout;validate 3\n".byteInputStream()
         )
         val tree = DiagnosticFlameGraph.build(profile)
         val evidence = listOf(

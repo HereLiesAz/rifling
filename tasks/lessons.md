@@ -235,3 +235,9 @@ Patterns that cost time once. Review at session start.
 ## Diagnostic fixture identity and folded-profile text (2026-12-28)
 - Shared diagnostic fixtures assign a real session UUID. MCP tests must send that session ID as report_id; the legacy composite identifier is only a fallback for pre-UUID sessions.
 - Kotlin source strings for folded-stack fixtures must contain an actual newline escape (\n), not a literal backslash followed by n (\\n). Keep parser fixtures representative of the documented line format.
+
+
+## Recorder screen and MCP integration fixtures (2026-12-28)
+- Folded-profile fixtures must contain one real newline per stack row; double-escaped Kotlin strings silently produce a single malformed row.
+- Click custom Compose input fields before calling text-input actions when their semantics node does not expose RequestFocus.
+- MCP report page tests must provide a stopped session because the production protocol deliberately hides active recordings.

@@ -662,3 +662,12 @@ The agent can now inspect a selected installed debuggable APK's package metadata
 ### Results review
 
 The recorder now exposes machine-readable refusal codes while keeping the UI message at the boundary. Simpleperf's temporary raw and converted profile files are removed after every capture attempt, including failures. Regression tests cover refusal codes and cleanup after malformed output and shell exceptions. CI is pending; no device capture was performed.
+
+
+## Recorder lifecycle CI repair and integration coverage (2026-12-28)
+
+- [x] Fix the flame-graph screen fixture to use actual newline-delimited folded stacks.
+- [x] Focus the bookmark field before typing; the custom field does not expose RequestFocus until it is clicked.
+- [x] Make MCP timeline page tests use completed sessions, matching the production rule that only stopped exported reports can be paged.
+- [ ] Add recorder lifecycle coverage for start admission, service promotion, stop/cancellation, checkpoint persistence, and interrupted restore through a testable production seam.
+- [ ] Verify unit tests, instrumentation, lint and builds in GitHub CI.

@@ -108,11 +108,12 @@ class DiagnosticTimelineTest {
             """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_page","arguments":{"report_id":"${s.sessionId ?: "${s.packageName}:${s.startedAtEpochMillis}:${s.startedAtElapsedRealtimeMillis ?: 0L}"}","section":"$section","limit":32}}}"""
         ) { s }!!["result"]!!.jsonObject["structuredContent"]!!.jsonObject
 
-        val aligned = page(session, "timeline")
+        val exported = session.copy(stopped = true)
+        val aligned = page(exported, "timeline")
         assertEquals(7, aligned["total"]!!.jsonPrimitive.int)
         assertEquals(0, page(session, "timeline_unaligned")["total"]!!.jsonPrimitive.int)
         val noClaim = session.copy(traceReport = report.copy(startedAtElapsedRealtimeMillis = null))
-        assertEquals(5, page(noClaim, "timeline_unaligned")["total"]!!.jsonPrimitive.int)
-        assertEquals(2, page(noClaim, "timeline")["items"]!!.jsonArray.size)
+        assertEquals(5, page(noClaim.copy(stopped = true), "timeline_unaligned")["total"]!!.jsonPrimitive.int)
+        assertEquals(2, page(noClaim.copy(stopped = true), "timeline")["items"]!!.jsonArray.size)
     }
 }
