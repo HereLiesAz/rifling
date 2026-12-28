@@ -143,3 +143,8 @@ Patterns that cost time once. Review at session start.
 
 ## DEX opcode assertions in tests (2026-12-28)
 - dexlib2 `Opcode.name` is lowercase and retains hyphen/slash separators. Production validation and test assertions must use the same normalization helper; comparing raw opcode names to enum-style uppercase strings creates false failures even when the assembled instruction sequence is correct.
+
+
+## Patch screen instrumentation callback signatures (2026-12-28)
+- When a UI action callback gains required arguments, update instrumentation fixtures as well as unit-test fixtures. `PatchActions.onBuild` receives signing secrets, optional Application class, ABI set, and lifecycle-hook set; a zero-argument lambda does not satisfy that contract.
+- Keep the test intent unchanged by accepting the callback parameters and asserting the same build invocation behavior.

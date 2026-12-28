@@ -131,7 +131,7 @@ class ScreensTest {
     @Test fun patchBuildIsBlockedUntilTheInputsAreChosen() {
         var builds = 0
         val empty = PatchUiState(null, null, null, null, false, null, null, false)
-        show { PatchScreen(empty, PatchActions({}, {}, {}, { builds++ }, {}, {}, {})) }
+        show { PatchScreen(empty, PatchActions({}, {}, {}, { _, _, _, _ -> builds++ }, {}, {}, {})) }
         scrollTo("Choose an APK and a valid patch set first.")
         compose.onNodeWithText("Choose an APK and a valid patch set first.").assertExists()
         compose.onNodeWithText("No keystore: the build will be unsigned").assertDoesNotExist()
