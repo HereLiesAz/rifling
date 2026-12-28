@@ -213,6 +213,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     }
                 )
                 _restoreFailed.value = outcome == CheckpointRestoreOutcome.FAILED
+            } catch (cancelled: CancellationException) {
+                _restoreFailed.value = true
+                throw cancelled
             } finally {
                 _restoring.value = false
             }
