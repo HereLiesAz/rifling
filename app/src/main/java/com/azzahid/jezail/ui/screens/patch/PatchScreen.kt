@@ -84,6 +84,11 @@ data class PatchActions(
     val onGenerateResourceValue: (ResourceValueCandidate, String) -> Unit = { _, _ -> },
     val onGenerateIntentFilter: (ManifestIntentFilterDraft) -> Unit = {},
     val onGenerateActivityAlias: (ManifestActivityAliasDraft) -> Unit = {},
+    /** Save the current, applied patch-set text (and provenance, if built) as a named developer project. */
+    val onSaveAsProject: (name: String) -> Unit = {},
+    /** Restore a saved project's patch-set text onto this workspace; the chosen APK, if any, is unaffected. */
+    val onOpenProject: (id: String) -> Unit = {},
+    val onDeleteProject: (id: String) -> Unit = {},
 )
 
 /**
@@ -160,6 +165,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                         Hint("Checked the same way as a chosen file. Applying clears the built APK; build again after.")
                     }
                 }
+                DeveloperProjectsSection(state, actions)
             }
         }
         item {
@@ -766,6 +772,37 @@ private fun PatchCatalogCard() {
         if (entries.isEmpty()) Hint("No matching patch capabilities.")
     }
 }
+
+/** Save, resume or delete a named project (P3.4-P3.6): the patch-set text persists across sessions; the APK itself does not. */
+@Composable
+private fun DeveloperProjectsSection(state: PatchUiState, actions: PatchActions) {
+    var name by remember { mutableStateOf("") }
+    SectionHeader("Developer projects")
+    if (state.openProjectId != null) {
+        Hint("This patch set is from a saved project. Saving again updates it; a different name saves a new one.")
+    }
+    ConveyField(
+        value = name, onValueChange = { name = it.take(100) }, label = "Project name", modifier = Modifier.fillMaxWidth(),
+    )
+    RiflingOffer(
+        "Save this patch set as a named project, to resume later",
+        OfferLabels("Save as project"),
+        { if (name.isNotBlank()) { actions.onSaveAsProject(name); name = "" } },
+    )
+    if (state.projects.isNotEmpty()) {
+        Hint("${state.projects.size} saved. Opening one restores its patch-set text; choose the same APK again before building.")
+        state.projects.forEach { entry ->
+            KeyValueRow(entry.name, entry.originalArtifactName)
+            RiflingOffer(
+                "Open \"${entry.name}\" and restore its patch-set text",
+                OfferLabels(if (state.openProjectId == entry.id) "Open (current)" else "Open"),
+                { actions.onOpenProject(entry.id) },
+            )
+            HoldAction(label = "Hold to delete", confirmLabel = "Delete this project", onConfirm = { actions.onDeleteProject(entry.id) })
+        }
+    }
+}
+
 
 @Composable
 private fun StepCard(number: Int, title: String, status: String, content: @Composable () -> Unit) {

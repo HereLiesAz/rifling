@@ -74,6 +74,8 @@ data class PatchUiState(
     val adaptiveIconLayers: List<AdaptiveIconLayerUi> = emptyList(),
     val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),
     val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
+    val projects: List<com.azzahid.jezail.core.data.DeveloperProjectEntry> = emptyList(),
+    val openProjectId: String? = null,
 )
 
 /** The saved hook script and whether call capture appends it. [error] is why the last save was refused. */
