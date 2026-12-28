@@ -46,7 +46,6 @@ import com.azzahid.jezail.features.managers.FridaCapture
 import com.azzahid.jezail.features.managers.FridaCaptureHub
 import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.features.managers.FridaCommands
-import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticSessionComparison
@@ -56,6 +55,8 @@ import com.google.gson.Gson
 import com.topjohnwu.superuser.Shell
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -529,7 +530,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
                                     outputPath = output,
                                 )
                                 backend.prepare()
-                                if (backend.isReady()) backend.captureFoldedProfile() else null
+                                if (backend.isReady()) {
+                                    currentCoroutineContext().ensureActive()
+                                    backend.captureFoldedProfile()
+                                } else null
                             }.getOrNull()
                             val profile = folded?.let { text -> runCatching {
                                 DiagnosticFoldedProfileReader.read(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
