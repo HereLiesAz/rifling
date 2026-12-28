@@ -52,6 +52,7 @@ data class EndpointInput(val url: String, val accessToken: String)
 
 data class AssistantActions(
     val onChooseModel: () -> Unit,
+    val onSelectModel: (id: String, version: String) -> Unit,
     val onInstallWeights: () -> Unit,
     val onDisconnect: () -> Unit,
     val onAttachEvidence: () -> Unit,
@@ -140,7 +141,17 @@ private fun ModelCard(
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (model == null) {
-                Hint("Pick an on-device model from Azphalt Store for offline use, or a model package that uses an HTTPS endpoint.")
+                Hint("Browse free, compatible LFM3 packages from Azphalt. Rifling downloads and verifies the selected package directly.")
+                if (state.loadingCatalog) Hint("Loading Azphalt model catalog…")
+                state.modelPackages.forEach { candidate ->
+                    RiflingOffer(
+                        purpose = candidate.description ?: candidate.name,
+                        labels = OfferLabels(candidate.name + " · " + candidate.version),
+                        onInvoke = { actions.onSelectModel(candidate.id, candidate.version) },
+                        blocked = state.busy,
+                        fullWidth = true,
+                    )
+                }
             } else {
                 KeyValueRow("Version", model.version)
                 KeyValueRow("Runs", if (model.source == ModelSource.OnDevice) "On this device" else "On a remote endpoint")
@@ -179,7 +190,7 @@ private fun ModelCard(
             }
             RiflingOffer(
                 "Choose a model package",
-                OfferLabels(if (model == null) "Choose model" else "Change model"),
+                OfferLabels(if (model == null) "Load models" else "Change model"),
                 actions.onChooseModel,
             )
             if (model != null) RiflingOffer("Disconnect the model", OfferLabels("Disconnect"), actions.onDisconnect)
