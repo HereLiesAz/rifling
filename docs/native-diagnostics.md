@@ -148,3 +148,13 @@ with per-step timeouts — against a `ScenarioEnvironment` seam, the same fake-d
 no longer active (cancellation), and reports which outcome ended the run (`ScenarioEnd`). No real environment exists
 yet: that needs a fixture app to drive (P5.1), so nothing here is wired into live recording. `ScenarioRunnerTest`
 covers completion, a plain wait step, a failed step stopping the run, a timed-out step, and cancellation.
+
+## :fixture-native (P5.1, continued)
+
+A second new module, alongside `:fixture-jvm`: a minimal `android.library` with its own tiny CMake build (no
+FetchContent, no external native dependencies) exporting two JNI functions (`FixtureNative.add`, `.version`) with a
+fixed, documented contract, for a future collector test against known ELF exports/symbols. Not depended on by
+`:app`. **Unverified here, by explicit instruction to build it anyway:** this session has no Android SDK, NDK or
+device; nothing about this module — not even partial compilation — was checked locally. Whether it resolves under
+Gradle, whether the NDK toolchain picks it up, and whether the exported symbols actually appear in the built `.so`
+are all open until a real build (CI or a local machine) runs it.
