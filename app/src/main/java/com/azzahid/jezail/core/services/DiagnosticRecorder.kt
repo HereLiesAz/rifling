@@ -649,6 +649,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Stop without launching or modifying the target application. */
     fun stop() {
+        simpleperfJob?.cancel()
+        simpleperfJob = null
         val stoppedRecording = lifecycle.stop()
         if (!stoppedRecording) {
             cancelStart()
