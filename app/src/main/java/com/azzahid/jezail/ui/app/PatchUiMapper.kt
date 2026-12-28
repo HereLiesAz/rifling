@@ -65,6 +65,9 @@ data class PatchWorkspaceState(
     val adaptiveIconLayers: List<AdaptiveIconLayerUi> = emptyList(),
     val manifestIntentFilterComponents: List<ManifestIntentFilterComponentUi> = emptyList(),
     val manifestActivityAliasTargets: ManifestActivityAliasTargetsUi? = null,
+    val projects: List<com.azzahid.jezail.core.data.DeveloperProjectEntry> = emptyList(),
+    /** The project this workspace's patch-set text was last saved to or opened from, if any. */
+    val openProjectId: String? = null,
 ) {
     /** One line for the previous (plain) workspace section. */
     val bundleSummary: String? get() = bundle?.let { "${it.id}: ${it.operations} operations — ${it.description}" }
@@ -114,6 +117,8 @@ internal object PatchUiMapper {
         result = state.provenance?.let { result(it, state.comparison) },
         canSave = state.provenance != null,
         task = state.task,
+        projects = state.projects,
+        openProjectId = state.openProjectId,
     )
 
     fun result(provenance: PatchProvenance, comparison: BuildComparison?): PatchResultUi = PatchResultUi(
