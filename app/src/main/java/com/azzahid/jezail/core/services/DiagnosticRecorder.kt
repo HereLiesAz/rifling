@@ -32,6 +32,11 @@ import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.data.TextRedactor
 import com.azzahid.jezail.core.data.models.CapabilityInputs
 import com.azzahid.jezail.core.data.models.ScenarioReader
+import com.azzahid.jezail.core.services.Scenario
+import com.azzahid.jezail.core.services.ScenarioStep
+import com.azzahid.jezail.core.services.ScenarioOperation
+import com.azzahid.jezail.core.services.ScenarioRunner
+import com.azzahid.jezail.core.services.ScenarioEnd
 import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.StaticArtifactSetReader
 import com.azzahid.jezail.core.data.models.CaptureConfig
@@ -107,6 +112,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     /** Which import failed last and why, until the next import starts or a new recording begins; null otherwise. */
     val importFailure = _importFailure.asStateFlow()
     private var recording: Job? = null
+    private var scenarioJob: Job? = null
     private var generation = 0L
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
     private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
@@ -520,6 +526,49 @@ internal class DiagnosticRecorder private constructor(private val application: A
             }
         }
         return true
+    }
+
+    /**
+     * Run a small, explicit live smoke scenario against the package currently being recorded.
+     * The positive process assertion means "visible to the process query", not "the only process that exists".
+     */
+    fun runLaunchSmokeScenario() {
+        val current = _session.value?.takeIf { !it.stopped } ?: run {
+            _message.value = "Start a recording before running a scenario."
+            return
+        }
+        val target = activeTarget ?: run {
+            _message.value = "The recorded app is no longer available."
+            return
+        }
+        if (scenarioJob?.isActive == true) {
+            _message.value = "A scenario is already running."
+            return
+        }
+        val runGeneration = generation
+        val environment = AndroidScenarioEnvironment(application, current.packageName, target.uid) {
+            generation == runGeneration && _session.value?.let { !it.stopped && it.packageName == current.packageName } == true
+        }
+        val scenario = Scenario(
+            "Launch smoke check",
+            listOf(
+                ScenarioStep(ScenarioOperation.Launch, timeoutMillis = 10_000),
+                ScenarioStep(ScenarioOperation.Wait(1_500), timeoutMillis = 2_500),
+                ScenarioStep(ScenarioOperation.Assert("process_visible"), timeoutMillis = 5_000),
+            ),
+        )
+        _message.value = "Running launch smoke check."
+        scenarioJob = scope.launch {
+            val result = ScenarioRunner(environment).run(scenario)
+            if (generation != runGeneration) return@launch
+            _message.value = when {
+                result.end == ScenarioEnd.CANCELLED -> "Scenario cancelled because recording ended."
+                result.passed -> "Launch smoke check passed: the target process was visible."
+                result.steps.lastOrNull()?.step?.operation is ScenarioOperation.Assert ->
+                    "Launch smoke check could not confirm a visible target process. Android may restrict process visibility."
+                else -> "Launch smoke check failed at step ${result.steps.size}: ${result.steps.lastOrNull()?.outcome ?: "not run"}."
+            }
+        }
     }
 
     /** The target pid's recent log lines (threadtime with epoch). Failure yields nothing, never a guess. */
