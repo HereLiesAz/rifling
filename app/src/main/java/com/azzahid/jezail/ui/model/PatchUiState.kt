@@ -15,6 +15,7 @@ data class ManifestDefaults(
     val versionCode: String? = null,
     val minSdkVersion: String? = null,
     val targetSdkVersion: String? = null,
+    val maxSdkVersion: String? = null,
     val applicationFlags: Map<String, Boolean> = emptyMap(),
     val permissions: List<String> = emptyList(),
     val metadata: Map<String, String> = emptyMap(),
