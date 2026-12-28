@@ -563,3 +563,9 @@ The first repair pass addresses the deterministic fixture and validation defects
 - [ ] Replace `TableBlock.createEmpty()` in populated resource fixtures with `TableBlock()`; retain refresh, serialization, and reload assertions.
 - [ ] Accept `CONST_STRING_JUMBO` and `INVOKE_STATIC_RANGE` in assembled lifecycle-hook validation, with opcode diagnostics on failure.
 - [ ] Run the full JVM suite, lint, debug/release builds, and instrumentation APK compilation; record the exact run and outcome.
+
+
+## CI follow-up after PR #58 merge (2026-12-28)
+- [ ] Refresh mutated resource tables in both string/color and adaptive-icon patch generators before serialization; retain parse-back regression coverage.
+- [ ] Normalize dexlib2 opcode names before lifecycle post-assembly validation; retain checks for compact/range forms and superclass result preservation.
+- [ ] Run full JVM tests, lint, debug/release builds and instrumentation APK compilation; record exact CI run and outcomes.
