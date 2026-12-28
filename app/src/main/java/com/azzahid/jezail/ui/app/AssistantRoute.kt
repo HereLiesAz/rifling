@@ -127,7 +127,7 @@ fun AssistantRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifie
 private fun AzphaltModel.toFacts(): ModelFacts {
     val asset = local
     return ModelFacts(
-        name = name,
+        name = if (asset != null) "$name · Abliterated" else name,
         version = version,
         onDevice = asset != null,
         license = asset?.license,
@@ -164,4 +164,5 @@ private fun AssistantState.toFacts(canAttachEvidence: Boolean) = AssistantFacts(
     actionsRejected = actionsRejected,
     actionResult = actionResult,
     error = error,
+    agentStatus = agentStatus,
 )
