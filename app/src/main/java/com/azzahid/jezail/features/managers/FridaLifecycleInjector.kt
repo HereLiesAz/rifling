@@ -113,8 +113,10 @@ internal object FridaLifecycleInjector {
                 val method = output.classes.single { it.type == hook.classDescriptor }.methods
                     .single { it.name == hook.kind.methodName && it.parameterTypes.joinToString("") { type -> type.toString() } == parameterDescriptor }
                 val opcodes = method.implementation?.instructions?.map { it.opcode.name }.orEmpty()
-                require("CONST_STRING" in opcodes && "INVOKE_STATIC" in opcodes) {
-                    "The assembled ${hook.kind.name} hook is missing its Gadget load sequence"
+                val hasGadgetString = "CONST_STRING" in opcodes || "CONST_STRING_JUMBO" in opcodes
+                val hasStaticLoad = "INVOKE_STATIC" in opcodes || "INVOKE_STATIC_RANGE" in opcodes
+                require(hasGadgetString && hasStaticLoad) {
+                    "The assembled ${hook.kind.name} hook is missing its Gadget load sequence: $opcodes"
                 }
                 val superIndex = opcodes.indexOfFirst { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" }
                 if (hook.kind.returnType == "Z" && superIndex >= 0) require(opcodes.getOrNull(superIndex + 1) == "MOVE_RESULT") {

@@ -115,13 +115,18 @@ Patterns that cost time once. Review at session start.
 
 ## Regression follow-up after PR #54 merge
 - Binary XML string-pool encoding is shared by attribute names and attribute values. Attribute values such as labels may contain spaces; validate attribute-name syntax at the attribute-name boundary, not in the generic string-pool encoder.
-- ARSCLib 1.4.0 `TableBlock.getBytes()` writes the current chunk state; it does not guarantee nested package/table sizes have been refreshed. Call `refreshFull()` before serializing a synthetic table, then reload the bytes and assert that the package survived.
+- ARSCLib 1.4.0 `TableBlock.createEmpty()` calls `initializeAsEmpty()` and marks the table null. Adding packages afterward does not clear that null state, so serialization still produces an empty byte array. For a non-empty synthetic table, construct `TableBlock()` directly, add the package/resources, call `refreshFull()`, then reload the bytes and assert that the package survived.
 - Filter haystacks should retain machine-readable enum tokens alongside display labels. Display text is for people; filters and tests may rely on stable category identifiers.
 
 
 ## Post-merge follow-up corrections
-- Refresh ARSCLib 1.4.0 table and nested package chunks before serializing synthetic resource-table fixtures; `getBytes()` alone can serialize an empty chunk before refresh. Validate the serialized table by loading it and confirming its package list.
+- Do not use `TableBlock.createEmpty()` for a synthetic table that will contain resources: it marks the table null and `newPackage()` does not clear that flag. Use `TableBlock()`, refresh nested chunks with `refreshFull()`, serialize, reload, and assert package presence.
 - Validate attribute-name grammar in `ensureAttributeName`, not in the shared string-pool encoder: string-pool values can contain spaces, while attribute names cannot.
 - After Smali reassembly, inspect the actual DEX instructions for each injected lifecycle hook. Preserve the superclass call and capture non-void results before inserting Gadget loading.
 
 - DEX has both `invoke-super` and `invoke-super/range` encodings. Tests that verify superclass-call semantics must recognize both opcodes; this is not a behavioral relaxation.
+
+
+## CI follow-up: synthetic resource tables and DEX opcode variants
+- `TableBlock.createEmpty()` is specifically a null/empty-table initializer; it is not a base for a populated resource table. Use `TableBlock()` when tests add packages and resources.
+- DEX may encode string constants as `const-string` or `const-string/jumbo`, and static calls as `invoke-static` or `invoke-static/range`. Post-assembly invariants must accept both legal encodings rather than assuming the compact opcode.
