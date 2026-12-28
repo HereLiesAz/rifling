@@ -115,7 +115,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         val injectorTask: Pair<String, Float>? = null,
     )
     private data class CallChoices(
-        val on: Boolean, val targets: String, val network: Boolean, val injector: InjectorUi, val task: Pair<String, Float>?,
+        val on: Boolean, val simpleperf: Boolean, val targets: String, val network: Boolean, val injector: InjectorUi, val task: Pair<String, Float>?,
     )
 
     private val inputs: Flow<RecordInputs> = combine(
