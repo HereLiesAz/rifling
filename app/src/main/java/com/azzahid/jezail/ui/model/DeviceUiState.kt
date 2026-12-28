@@ -209,8 +209,34 @@ data class ControlsUiState(
     val problem: String? = null,
     val done: String? = null,
 ) {
-    override fun equals(other: Any?) = other is ControlsUiState && copy(shot = null) == other.copy(shot = null) && (shot?.contentHashCode() == other.shot?.contentHashCode())
-    override fun hashCode() = copy(shot = null).toString().hashCode() * 31 + (shot?.contentHashCode() ?: 0)
+    // A hand-written equals/hashCode, since shot is a ByteArray (reference equality by default) compared by content.
+    // The previous version called copy(shot = null) == other.copy(shot = null), which re-invokes this very equals
+    // on the copies and never reaches a base case: a StackOverflowError on every comparison, every time, caught
+    // from a real device crash log. Compare every field directly instead.
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ControlsUiState) return false
+        return text == other.text && keycode == other.keycode && clipboard == other.clipboard &&
+            kind == other.kind && action == other.action && pkg == other.pkg && cls == other.cls &&
+            data == other.data && output == other.output && problem == other.problem && done == other.done &&
+            (shot?.contentEquals(other.shot) ?: (other.shot == null))
+    }
+
+    override fun hashCode(): Int {
+        var result = text.hashCode()
+        result = 31 * result + keycode.hashCode()
+        result = 31 * result + clipboard.hashCode()
+        result = 31 * result + kind.hashCode()
+        result = 31 * result + action.hashCode()
+        result = 31 * result + pkg.hashCode()
+        result = 31 * result + cls.hashCode()
+        result = 31 * result + data.hashCode()
+        result = 31 * result + output.hashCode()
+        result = 31 * result + (problem?.hashCode() ?: 0)
+        result = 31 * result + (done?.hashCode() ?: 0)
+        result = 31 * result + (shot?.contentHashCode() ?: 0)
+        return result
+    }
 }
 
 object IntentFields {
