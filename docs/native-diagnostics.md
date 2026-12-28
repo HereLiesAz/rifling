@@ -75,6 +75,9 @@ Verified: the script and the on-device client mechanism were run on Linux with t
 
 ## Target logcat (opt-in, root)
 
+This is a separate evidence source from a cooperating application's trace document. Rifling's trace reader continues to reject log-message fields: the trace schema carries only the typed event metadata documented in [Trace format](trace-format.md). Logcat message text is collected only by Rifling's own root-gated, per-session opt-in collector described below; it is not imported from a trace document and is never inferred from trace events.
+
+
 The session section offers "Logcat" for the next recording. When enabled, Rifling polls `logcat -d` once per sample for each observed target PID (up to 8) and keeps the lines in `logcat`: elapsed time from session start, priority, PID, tag and message text. Lines from other processes and from before the session are never kept. Repeated dumps are de-duplicated, order is by time, and the list is bounded (5000 lines, 500 characters per message, 64 per tag); the export states when it was truncated. Capture needs root and an explicit opt-in per session, and is reported as unavailable otherwise.
 
 Log text is the app's own text and may contain sensitive data. It is redacted before it is written to the recovery checkpoint, the archive and the export: bearer values, JWTs, `key=value` pairs for sensitive keys, e-mail addresses and long opaque runs, plus any operator patterns. Redaction is best-effort; review exported logs before sharing them. The format of `logcat -v threadtime -v epoch` is parsed strictly and unmatched lines are skipped, not guessed. This path has been unit-tested on the JVM only; it has not been run on a device, and log buffers rotate, so a busy app can lose lines between polls.
