@@ -11,6 +11,7 @@ import org.junit.Test
 class SimpleperfCommandsTest {
     @Test fun `locate and record build the exact expected command strings`() {
         assertEquals("test -x '/system/bin/simpleperf' && echo yes || echo no", SimpleperfCommands.locate("/system/bin/simpleperf"))
+        assertEquals("mkdir -p '/tmp' && chmod 700 '/tmp' && test -x '/bin/simpleperf' && echo yes || echo no", SimpleperfCommands.prepare("/bin/simpleperf", "/tmp"))
         assertEquals(
             "'/system/bin/simpleperf' record -p 1234 --duration 10 -o '/data/local/tmp/perf.data'",
             SimpleperfCommands.record("/system/bin/simpleperf", 1234, 10, "/data/local/tmp/perf.data"),
@@ -76,7 +77,7 @@ private class FakeShell(private val responses: Map<String, List<String>>) {
 
 class SimpleperfBackendTest {
     @Test fun `isReady is false before prepare, and true once the binary is found`() {
-        val fake = FakeShell(mapOf(SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes")))
+        val fake = FakeShell(mapOf(SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("yes")))
         val backend = SimpleperfBackend(fake::run, "/bin/simpleperf", 1234, 10, "/tmp/perf.data")
         assertFalse(backend.isReady())
         backend.prepare()
@@ -84,7 +85,7 @@ class SimpleperfBackendTest {
     }
 
     @Test fun `prepare leaves isReady false when the binary is not present`() {
-        val fake = FakeShell(mapOf(SimpleperfCommands.locate("/bin/simpleperf") to listOf("no")))
+        val fake = FakeShell(mapOf(SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("no")))
         val backend = SimpleperfBackend(fake::run, "/bin/simpleperf", 1234, 10, "/tmp/perf.data")
         backend.prepare()
         assertFalse(backend.isReady())
@@ -93,7 +94,7 @@ class SimpleperfBackendTest {
     @Test fun `record runs the capture and reports the captured size, only once ready`() {
         val fake = FakeShell(
             mapOf(
-                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("yes"),
                 SimpleperfCommands.record("/bin/simpleperf", 1234, 10, "/tmp/perf.data") to emptyList(),
                 SimpleperfCommands.readSize("/tmp/perf.data") to listOf("8192"),
             ),
@@ -107,7 +108,7 @@ class SimpleperfBackendTest {
     @Test fun `cleanup removes the output file and turns isReady false`() {
         val fake = FakeShell(
             mapOf(
-                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("yes"),
                 SimpleperfCommands.cleanup("/tmp/perf.data") to emptyList(),
             ),
         )
@@ -137,7 +138,7 @@ class SimpleperfBackendTest {
     @Test fun `captureFoldedProfile returns null when nothing was recorded`() {
         val fake = FakeShell(
             mapOf(
-                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("yes"),
                 SimpleperfCommands.readSize("/tmp/perf.data") to listOf("0"),
             ),
         )
@@ -176,7 +177,7 @@ class SimpleperfBackendTest {
 
         val fake = FakeShell(
             mapOf(
-                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("yes"),
                 SimpleperfCommands.readSize("/tmp/perf.data") to listOf("4096"),
                 SimpleperfCommands.readBase64("/tmp/perf.data.report") to listOf(reportBase64),
             ),
@@ -192,7 +193,7 @@ class SimpleperfBackendTest {
     @Test fun `captureFoldedProfile cleans temporary files when capture fails`() {
         val fake = FakeShell(
             mapOf(
-                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.prepare("/bin/simpleperf", "/tmp") to listOf("yes"),
                 SimpleperfCommands.readSize("/tmp/perf.data") to listOf("4096"),
                 SimpleperfCommands.readBase64("/tmp/perf.data.report") to listOf("not base64"),
             ),
@@ -211,7 +212,7 @@ class SimpleperfBackendTest {
         val backend = SimpleperfBackend(
             shell = { command ->
                 commands += command
-                if (command == SimpleperfCommands.locate("/bin/simpleperf")) listOf("yes")
+                if (command == SimpleperfCommands.prepare("/bin/simpleperf", "/tmp")) listOf("yes")
                 else if (command == SimpleperfCommands.readSize("/tmp/perf.data")) throw IllegalStateException("shell failed")
                 else emptyList()
             },

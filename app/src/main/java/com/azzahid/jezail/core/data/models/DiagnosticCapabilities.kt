@@ -19,6 +19,7 @@ data class CapabilityInputs(
     val accessibilityConnected: Boolean,
     val notificationsAvailable: Boolean,
     val rootAvailable: Boolean?,
+    val simpleperfAvailable: Boolean? = null,
 )
 
 /** A snapshot stored with the session so an export records what was possible and why something was not. */
@@ -64,7 +65,13 @@ object DiagnosticCapabilities {
             },
             cap(DiagnosticBackend.PROFILE_IMPORT, Availability.AVAILABLE, "operator-supplied Simpleperf or Perfetto export"),
             cap(DiagnosticBackend.STATIC_ANALYSIS, Availability.AVAILABLE, "operator-supplied APK; no target access needed"),
-            cap(DiagnosticBackend.LIVE_PROFILING, Availability.UNSUPPORTED, "live Simpleperf/Perfetto capture is not implemented"),
+            when {
+                i.rootAvailable == false -> cap(DiagnosticBackend.LIVE_PROFILING, Availability.UNSUPPORTED, "root is not available")
+                i.rootAvailable == null -> cap(DiagnosticBackend.LIVE_PROFILING, Availability.UNKNOWN, "root availability not determined")
+                i.simpleperfAvailable == true -> cap(DiagnosticBackend.LIVE_PROFILING, Availability.AVAILABLE, "system Simpleperf executable verified; explicit opt-in required")
+                i.simpleperfAvailable == false -> cap(DiagnosticBackend.LIVE_PROFILING, Availability.UNSUPPORTED, "/system/bin/simpleperf is not executable")
+                else -> cap(DiagnosticBackend.LIVE_PROFILING, Availability.UNKNOWN, "Simpleperf executable has not been probed")
+            },
             when (i.rootAvailable) {
                 true -> cap(DiagnosticBackend.LOGCAT, Availability.AVAILABLE, "target-process log lines through root; opt-in, redacted before saving")
                 false -> cap(DiagnosticBackend.LOGCAT, Availability.UNSUPPORTED, "root is not available")

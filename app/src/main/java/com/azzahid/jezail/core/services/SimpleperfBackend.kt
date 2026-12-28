@@ -11,6 +11,11 @@ internal object SimpleperfCommands {
     const val MAX_PID = 999_999
     const val MAX_DURATION_SECONDS = 600
 
+    const val DEFAULT_BINARY_PATH = "/system/bin/simpleperf"
+    const val CAPTURE_DURATION_SECONDS = 10
+    fun prepare(binaryPath: String, directory: String): String =
+        "mkdir -p '${escaped(directory)}' && chmod 700 '${escaped(directory)}' && test -x '${escaped(binaryPath)}' && echo yes || echo no"
+
     /** `test -x`, so [isPresent] on the output says whether the path is an executable file, without running it. */
     fun locate(binaryPath: String): String = "test -x '${escaped(binaryPath)}' && echo yes || echo no"
 
@@ -95,7 +100,8 @@ internal class SimpleperfBackend(
     @Volatile private var ready = false
 
     override fun prepare() {
-        ready = SimpleperfCommands.isPresent(shell(SimpleperfCommands.locate(binaryPath)).firstOrNull())
+        val directory = outputPath.substringBeforeLast('/', ".")
+        ready = SimpleperfCommands.isPresent(shell(SimpleperfCommands.prepare(binaryPath, directory)).firstOrNull())
     }
 
     override fun isReady(): Boolean = ready
@@ -103,8 +109,8 @@ internal class SimpleperfBackend(
     override fun cancel() = cleanup()
 
     override fun cleanup() {
-        shell(SimpleperfCommands.cleanup(outputPath))
-        shell(SimpleperfCommands.cleanup(reportPath))
+        try { shell(SimpleperfCommands.cleanup(outputPath)) } catch (_: Exception) { }
+        try { shell(SimpleperfCommands.cleanup(reportPath)) } catch (_: Exception) { }
         ready = false
     }
 

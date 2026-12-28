@@ -75,8 +75,11 @@ class DiagnosticCapabilitiesTest {
     }
 
     @Test
-    fun `live profiling is reported unsupported until it exists`() {
-        assertEquals(Availability.UNSUPPORTED, availability(inputs(), DiagnosticBackend.LIVE_PROFILING))
+    fun `live profiling requires a verified system executable and root`() {
+        assertEquals(Availability.UNKNOWN, availability(inputs(), DiagnosticBackend.LIVE_PROFILING))
+        assertEquals(Availability.AVAILABLE, availability(inputs().copy(simpleperfAvailable = true), DiagnosticBackend.LIVE_PROFILING))
+        assertEquals(Availability.UNSUPPORTED, availability(inputs().copy(simpleperfAvailable = false), DiagnosticBackend.LIVE_PROFILING))
+        assertEquals(Availability.UNSUPPORTED, availability(inputs(root = false).copy(simpleperfAvailable = true), DiagnosticBackend.LIVE_PROFILING))
     }
 
     @Test

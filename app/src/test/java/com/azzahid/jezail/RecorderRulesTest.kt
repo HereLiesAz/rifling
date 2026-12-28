@@ -74,7 +74,14 @@ class RecorderRulesTest {
         assertFalse("importing", RecorderRules.mayModifyStopped(stopped, quiet.copy(importing = true)))
     }
 
-    @Test fun `capture refusals name the missing requirement`() {
+    @Test fun `live Simpleperf requires root only when explicitly selected`() {
+        val refused = RecorderRules.captureRefusal(false, false, DiagnosticBuildKind.ORDINARY_RELEASE, false, false, captureSimpleperf = true)
+        assertEquals(CaptureRefusalCode.SIMPLEPERF_ROOT_REQUIRED, refused?.code)
+        assertNull(RecorderRules.captureRefusal(false, false, DiagnosticBuildKind.ORDINARY_RELEASE, false, true, captureSimpleperf = true))
+        assertNull(RecorderRules.captureRefusal(false, false, DiagnosticBuildKind.ORDINARY_RELEASE, false, false, captureSimpleperf = false))
+    }
+
+    @Test fun `capture refusals name the missing requirement` {
         val debug = DiagnosticBuildKind.DEBUGGABLE
         assertNull(RecorderRules.captureRefusal(false, false, null, false, false))
         assertNull(RecorderRules.captureRefusal(true, true, debug, false, false))

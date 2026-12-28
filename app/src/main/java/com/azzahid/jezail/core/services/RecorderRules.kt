@@ -29,6 +29,7 @@ internal enum class CaptureRefusalCode {
     LOGCAT_ROOT_REQUIRED,
     CALL_CAPTURE_ROOT_REQUIRED,
     CALL_CAPTURE_CONFIGURATION_INVALID,
+    SIMPLEPERF_ROOT_REQUIRED,
 }
 
 /** A stable machine-readable refusal with the exact operator-facing explanation. */
@@ -93,6 +94,7 @@ internal object RecorderRules {
         captureLogcat: Boolean,
         rootAvailable: Boolean,
         captureCalls: CaptureConfig? = null,
+        captureSimpleperf: Boolean = false,
     ): CaptureRefusal? = when {
         captureUi && !accessibilityConnected ->
             CaptureRefusal(CaptureRefusalCode.UI_ACCESSIBILITY_REQUIRED, "UI event recording requires accessibility.")
@@ -104,6 +106,8 @@ internal object RecorderRules {
             CaptureRefusal(CaptureRefusalCode.CALL_CAPTURE_ROOT_REQUIRED, "Call capture requires root.")
         captureCalls?.problem() != null ->
             CaptureRefusal(CaptureRefusalCode.CALL_CAPTURE_CONFIGURATION_INVALID, requireNotNull(captureCalls.problem()))
+        captureSimpleperf && !rootAvailable ->
+            CaptureRefusal(CaptureRefusalCode.SIMPLEPERF_ROOT_REQUIRED, "Live Simpleperf profiling requires root.")
         else -> null
     }
 }

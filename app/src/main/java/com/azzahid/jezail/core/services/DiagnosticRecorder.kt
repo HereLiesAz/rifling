@@ -44,6 +44,7 @@ import com.azzahid.jezail.core.data.models.LogcatCollector
 import com.azzahid.jezail.features.managers.CaptureState
 import com.azzahid.jezail.features.managers.FridaCapture
 import com.azzahid.jezail.features.managers.FridaCaptureHub
+import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.features.managers.FridaCommands
 import com.azzahid.jezail.features.managers.LibsuShellRunner
 import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayInputStream
 
 /**
  * Process-wide recording state and single checkpoint writer. State transitions run on Main.
@@ -119,9 +121,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private data class StartRequest(
         val packageName: String, val target: InstalledTarget, val captureUi: Boolean, val captureLogcat: Boolean = false,
         val captureCalls: CaptureConfig? = null,
+        val captureSimpleperf: Boolean = false,
     )
     private var pendingStart: StartRequest? = null
     private var activeTarget: InstalledTarget? = null
+    private var simpleperfJob: Job? = null
     private val _starting = MutableStateFlow(false)
     val starting = _starting.asStateFlow()
     private val _serviceActive = MutableStateFlow(false)
@@ -398,7 +402,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Request a visible foreground recording; never start at boot or from accessibility. */
-    fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false, captureCalls: CaptureConfig? = null) {
+    fun start(packageName: String, captureUi: Boolean, captureLogcat: Boolean = false, captureCalls: CaptureConfig? = null, captureSimpleperf: Boolean = false) {
         // A refusal is reported in [message], never swallowed: the screen shows why nothing happened.
         RecorderRules.startRefusal(flags())?.let { _message.value = it; return }
         val target = installedTarget(packageName)
@@ -411,13 +415,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
             return
         }
         RecorderRules.captureRefusal(
-            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true, captureCalls
+            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true, captureCalls,
+            captureSimpleperf = captureSimpleperf,
         )?.let { _message.value = it.message; return }
         if (!lifecycle.requestStart()) {
             _message.value = "The recorder lifecycle is not ready for a new session."
             return
         }
-        pendingStart = StartRequest(packageName, target, captureUi, captureLogcat, captureCalls)
+        pendingStart = StartRequest(packageName, target, captureUi, captureLogcat, captureCalls, captureSimpleperf)
         _serviceActive.value = true
         _starting.value = true
         _message.value = ""
@@ -441,7 +446,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val target = request.target
         val uid = target.uid
         if (installedTarget(packageName) != target || !DiagnosticRecordingService.notificationAvailable(application) ||
-            (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE))) {
+            (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE)) ||
+            (request.captureSimpleperf && Shell.getCachedShell()?.isRoot != true)) {
             lifecycle.cancelStart()
             _message.value = RecorderMessages.PREREQUISITES_CHANGED
             return false
@@ -451,6 +457,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
         activeTarget = target
         val started = SystemClock.elapsedRealtime()
         val startedEpoch = System.currentTimeMillis()
+        val simpleperfAvailable = if (request.captureSimpleperf) runCatching {
+            val result = LibsuShellRunner.run(SimpleperfCommands.locate(SimpleperfCommands.DEFAULT_BINARY_PATH))
+            result.isSuccess && SimpleperfCommands.isPresent(result.out.firstOrNull())
+        }.getOrDefault(false) else null
         val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
         val capture = request.captureCalls?.let { FridaCaptureHub.get(application) }
         activeCapture = capture
@@ -471,14 +481,19 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 targetBuildKind = target.kind,
                 accessibilityConnected = _accessibilityConnected.value,
                 notificationsAvailable = true, // verified a few lines above; recording would not have begun otherwise
-                rootAvailable = runCatching { Shell.getCachedShell()?.isRoot }.getOrNull()
+                rootAvailable = runCatching { Shell.getCachedShell()?.isRoot }.getOrNull(),
+                simpleperfAvailable = simpleperfAvailable,
             ))
         ))
         _exportFailed.value = false
         _exportError.value = null
         _importFailed.value = false
         _importFailure.value = null
-        _message.value = ""
+        _message.value = if (request.captureSimpleperf && simpleperfAvailable != true) {
+            "Live Simpleperf is unavailable: root or /system/bin/simpleperf is not available."
+        } else ""
+        var simpleperfAttempted = false
+        var simpleperfAttachPolls = 0
         val environment = object : SamplingEnvironment {
             override fun active() = lifecycle.isRecording(currentGeneration) && _session.value?.stopped == false
             override fun notificationAvailable() = DiagnosticRecordingService.notificationAvailable(application)
@@ -493,6 +508,45 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 _session.value?.append(sample)?.let { publish(it) }
             }
             override suspend fun afterSample(processes: com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot?) {
+                if (request.captureSimpleperf && simpleperfAvailable == true && !simpleperfAttempted) {
+                    val main = processes?.processes?.firstOrNull { it.name == packageName }
+                    simpleperfAttachPolls++
+                    if (main != null) {
+                        simpleperfAttempted = true
+                        val sessionId = _session.value?.sessionId ?: return
+                        val output = File(application.cacheDir, "simpleperf-$sessionId.data").absolutePath
+                        simpleperfJob = scope.launch(Dispatchers.IO) {
+                            val folded = runCatching {
+                                val backend = SimpleperfBackend(
+                                    shell = { command ->
+                                        val result = LibsuShellRunner.run(command)
+                                        check(result.isSuccess) { result.err.joinToString(" ").take(240).ifBlank { "Root shell command failed" } }
+                                        result.out
+                                    },
+                                    binaryPath = SimpleperfCommands.DEFAULT_BINARY_PATH,
+                                    pid = main.pid,
+                                    durationSeconds = SimpleperfCommands.CAPTURE_DURATION_SECONDS,
+                                    outputPath = output,
+                                )
+                                backend.prepare()
+                                if (backend.isReady()) backend.captureFoldedProfile() else null
+                            }.getOrNull()
+                            val profile = folded?.let { text -> runCatching {
+                                DiagnosticFoldedProfileReader.read(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
+                            }.getOrNull() }
+                            withContext(Dispatchers.Main.immediate) {
+                                if (lifecycle.isRecording(currentGeneration)) {
+                                    val current = _session.value?.takeIf { it.sessionId == sessionId && !it.stopped }
+                                    if (profile != null && current != null) publish(current.copy(foldedProfile = profile))
+                                    else if (current != null) _message.value = "Live Simpleperf did not produce a usable CPU profile."
+                                }
+                            }
+                        }
+                    } else if (simpleperfAttachPolls >= MAX_ATTACH_POLLS) {
+                        simpleperfAttempted = true
+                        _message.value = "Live Simpleperf did not start: the app's main process was not seen."
+                    }
+                }
                 if (capture != null && request.captureCalls != null) {
                     if (!captureAttempted) {
                         // Attach to the app's main process (the one named for the package) once it is running.
