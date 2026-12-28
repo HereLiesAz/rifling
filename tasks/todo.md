@@ -709,3 +709,18 @@ The same RecorderCheckpointRestore orchestration now runs in production and JVM 
 ### Results review
 
 The previously isolated Simpleperf backend is now called by the production recorder. It is never run implicitly: the operator must enable the option for the next recording. The recorder verifies root and executable availability, waits for the selected app's main process, captures for ten seconds, parses the generated folded stacks and attaches them to the session. Temporary files are held in app-private cache storage and cleanup is best-effort/non-throwing. Stop invalidates the profiling job; an already executing shell command is bounded by the capture duration and runs its cleanup before returning. No physical device was available, so the fixed system path, libsu execution and real output remain unverified.
+
+
+## Native Azphalt model acquisition (2026-12-28)
+
+- [x] Remove the mandatory external Azphalt Store activity handoff from the Assistant model-selection path.
+- [x] Browse the host-scoped Azphalt Repository API for free LFM3 model packages supporting the model media domain.
+- [x] Download package archives directly, verify the repository-published SHA-256 digest, then independently verify the signed AZP archive and pinned signer before parsing the model manifest.
+- [x] Add an in-app model catalog and selection flow; preserve the existing private model-weight installation and inference paths.
+- [x] Update screen-preview and instrumentation call sites for the new selection action; add catalog-state regression coverage.
+- [ ] Verify JVM tests, lint, debug/release builds and instrumentation compilation through GitHub CI.
+- [ ] Verify catalog discovery and a complete model install/inference on a physical Android device.
+
+### Results review
+
+The Assistant now queries Azphalt's public Repository API directly with Rifling's host app ID, mediaDomains=model, and the asset,llm package kinds. It excludes paid packages, filters to the requested LFM3-1.7B abliterated family, follows API pagination, downloads the selected .azp, checks its published fileDigest, and then applies the existing pinned-signature and manifest validation. The Assistant UI renders catalog choices in-app; no Azphalt Store activity is launched. The model weights remain separately downloaded from the signed asset URL by the existing private-storage installer. CI and physical-device validation are still pending.
