@@ -285,7 +285,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         sourcePaths.forEachIndexed { index, source ->
             progress("Extracting APK " + (index + 1) + " of " + sourcePaths.size, index.toFloat() / sourcePaths.size)
             val target = File(inputs, index.toString() + "-part.apk")
-            val result = Shell.cmd("cp '$source' '${target.absolutePath}' && chmod 600 '${target.absolutePath}'").exec()
+            val result = Shell.cmd("cp '$source' '${target.absolutePath}' && chmod 644 '${target.absolutePath}'").exec()
             check(result.isSuccess && target.isFile) { "Root could not copy one of the installed APK files." }
             require(target.length() in 1..SplitApkMerger.MAX_FILE_BYTES) { "An installed APK exceeds the per-file size limit." }
             total += target.length()
