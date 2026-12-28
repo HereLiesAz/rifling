@@ -19,6 +19,7 @@ import com.azzahid.jezail.core.data.models.ManifestPatchDraft
 import com.azzahid.jezail.core.data.models.ManifestComponentPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestComponentEnabledDraft
 import com.azzahid.jezail.core.data.models.ManifestPatchSetGenerator
+import com.azzahid.jezail.core.data.models.InstalledApkPaths
 import com.azzahid.jezail.core.data.models.ResourcePatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceTablePatchSetGenerator
 import com.azzahid.jezail.core.data.models.ResourceValueCandidate
@@ -271,14 +272,12 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         check(Shell.isAppGrantedRoot() == true) { "Grant Rifling root access before extracting an installed app." }
         val pathsResult = Shell.cmd("pm path '$packageName'").exec()
         check(pathsResult.isSuccess) { "Package Manager could not locate that installed app." }
-        val sourcePaths = pathsResult.out.mapNotNull { line ->
-            line.trim().removePrefix("package:").takeIf { it.startsWith("/") }
-        }
-        require(sourcePaths.isNotEmpty()) { "Package Manager returned no APK paths for that app." }
+        val sourcePaths = InstalledApkPaths.validate(
+            pathsResult.out.mapNotNull { line ->
+                line.trim().removePrefix("package:").takeIf { it.startsWith("/") }
+            },
+        )
         require(sourcePaths.size <= SplitApkMerger.MAX_FILES) { "The installed app has too many split APKs to extract." }
-        require(sourcePaths.all { path ->
-            !path.split('/').contains("..") && path.matches(Regex("/[A-Za-z0-9._/+~-]+\\.apk"))
-        }) { "Package Manager returned an unsupported APK path." }
         val inputs = File(scratch, "installed-inputs").apply { deleteRecursively(); mkdirs() }
         val copied = mutableListOf<File>()
         var total = 0L
