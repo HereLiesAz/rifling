@@ -30,9 +30,7 @@ import org.junit.Test
  */
 class DiagnosticExportSchemaTest {
 
-    private val session = DiagnosticSession(
-        "example.app", 10000L, stopped = true, sessionId = "11111111-2222-3333-4444-555555555555",
-        startedAtElapsedRealtimeMillis = 1000L,
+    private val session = DiagnosticTestFixtures.session(
         samples = listOf(
             DiagnosticSample(
                 0, ProcessObservation.RUNNING,
@@ -43,8 +41,9 @@ class DiagnosticExportSchemaTest {
         traceReport = DiagnosticTraceReport(
             2, "example.app", 10100L, listOf(DiagnosticTraceEvent(TraceCategory.JAVA_KOTLIN, 1, 0, durationNanos = 5)),
             startedAtElapsedRealtimeMillis = 1100L
-        ),
-        foldedProfile = DiagnosticFoldedProfileReader.read("t;root;work 5\n".byteInputStream()),
+        )
+    ).copy(
+        foldedProfile = DiagnosticFoldedProfileReader.read("t;root;work 5\\n".byteInputStream()),
         logcat = listOf(LogcatEntry(3, "I", 10, "Tag", "hello")),
         capabilities = DiagnosticCapabilities.resolve(
             CapabilityInputs(34, listOf("arm64-v8a"), DiagnosticBuildKind.DEBUGGABLE, true, true, true)
