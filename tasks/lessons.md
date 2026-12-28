@@ -148,3 +148,7 @@ Patterns that cost time once. Review at session start.
 ## Patch screen instrumentation callback signatures (2026-12-28)
 - When a UI action callback gains required arguments, update instrumentation fixtures as well as unit-test fixtures. `PatchActions.onBuild` receives signing secrets, optional Application class, ABI set, and lifecycle-hook set; a zero-argument lambda does not satisfy that contract.
 - Keep the test intent unchanged by accepting the callback parameters and asserting the same build invocation behavior.
+
+
+## Verify every instance after callback API changes (2026-12-28)
+- Do not stop after fixing the first compiler location. Search the entire test source tree for every construction of the affected action type and inspect each lambda argument against the current callback signature. The first patch updated one `PatchActions` fixture but missed a second zero-argument callback in the same file; CI caught it at the next compile pass.
