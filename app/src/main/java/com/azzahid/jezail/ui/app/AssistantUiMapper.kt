@@ -279,7 +279,6 @@ internal object AssistantEvidenceText {
 
 /** What the user is told when a step of the assistant fails. The causes come from the exception where it says; never a token or an address. */
 internal object AssistantFailureText {
-    const val STORE_MISSING = "Azphalt Store is not installed on this device. Install it to download model packages."
     const val EXPIRED = "A suggestion expired before you approved it. Nothing was run."
     const val REFUSED = "That suggestion expired or no longer matches. Nothing was run."
     const val GONE = "That suggestion is no longer available. Nothing was run."
