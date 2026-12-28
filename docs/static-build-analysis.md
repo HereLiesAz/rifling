@@ -128,7 +128,14 @@ rewritten" line is about a specific manifest-editor refusal case — a manifest 
 is unrelated to this store; it still holds and needed no revision.)
 
 `DeveloperProjectStoreTest` covers round-tripping, name/id validation, updating a project in place, deletion,
-tampered-bytes rejection and corrupt-index recovery; all JVM, all passing. **Not done, and still open:** wiring this
-store into the Patch screen (today's workspace stays single-artifact and non-persistent; a developer picks a
-project to resume there), and the "source-level probes" half of the original ask, which this store does not
-attempt (it is a persistence layer for artifact-level patch projects, not a source-code tool).
+tampered-bytes rejection and corrupt-index recovery; all JVM, all passing.
+
+**UI wiring added 2026-12-28:** the Patch screen's "Patch set" step has a "Developer projects" block: a name
+field and "Save as project" (persists the current patch-set text and, once a build has run, its provenance), and a
+list of saved projects to open (restores that project's patch-set text onto the workspace — the chosen APK, if
+any, is unaffected; the developer must re-pick the same artifact before building) or delete. Added additively to
+`PatchWorkspaceViewModel`/`PatchScreen`/`PatchRoute` at their existing extension points, without touching the
+file's Frida Gadget discovery/build code at all. Not run on a device; this session has none.
+
+**Still open:** the "source-level probes" half of the original ask, out of scope for an artifact-level persistence
+store.

@@ -27,6 +27,7 @@ import com.azzahid.jezail.core.data.models.ManifestIntentFilterDraft
 import com.azzahid.jezail.core.data.models.ManifestActivityAliasPatchSetGenerator
 import com.azzahid.jezail.core.data.models.ManifestActivityAliasDraft
 import com.azzahid.jezail.core.data.models.PatchSuggestionDocument
+import com.azzahid.jezail.features.managers.ApkPatcher
 import com.azzahid.jezail.features.managers.PatchSuggestionGenerator
 import com.azzahid.jezail.core.data.models.StaticArtifactReader
 import com.azzahid.jezail.features.managers.KeystoreSigner
@@ -89,7 +90,11 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     private val running = AtomicBoolean(false)
     private var noticeSeq = 0L
 
+    private val projectDir = File(application.noBackupFilesDir, "patch-projects")
+    private val projectStore = com.azzahid.jezail.core.data.DeveloperProjectStore(projectDir)
+
     init {
+        refreshProjects()
         // Inputs from an earlier process cannot be used again, and a keystore copy must not outlive its session: clear them, then bring
         // back the unsaved result, if the earlier process left one.
         run(visible = false) {
@@ -782,7 +787,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         scratch.deleteRecursively()
         PatchResultStore.clear(resultDir)
         apk = null; bundleBytes = null; keystore = null; build = null
-        _state.value = PatchWorkspaceState()
+        _state.value = PatchWorkspaceState(projects = _state.value.projects)
         return true
     }
 
@@ -790,6 +795,66 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         scratch.deleteRecursively()
         PatchResultStore.clear(resultDir)
         super.onCleared()
+    }
+
+    // ---- Developer projects (P3.4-P3.6): persisting the patch-set text and provenance of a named project across
+    // sessions. The original artifact's bytes are never kept here; opening a project restores its patch-set text,
+    // but the developer must re-pick the same APK before building again. ---------------------------------------
+
+    private fun refreshProjects() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = runCatching { projectStore.list() }.getOrDefault(emptyList())
+            _state.update { it.copy(projects = list) }
+        }
+    }
+
+    /**
+     * Save the current patch-set text (and, if a build has run, its provenance) as a named project, creating one
+     * or updating [PatchWorkspaceState.openProjectId] if it is already open. Needs a chosen APK and requires the
+     * on-screen patch-set text to be valid (same check as [applyPatchSetText]); does nothing while a step runs.
+     */
+    fun saveAsProject(name: String): Boolean {
+        val artifact = apk ?: return false
+        val text = _state.value.bundleText ?: return false
+        if (name.isBlank() || name.length > com.azzahid.jezail.core.data.DeveloperProjectStore.MAX_NAME_LENGTH) return false
+        return run("Could not save this project", task = PatchTaskKind.PatchSet) {
+            val now = System.currentTimeMillis()
+            val id = _state.value.openProjectId?.takeIf { com.azzahid.jezail.core.data.DeveloperProjectStore.isValidId(it) }
+                ?: java.util.UUID.randomUUID().toString()
+            val project = com.azzahid.jezail.core.data.DeveloperProject(
+                id = id, name = name, createdAtEpochMillis = now, updatedAtEpochMillis = now,
+                originalArtifactName = _state.value.apkName ?: artifact.name,
+                originalArtifactSha256 = ApkPatcher.sha256(artifact),
+                patchSetText = text, provenance = _state.value.provenance,
+            )
+            projectStore.save(project)
+            refreshProjects()
+            _state.update { it.copy(openProjectId = id, notice = notice(UiMessage.Kind.Done, "Saved as project \"$name\".")) }
+        }
+    }
+
+    /**
+     * Restore a saved project's patch-set text onto the current workspace. The chosen APK, if any, is unaffected.
+     * Delegates to [applyPatchSetText], which runs its own step, so this must not itself run inside [run].
+     */
+    fun openProject(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val project = runCatching { projectStore.load(id) }.getOrNull()
+            if (project == null) {
+                problem("Could not open this project")
+                return@launch
+            }
+            _state.update { it.copy(openProjectId = id) }
+            applyPatchSetText(project.patchSetText)
+        }
+    }
+
+    fun deleteProject(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { projectStore.delete(id) }
+            refreshProjects()
+            if (_state.value.openProjectId == id) _state.update { it.copy(openProjectId = null) }
+        }
     }
 
     private companion object {
