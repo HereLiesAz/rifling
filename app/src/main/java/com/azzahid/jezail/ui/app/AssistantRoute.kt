@@ -1,10 +1,5 @@
 package com.azzahid.jezail.ui.app
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,8 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.azzahid.jezail.core.assistant.AzphaltModel
-import com.azzahid.jezail.core.assistant.AzphaltModelReader
 import com.azzahid.jezail.ui.model.UiMessage
+import com.azzahid.jezail.ui.model.ModelPackageUi
 import com.azzahid.jezail.ui.screens.assistant.AssistantActions
 import com.azzahid.jezail.ui.screens.assistant.AssistantScreen
 import com.azzahid.jezail.ui.viewmodels.AssistantState
@@ -42,21 +37,6 @@ fun AssistantRoute(
     val canAttachEvidence by model.evidenceAvailable.collectAsState()
     val report by rememberUpdatedState(onMessage)
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
-    // Azphalt Store hands back a granted content URI; the view model reads it and verifies the signature itself.
-    val browse = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val data = result.data
-            try {
-                model.acquire(
-                    data?.data, data?.getStringExtra("azphalt.extra.ID"),
-                    data?.getStringExtra("azphalt.extra.VERSION"), data?.getStringExtra("azphalt.extra.ENTITLEMENT"),
-                )
-            } catch (_: RuntimeException) {
-                model.acquire(null, null, null, null)
-            }
-        }
-    }
 
     // The view model keeps a message until it has been shown, so one raised while this screen was away appears when it returns.
     LaunchedEffect(state.notice) {
@@ -89,23 +69,8 @@ fun AssistantRoute(
         AssistantScreen(
             state = ui,
             actions = AssistantActions(
-                onChooseModel = {
-                    whenIdle {
-                        try {
-                            browse.launch(
-                                Intent(AzphaltModelReader.BROWSE_ACTION)
-                                    .putExtra("app", AzphaltModelReader.HOST_ID)
-                                    .putExtra("kinds", arrayOf("asset", "llm"))
-                                    .putExtra("compat", "0.1")
-                                    .putExtra("multiple", false)
-                            )
-                        } catch (_: ActivityNotFoundException) {
-                            model.storeUnavailable()
-                        } catch (_: SecurityException) {
-                            model.storeUnavailable()
-                        }
-                    }
-                },
+                onChooseModel = { whenIdle { model.loadCatalog() } },
+                onSelectModel = { id, version -> whenIdle { model.acquire(id, version) } },
                 onInstallWeights = { model.installLocal() },
                 onDisconnect = { whenIdle { model.clear() } },
                 onAttachEvidence = { whenIdle { model.preparePreview() } },
@@ -170,4 +135,6 @@ private fun AssistantState.toFacts(canAttachEvidence: Boolean) = AssistantFacts(
     error = error,
     agentStatus = agentStatus,
     agentSteps = agentSteps,
+    modelPackages = modelPackages.map { ModelPackageUi(it.id, it.name, it.version, it.description) },
+    loadingCatalog = loadingCatalog,
 )
