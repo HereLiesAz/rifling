@@ -141,6 +141,23 @@ class DiagnosticSessionComparisonTest {
     }
 
     @Test
+    fun `identical session comparison matches the golden JSON contract`() {
+        val baseline = session("golden-baseline")
+        val candidate = session("golden-candidate")
+        val comparison = DiagnosticSessionComparison.compare(baseline, candidate)
+        val expected = javaClass.getResourceAsStream("/fixtures/session-comparison-identical.json")
+            ?.bufferedReader()
+            ?.use { it.readText() }
+            ?: error("Missing session comparison golden fixture")
+        val gson = com.google.gson.GsonBuilder().serializeNulls().create()
+
+        assertEquals(
+            com.google.gson.JsonParser.parseString(expected),
+            gson.toJsonTree(comparison)
+        )
+    }
+
+    @Test
     fun `export includes the comparison only when a previous session is supplied`() {
         val now = session("b", samples = 12)
         assertFalse(DiagnosticExport.toJson(now).has("sessionComparison"))
