@@ -6,8 +6,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.azzahid.jezail.core.data.models.DiagnosticFlameGraph
+import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
 import com.azzahid.jezail.ui.design.RiflingTheme
 import com.azzahid.jezail.ui.model.AppRowUi
 import com.azzahid.jezail.ui.model.AssistantUiState
@@ -129,6 +132,43 @@ class ScreensTest {
         scrollTo("Hide flame-graph outline")
         compose.onNodeWithText("Hide flame-graph outline").performClick()
         compose.onNodeWithText("Show flame-graph outline").assertExists()
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun recordingBookmarkFieldSubmitsTheLabelAndClearsAfterward() {
+        val added = mutableListOf<String>()
+        val recording = record(selected = "com.example.one", phase = RecordPhase.Recording).copy(
+            recording = com.azzahid.jezail.ui.model.RecordingUi(
+                "One", "com.example.one", 2, 600, emptyList(), emptyList(), 32
+            )
+        )
+        val actions = RecordActions(
+            onRefreshApps = {}, onSelectApp = {}, onToggleLogcat = {}, onToggleUiEvents = {},
+            onOpenAccessibilitySettings = {}, onRecord = {}, onStop = {}, onAddBookmark = { added += it },
+            onImport = {}, onExport = {}, onDiscard = {}, onRetryRestore = {}, onDeleteArchived = {},
+        )
+        show { RecordScreen(recording, actions) }
+        scrollTo("Label for this moment")
+        compose.onNodeWithText("Label for this moment").performTextInput("opened checkout")
+        compose.onNodeWithText("Add bookmark (0 of 32)").performClick()
+        compose.runOnIdle { assertEquals(listOf("opened checkout"), added) }
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun reviewDrawsTheBoundedFlameGraphFrames() {
+        val profile = DiagnosticFoldedProfileReader.read(
+            "main;root;checkout;submit 5\\nmain;root;checkout;validate 3\\n".byteInputStream()
+        )
+        val tree = DiagnosticFlameGraph.build(profile)
+        val evidence = listOf(
+            EvidenceSectionUi("profile-flame", "CPU profile", "8 samples", emptyList(), flameGraph = tree)
+        )
+        show { RecordScreen(reviewing(evidence), recordActions(), expandEvidence = true) }
+        scrollTo("CPU profile")
+        compose.onNodeWithText("root").assertExists()
+        compose.onNodeWithText("checkout").assertExists()
+        compose.onNodeWithText("submit").assertExists()
+        compose.onNodeWithText("validate").assertExists()
         assertEquals(emptyList<String>(), violations)
     }
 
