@@ -183,3 +183,7 @@ Patterns that cost time once. Review at session start.
 
 ## Required UI action callback changes
 - When adding a required callback to a Compose action bundle, search and update every direct constructor in both production routes and instrumented screen tests. Compile the Android test source set, not only the app source set.
+
+
+## Compose accessibility action assertions
+- Do not assume the first node matching a label also owns its custom accessibility action. Semantics merging can differ across Android API levels. Find the semantics node by the action key/label itself, use `getOrNull`, and assert that the action exists.

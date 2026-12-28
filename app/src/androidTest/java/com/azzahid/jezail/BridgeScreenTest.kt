@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -103,8 +104,13 @@ class BridgeScreenTest {
      * action, which is how a screen-reader user, and this test, confirm it.
      */
     private fun confirmHold(text: String, actionLabel: String) {
-        val actions = node(text).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        val action = actions.first { it.label == actionLabel }
+        val matcher = SemanticsMatcher("has custom action '$actionLabel'") { candidate ->
+            candidate.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == actionLabel }
+        }
+        val actionNode = compose.onAllNodes(matcher).fetchSemanticsNodes().firstOrNull()
+            ?: error("No accessibility action '$actionLabel' found for hold '$text'")
+        val action = actionNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+            .first { it.label == actionLabel }
         compose.runOnUiThread { action.action() }
     }
 
