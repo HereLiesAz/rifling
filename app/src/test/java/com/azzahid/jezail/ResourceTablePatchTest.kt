@@ -27,7 +27,7 @@ class ResourceTablePatchTest {
         return bytes
     }
     private fun apk(): java.io.File {
-        val table = TableBlock.createEmpty()
+        val table = TableBlock()
         val pkg = table.newPackage(0x7f, "example.app")
         pkg.getOrCreate("", "string", "welcome").setValueAsString("Hello")
         pkg.getOrCreate("", "color", "accent").setValueAsRaw(ValueType.COLOR_ARGB8, 0xff123456.toInt())
@@ -41,7 +41,7 @@ class ResourceTablePatchTest {
     }
 
     @Test fun `vector adaptive icon layers can be replaced by a registered five-density raster family`() {
-        val table = TableBlock.createEmpty()
+        val table = TableBlock()
         val pkg = table.newPackage(0x7f, "example.app")
         pkg.getOrCreate("", "drawable", "vector_layer").setValueAsString("res/drawable/vector_layer.xml")
         val vectorId = pkg.getResource("drawable", "vector_layer").resourceId
@@ -79,7 +79,7 @@ class ResourceTablePatchTest {
     }
 
     @Test fun `adaptive icon raster layers resolve resource IDs to their density families`() {
-        val table = TableBlock.createEmpty()
+        val table = TableBlock()
         val pkg = table.newPackage(0x7f, "example.app")
         pkg.getOrCreate("", "mipmap", "icon_bg").setValueAsString("resource")
         pkg.getOrCreate("", "mipmap", "icon_fg").setValueAsString("resource")
