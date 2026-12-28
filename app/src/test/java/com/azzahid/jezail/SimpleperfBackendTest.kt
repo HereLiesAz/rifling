@@ -44,6 +44,26 @@ class SimpleperfCommandsTest {
         assertEquals(0L, SimpleperfCommands.parseSize("not a number"))
         assertEquals(4096L, SimpleperfCommands.parseSize(" 4096 "))
     }
+
+    @Test fun `reportSample builds the exact expected command string`() {
+        assertEquals(
+            "'/system/bin/simpleperf' report-sample --protobuf -i '/tmp/perf.data' -o '/tmp/perf.report'",
+            SimpleperfCommands.reportSample("/system/bin/simpleperf", "/tmp/perf.data", "/tmp/perf.report"),
+        )
+    }
+
+    @Test fun `base64 round-trips real bytes, including when the shell wraps lines`() {
+        val original = byteArrayOf(0, 1, 2, 3, 4, 5, -1, -2, 100, 101, 102)
+        val encoded = java.util.Base64.getEncoder().encodeToString(original)
+        // A shell's base64 output is wrapped at 76 characters per line, as multiple stdout lines.
+        val wrapped = encoded.chunked(16)
+        assertEquals(original.toList(), SimpleperfCommands.decodeBase64(wrapped)!!.toList())
+    }
+
+    @Test fun `decodeBase64 returns null for malformed input rather than throwing`() {
+        assertEquals(null, SimpleperfCommands.decodeBase64(listOf("a")))
+        assertEquals(null, SimpleperfCommands.decodeBase64(listOf("====")))
+    }
 }
 
 private class FakeShell(private val responses: Map<String, List<String>>) {
@@ -104,5 +124,66 @@ class SimpleperfBackendTest {
         backend.cancel()
         assertFalse(backend.isReady())
         assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.data")))
+    }
+
+    @Test fun `cleanup also removes the converted report file`() {
+        val fake = FakeShell(emptyMap())
+        val backend = SimpleperfBackend(fake::run, "/bin/simpleperf", 1234, 10, "/tmp/perf.data", "/tmp/perf.report")
+        backend.cleanup()
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.data")))
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.report")))
+    }
+
+    @Test fun `captureFoldedProfile returns null when nothing was recorded`() {
+        val fake = FakeShell(
+            mapOf(
+                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.readSize("/tmp/perf.data") to listOf("0"),
+            ),
+        )
+        val backend = SimpleperfBackend(fake::run, "/bin/simpleperf", 1234, 10, "/tmp/perf.data")
+        backend.prepare()
+        assertEquals(null, backend.captureFoldedProfile())
+    }
+
+    @Test fun `captureFoldedProfile records, converts and decodes a real report-sample file end to end`() {
+        // A minimal, hand-encoded, real protobuf report-sample file, pulled back as base64 through the shell --
+        // the same byte-level fixture SimpleperfReportSampleTest builds and verifies in isolation.
+        fun varint(v: Long): ByteArray {
+            var x = v; val out = mutableListOf<Byte>()
+            while (true) { val b = (x and 0x7F).toInt(); x = x ushr 7; if (x == 0L) { out += b.toByte(); return out.toByteArray() }; out += (b or 0x80).toByte() }
+        }
+        fun tag(f: Int, w: Int) = varint(((f.toLong()) shl 3) or w.toLong())
+        fun lenDelim(f: Int, c: ByteArray) = tag(f, 2) + varint(c.size.toLong()) + c
+        fun str(f: Int, s: String) = lenDelim(f, s.toByteArray(Charsets.UTF_8))
+        fun varintField(f: Int, v: Long) = tag(f, 0) + varint(v)
+        val fileRecord = lenDelim(3, varintField(1, 0) + str(3, "leaf_fn") + str(3, "root_fn"))
+        val threadRecord = lenDelim(4, varintField(1, 100) + str(3, "main"))
+        val callchainLeaf = lenDelim(3, varintField(2, 0) + varintField(3, 0))
+        val callchainRoot = lenDelim(3, varintField(2, 0) + varintField(3, 1))
+        val sampleBody = varintField(2, 100) + callchainLeaf + callchainRoot + varintField(4, 10) + varintField(5, 0)
+        val sampleRecord = lenDelim(1, sampleBody)
+        val out = java.io.ByteArrayOutputStream()
+        out.write("SIMPLEPERF".toByteArray(Charsets.US_ASCII)); out.write(1); out.write(0)
+        for (record in listOf(fileRecord, threadRecord, sampleRecord)) {
+            val size = record.size
+            out.write(size and 0xFF); out.write((size shr 8) and 0xFF); out.write((size shr 16) and 0xFF); out.write((size shr 24) and 0xFF)
+            out.write(record)
+        }
+        out.write(0); out.write(0); out.write(0); out.write(0)
+        val reportBytes = out.toByteArray()
+        val reportBase64 = java.util.Base64.getEncoder().encodeToString(reportBytes)
+
+        val fake = FakeShell(
+            mapOf(
+                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.readSize("/tmp/perf.data") to listOf("4096"),
+                SimpleperfCommands.readBase64("/tmp/perf.data.report") to listOf(reportBase64),
+            ),
+        )
+        val backend = SimpleperfBackend(fake::run, "/bin/simpleperf", 1234, 10, "/tmp/perf.data")
+        backend.prepare()
+        assertEquals("main;root_fn 10", backend.captureFoldedProfile())
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.reportSample("/bin/simpleperf", "/tmp/perf.data", "/tmp/perf.data.report")))
     }
 }

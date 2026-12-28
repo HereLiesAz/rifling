@@ -1,5 +1,8 @@
 package com.azzahid.jezail.core.services
 
+import com.azzahid.jezail.core.data.models.SimpleperfReportSample
+import java.util.Base64
+
 /**
  * Shell commands to drive a live `simpleperf record` of one process, as plain strings so the exact command built
  * for a given input is testable without a shell. Bounds on [pid]/[durationSeconds] exist because these values go
@@ -20,10 +23,19 @@ internal object SimpleperfCommands {
         return "'${escaped(binaryPath)}' record -p $pid --duration $durationSeconds -o '${escaped(outputPath)}'"
     }
 
+    /** `simpleperf report-sample --protobuf`, converting a recorded file into the format [SimpleperfReportSample] decodes. */
+    fun reportSample(binaryPath: String, recordPath: String, reportPath: String): String =
+        "'${escaped(binaryPath)}' report-sample --protobuf -i '${escaped(recordPath)}' -o '${escaped(reportPath)}'"
+
     /** `stat -c %s`, falling back to 0 (not an error) when the file does not exist. */
     fun readSize(path: String): String = "stat -c %s '${escaped(path)}' 2>/dev/null || echo 0"
 
     fun parseSize(sizeOutputLine: String?): Long = sizeOutputLine?.trim()?.toLongOrNull() ?: 0L
+
+    /** `base64`, the standard way to pull arbitrary binary bytes back through a shell that only returns text lines. */
+    fun readBase64(path: String): String = "base64 '${escaped(path)}' 2>/dev/null"
+
+    fun decodeBase64(lines: List<String>): ByteArray? = runCatching { Base64.getMimeDecoder().decode(lines.joinToString("")) }.getOrNull()
 
     fun cleanup(path: String): String = "rm -f '${escaped(path)}'"
 
@@ -41,11 +53,12 @@ internal object SimpleperfCommands {
  * command as root and returns its stdout lines; the real implementation is `libsu`'s `Shell.cmd(...).exec().out`,
  * supplied by the caller so this class is testable with a fake.
  *
- * Deliberately stops at collecting raw `perf.data` bytes. Converting those bytes into the folded-stack format
- * [DiagnosticFoldedProfile] already parses needs either simpleperf's own Python report tooling or a binary
- * perf.data/protobuf decoder — getting that subtly wrong would mean showing fabricated-looking profiling data as
- * real, which this project will not do without a genuine simpleperf binary to test the conversion against. That
- * conversion is not attempted here.
+ * [captureFoldedProfile] completes the pipeline P2.5 originally stopped short of: record, convert with simpleperf's
+ * own `report-sample --protobuf` (never this project's own guess at the raw perf.data format), pull the converted
+ * file back through the shell as base64 (the standard way to move binary bytes through a text-only shell channel),
+ * and decode it with [SimpleperfReportSample] -- a from-scratch but schema-verified decoder of simpleperf's own
+ * documented, versioned report-sample format (see that class's doc comment for the exact sources read). This still
+ * cannot be run here: no device, no real simpleperf binary, no real captured data exist in this session.
  */
 internal class SimpleperfBackend(
     private val shell: (String) -> List<String>,
@@ -53,6 +66,7 @@ internal class SimpleperfBackend(
     private val pid: Int,
     private val durationSeconds: Int,
     private val outputPath: String,
+    private val reportPath: String = "$outputPath.report",
 ) : DiagnosticBackend {
     @Volatile private var ready = false
 
@@ -66,6 +80,7 @@ internal class SimpleperfBackend(
 
     override fun cleanup() {
         shell(SimpleperfCommands.cleanup(outputPath))
+        shell(SimpleperfCommands.cleanup(reportPath))
         ready = false
     }
 
@@ -74,5 +89,19 @@ internal class SimpleperfBackend(
         if (!ready) return 0L
         shell(SimpleperfCommands.record(binaryPath, pid, durationSeconds, outputPath))
         return SimpleperfCommands.parseSize(shell(SimpleperfCommands.readSize(outputPath)).firstOrNull())
+    }
+
+    /**
+     * Runs [record], converts the result with simpleperf's own `report-sample --protobuf`, and returns it already
+     * folded (the same text [com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader] parses), or null if
+     * nothing was captured or the conversion failed. Never throws: a malformed or empty capture is reported as no
+     * profile, not a crash.
+     */
+    fun captureFoldedProfile(): String? {
+        if (record() <= 0L) return null
+        shell(SimpleperfCommands.reportSample(binaryPath, outputPath, reportPath))
+        val bytes = SimpleperfCommands.decodeBase64(shell(SimpleperfCommands.readBase64(reportPath))) ?: return null
+        if (bytes.isEmpty()) return null
+        return runCatching { SimpleperfReportSample.toFoldedText(bytes) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 }
