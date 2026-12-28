@@ -351,7 +351,7 @@ private fun ManifestQuickEditorCard(
     val flags = listOf(
         "debuggable" to "Debuggable",
         "allowBackup" to "Allow backup",
-        "usesCleartextTraffic" to "Allow cleartext traffic",
+        "extractNativeLibs" to "Extract native libraries",
         "extractNativeLibs" to "Extract native libraries",
         "testOnly" to "Test-only install",
     )
