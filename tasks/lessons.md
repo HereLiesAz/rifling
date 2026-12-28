@@ -225,3 +225,8 @@ Patterns that cost time once. Review at session start.
 ## UI and build-variant instrumentation follow-up (2026-12-28)
 - Pure tests do not prove a Compose control is wired to its production callback or that a drawn visualization actually renders. Add focused instrumentation tests through the real screen with strict theme mode, and drive real domain fixtures into the composable.
 - When one androidTest source set is shared by multiple fixture build types, explicitly gate tests that are valid only for debug (such as executing PassiveTrace) and use separate tests to assert each installed variant's actual PackageManager flags. Run release/profileable/obfuscated instrumentation on at least one API level that exposes the relevant platform property.
+
+
+## Typed refusal boundaries and temporary profiling artifacts (2026-12-28)
+- Keep stable refusal codes separate from operator-facing text. UI may render the message, while tests and future capability surfaces can branch on the code without parsing prose.
+- Profiling files are temporary transport artifacts, not retained evidence. Put cleanup in a non-throwing finally path around the entire capture/conversion pipeline so early returns, malformed output, and shell exceptions all remove both the raw recording and converted report.

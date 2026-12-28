@@ -650,3 +650,15 @@ The first foundation change defines four allowlisted tools: list debuggable targ
 ### Results review
 
 The agent can now inspect a selected installed debuggable APK's package metadata and declared components, read the current recording state, and consume an explicitly attached exported report. Read-only APK output is projected to a fixed schema and capped per collection; it never exposes source paths or arbitrary metadata. Tool progress shows which operation ran and a content-light result summary. The agent can propose a native Patch workspace handoff, but Kotlin validates the package and capability, and the operator must approve before APK extraction and navigation. No patch is authored or applied automatically. Audit records contain operation labels/status only, not prompts or payloads. CI and device validation remain pending.
+
+
+## Recorder and live-profiling hardening (2026-12-28)
+
+- [x] Replace string-only optional-capture refusals with stable typed codes for accessibility, target build kind, logcat root, call-capture root, and invalid call-capture configuration. Preserve operator-facing messages and test each refusal path.
+- [x] Make Simpleperf capture temporary files self-cleaning on success, empty capture, malformed conversion, and shell exception. The raw perf.data and protobuf report are deleted in a non-throwing finally path.
+- [ ] Verify JVM tests, lint, Android builds, and instrumentation compilation in GitHub CI.
+- [ ] Wire the live Simpleperf backend to a resolved on-device binary path and real root shell, then validate a real capture on a physical device. Do not mark live capture production-ready before this.
+
+### Results review
+
+The recorder now exposes machine-readable refusal codes while keeping the UI message at the boundary. Simpleperf's temporary raw and converted profile files are removed after every capture attempt, including failures. Regression tests cover refusal codes and cleanup after malformed output and shell exceptions. CI is pending; no device capture was performed.

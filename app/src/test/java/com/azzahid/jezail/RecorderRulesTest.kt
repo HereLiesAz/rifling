@@ -1,5 +1,6 @@
 package com.azzahid.jezail
 
+import com.azzahid.jezail.core.data.models.CaptureConfig
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.services.CaptureRefusalCode
@@ -88,6 +89,13 @@ class RecorderRulesTest {
         val logcat = RecorderRules.captureRefusal(false, true, debug, true, false)!!
         assertEquals(CaptureRefusalCode.LOGCAT_ROOT_REQUIRED, logcat.code)
         assertEquals("Logcat capture requires root.", logcat.message)
+        val callsRoot = RecorderRules.captureRefusal(false, true, debug, false, false, CaptureConfig())!!
+        assertEquals(CaptureRefusalCode.CALL_CAPTURE_ROOT_REQUIRED, callsRoot.code)
+        val invalidCalls = RecorderRules.captureRefusal(
+            false, true, debug, false, true, CaptureConfig(network = false)
+        )!!
+        assertEquals(CaptureRefusalCode.CALL_CAPTURE_CONFIGURATION_INVALID, invalidCalls.code)
+        assertEquals("Choose something to capture: network activity or at least one Java class.", invalidCalls.message)
         // UI is reported before logcat when both are unmet.
         assertEquals(CaptureRefusalCode.UI_ACCESSIBILITY_REQUIRED,
             RecorderRules.captureRefusal(true, false, debug, true, false)!!.code)
