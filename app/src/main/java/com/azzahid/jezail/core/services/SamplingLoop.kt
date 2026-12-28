@@ -65,6 +65,8 @@ internal class SamplingLoop(
                     processSnapshot = processes
                 )
             )
+            // Stop can race with record(); do not launch optional capture work after the generation was invalidated.
+            if (!env.active()) return SamplingEnd.SESSION_ENDED
             env.afterSample(processes)
             if (env.active()) env.pause(intervalMillis)
         }
