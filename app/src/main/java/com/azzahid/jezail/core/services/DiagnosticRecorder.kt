@@ -518,7 +518,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 val added = logcatCollector.accept(lines, pids.toSet())
                 val current = _session.value
                 val next = current?.withLogcat(added, logcatCollector.truncated)
-                if (next != null && next !== current && generation == currentGeneration) publish(next)
+                if (next != null && next !== current && lifecycle.isRecording(currentGeneration)) publish(next)
             }
             override fun say(message: String) { _message.value = message }
             override suspend fun pause(millis: Long) = delay(millis)
