@@ -579,3 +579,13 @@ The first repair pass addresses the deterministic fixture and validation defects
 ### Results review
 
 Run `52197628531` confirms resource-table serialization and release/lint build now pass, but six lifecycle tests still fail because the emitted opcode names are `INVOKE-SUPER`, `CONST-STRING`, and `INVOKE-STATIC`, while the validator expects underscores. The failure is separator normalization, not the earlier case normalization. The follow-up fixes the exact mismatch and adds regression coverage; verification is pending.
+
+
+## Follow-up after PR #60 CI (2026-12-28)
+- [x] Confirm lifecycle injection output is correct; two remaining failures were test assertions comparing raw lowercase dexlib2 opcode names against uppercase underscore names.
+- [x] Normalize test opcode assertions through `FridaLifecycleInjector.normalizeOpcodeName`, matching production validation.
+- [ ] Re-run focused lifecycle tests and full CI; merge only after required checks pass and verify the resulting `main` CI run.
+
+### Results review
+
+PR #60 CI reduced the lifecycle failures from six to two. The two remaining failures report the expected instruction sequence (`invoke-super`, `move-result`, `const-string`, `invoke-static`, `return`); the implementation emitted the correct instructions, but tests compared raw dexlib2 names with uppercase enum-style names. The test assertions now use the production normalization helper. Verification remains pending.
