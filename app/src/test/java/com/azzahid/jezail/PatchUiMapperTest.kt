@@ -16,6 +16,8 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchUiMapper
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchResultUi
+import com.azzahid.jezail.ui.model.ManifestDefaults
+import com.azzahid.jezail.ui.model.InstalledAppUi
 import com.azzahid.jezail.ui.model.PatchSetUi
 import com.azzahid.jezail.ui.model.PatchUiState
 import com.azzahid.jezail.ui.model.UiMessage
@@ -71,6 +73,36 @@ class PatchUiMapperTest {
     fun `an empty workspace maps to an empty screen`() {
         val ui = PatchUiMapper.map(PatchWorkspaceState())
         assertEquals(PatchUiState(null, null, null, null, false, null, null, false), ui)
+    }
+
+    @Test
+    fun `selected APK defaults and root-gated installed apps reach the screen state`() {
+        val defaults = ManifestDefaults(
+            applicationLabel = "Example",
+            versionName = "2.4",
+            versionCode = "204",
+            minSdkVersion = "24",
+            targetSdkVersion = "35",
+            applicationFlags = mapOf("debuggable" to true, "allowBackup" to false),
+            permissions = listOf("android.permission.INTERNET"),
+            metadata = mapOf("channel" to "stable"),
+        )
+        val apps = listOf(InstalledAppUi("com.example.app", "Example"))
+        val ui = PatchUiMapper.map(
+            PatchWorkspaceState(manifestDefaults = defaults, rootGranted = true, installedApps = apps),
+        )
+        assertEquals(defaults, ui.manifestDefaults)
+        assertTrue(ui.rootGranted)
+        assertEquals(apps, ui.installedApps)
+    }
+
+    @Test
+    fun `installed apps are absent when root has not been granted`() {
+        val ui = PatchUiMapper.map(
+            PatchWorkspaceState(rootGranted = false, installedApps = emptyList()),
+        )
+        assertFalse(ui.rootGranted)
+        assertTrue(ui.installedApps.isEmpty())
     }
 
     @Test
