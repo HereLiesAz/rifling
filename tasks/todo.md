@@ -624,7 +624,7 @@ Decision: retain Liquid AI LFM3-1.7B and select an **abliterated** checkpoint. T
 Implementation sequence:
 - [x] Record the agent architecture and trust boundaries; define the first bounded tool catalog and strict LFM3 tool-call parser.
 - [ ] Make native inference accept role-aware multi-turn conversations and format LFM3 tool catalogs and tool responses correctly.
-- [ ] Add a bounded agent loop with cancellation, step and output budgets; tool results must come from Kotlin handlers, never model claims.
+- [x] Add a bounded agent loop with cancellation, step and output budgets; tool results must come from Kotlin handlers, never model claims.
 - [ ] Connect read-only APK and diagnostic tools first; keep device-changing actions as approval proposals using existing one-shot ActionApprovals.
 - [ ] Add UI progress, tool-call/result visibility, cancellation and audit events without persisting prompts, credentials or conversation content.
 - [ ] Add regression coverage for parser attacks, unknown tools, loop budgets, cancellation and tool-result provenance.

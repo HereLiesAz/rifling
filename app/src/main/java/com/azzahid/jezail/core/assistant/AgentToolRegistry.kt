@@ -38,7 +38,7 @@ internal object AgentToolRegistry {
     )
 
     fun promptDefinitions(): JsonArray = JsonArray(definitions)
-    fun promptBlock(): String = "<tools>\\n" + definitions.joinToString("\\n") + "\\n</tools>"
+    fun promptBlock(): String = "<tools>\n" + definitions.joinToString("\n") + "\n</tools>"
 
     /** Parse LFM3's documented XML-like format. Any malformed or unknown call fails closed. */
     fun parseTurn(output: String): AgentTurn {
