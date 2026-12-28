@@ -163,3 +163,7 @@ Patterns that cost time once. Review at session start.
 
 ## Kotlin JSON test extensions
 - When a test accesses kotlinx.serialization JSON conveniences such as `jsonObject`, `jsonArray` or `jsonPrimitive`, import `kotlinx.serialization.json.*` (or the exact extensions). The compiler may otherwise report confusing receiver/type-inference errors at the surrounding collection lambda.
+
+
+## StateFlow update transforms must stay pure
+- Never perform audit writes, I/O, analytics, or other side effects inside `MutableStateFlow.update { }`. Its transform may be evaluated more than once under contention. Compute/record side effects outside the lambda, then use a pure state-copy transform.

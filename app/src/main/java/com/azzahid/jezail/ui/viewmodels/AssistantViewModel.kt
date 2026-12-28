@@ -344,17 +344,20 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                     model = AgentModel { messages -> LocalInference.completeMessages(getApplication(), model, messages) },
                     executor = executor,
                     onProgress = { progress ->
+                        when (progress) {
+                            is AgentProgress.ToolStarted -> Audit.record(
+                                "assistant.agent.tool", "started", mapOf("tool" to progress.call.agentLabel())
+                            )
+                            is AgentProgress.ToolFinished -> Audit.record(
+                                "assistant.agent.tool", "completed", mapOf("tool" to progress.call.agentLabel())
+                            )
+                            is AgentProgress.ModelTurn -> Unit
+                        }
                         _state.update { state ->
                             state.copy(agentStatus = when (progress) {
                                 is AgentProgress.ModelTurn -> "Thinking (step ${progress.number} of ${AgentLoop.MAX_MODEL_TURNS})"
-                                is AgentProgress.ToolStarted -> {
-                                    Audit.record("assistant.agent.tool", "started", mapOf("tool" to progress.call.agentLabel()))
-                                    "Running ${progress.call.agentLabel()}"
-                                }
-                                is AgentProgress.ToolFinished -> {
-                                    Audit.record("assistant.agent.tool", "completed", mapOf("tool" to progress.call.agentLabel()))
-                                    "Completed ${progress.call.agentLabel()}"
-                                }
+                                is AgentProgress.ToolStarted -> "Running ${progress.call.agentLabel()}"
+                                is AgentProgress.ToolFinished -> "Completed ${progress.call.agentLabel()}"
                             })
                         }
                     },
