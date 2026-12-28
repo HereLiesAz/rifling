@@ -15,18 +15,42 @@ data class DependencyAdvisoryMatch(val group: String?, val name: String, val ver
  * A bundled, versioned, offline snapshot of known dependency advisories — never fetched over the network, so it is
  * only ever as current as [DATASET_VERSION] (recorded in every match so a stale dataset is visible, not silent).
  *
- * [entries] starts empty on purpose. A dependency's exact affected-version list is a factual claim this project will
- * not assert from an unsourced guess or a model's training memory, which can be subtly wrong on the one detail that
- * matters (the precise boundary version). Populate it only from an authoritative, checkable feed (for example a dated
- * snapshot of OSV.dev or the NVD for the coordinates Rifling actually bundles or commonly recommends), cite the
- * source and its retrieval date next to [DATASET_VERSION], and keep [DependencyAdvisoryTest] covering every entry
- * added. An empty list is an honest "not populated yet", not a claim that nothing bundled has a known issue.
+ * A dependency's exact affected-version list is a factual claim this project will not assert from an unsourced
+ * guess or a model's training memory, which can be subtly wrong on the one detail that matters (the precise
+ * boundary version). Every entry below is retrieved from https://api.osv.dev/v1/vulns/<id> (fetched directly,
+ * not recalled), whose `affected[].versions` array is copied verbatim as [DependencyAdvisory.affectedVersions] —
+ * exact version strings, not a parsed range, matching this project's exact-match-only policy. To add an entry:
+ * fetch that URL for the advisory, copy its `versions` list exactly, cite the source and retrieval date here, bump
+ * [DATASET_VERSION], and add it to [DependencyAdvisoryTest]. Only the currently-pinned coordinates this project
+ * actually declares (see `gradle/libs.versions.toml`) were checked; most of OSV.dev's Maven advisories are for
+ * packages Rifling does not use at all, and are not relevant here.
+ *
+ * Checked 2026-12-28 against OSV.dev's Maven listing for every coordinate this project pins: only
+ * `com.google.code.gson:gson` has any advisory on OSV at all (below); every other pinned coordinate — the Ktor
+ * server/client artifacts (3.2.3), `kotlinx-coroutines-core` (1.10.2), `io.mockk:mockk` (1.13.16, test-only),
+ * `com.github.topjohnwu.libsu:*` (6.0.0), `com.android.tools.smali:*` (3.0.10), `io.github.reandroid:ARSCLib`
+ * (1.4.0), `org.tukaani:xz` (1.10) and `com.android.tools.build:apksig` (AGP 9.4.1) — has none on OSV as of that
+ * date. That is not proof of absence (OSV does not cover every advisory source), only what was actually checked.
  */
 object DependencyAdvisories {
-    /** Bumped whenever [entries] changes, so an export can say which snapshot of the (still unpopulated) data it checked against. */
-    const val DATASET_VERSION = "0-unpopulated"
+    /** Bumped whenever [entries] changes, so an export can say which snapshot of the data it checked against. */
+    const val DATASET_VERSION = "1-osv-2026-12-28"
 
-    val entries: List<DependencyAdvisory> = emptyList()
+    val entries: List<DependencyAdvisory> = listOf(
+        // https://api.osv.dev/v1/vulns/GHSA-4jrv-ppp4-jm57, fetched 2026-12-28. Fixed in 2.8.9; this project pins
+        // gson 2.13.1, well past the fix, so this entry never matches today -- it is here for whenever that pin
+        // changes, not because the current pin is affected.
+        DependencyAdvisory(
+            id = "GHSA-4jrv-ppp4-jm57", coordinate = "com.google.code.gson:gson", severity = "HIGH",
+            summary = "Deserialization of Untrusted Data in Gson (CVE-2022-25647); fixed in 2.8.9.",
+            affectedVersions = setOf(
+                "1.1", "1.4", "1.5", "1.6", "1.7", "1.7.1", "1.7.2",
+                "2.0", "2.1", "2.2", "2.2.1", "2.2.2", "2.2.3", "2.2.4", "2.3", "2.3.1", "2.4", "2.5", "2.6",
+                "2.6.1", "2.6.2", "2.7", "2.8.0", "2.8.1", "2.8.2", "2.8.3", "2.8.4", "2.8.5", "2.8.6", "2.8.7",
+                "2.8.8",
+            ),
+        ),
+    )
 
     private val byCoordinate: Map<String, List<DependencyAdvisory>> by lazy { entries.groupBy { it.coordinate } }
 

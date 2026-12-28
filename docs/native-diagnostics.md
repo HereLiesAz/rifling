@@ -162,18 +162,25 @@ are all open until a real build (CI or a local machine) runs it.
 ## :fixture-app (P2.7/P6.2, started)
 
 A third fixture module, and the first that is an actual Android *application* (not a library): a minimal,
-dependency-free app with one empty activity and three build types — `debug` (default, debuggable), `release`
-(ordinary) and `profileableRelease` (`isProfileable = true`, not debuggable) — so a future collector test can
-install each variant and check that `DiagnosticBuildKind` classification matches what was actually built. Not
-signed for release here (no keystore in this repository), so only the debug variant installs as is; `release`/
-`profileableRelease` would need a developer's own signing key, same as any other release build.
+dependency-free app with one empty activity and four build types — `debug` (default, debuggable), `release`
+(ordinary), `profileableRelease` (`isProfileable = true`, not debuggable) and `obfuscatedRelease` (`isMinifyEnabled
+= true`, the default AGP optimize rules, no custom keep) — so a future collector test can install each variant and
+check that `DiagnosticBuildKind` classification matches what was actually built. Not signed for release here (no
+keystore in this repository), so only the debug variant installs as is; the others would need a developer's own
+signing key, same as any other release build.
+
+A plain, non-manifest class, `ObfuscationTarget` (one method, `sumOfSquares`), exists only to be renamed by R8 in
+`obfuscatedRelease`: `FixtureActivity` is referenced by the manifest, so AGP's default rules keep its name, but
+`ObfuscationTarget` is free to be renamed, giving a future retrace/deobfuscation fixture test a known ground truth
+to compare a real build's `mapping.txt` against.
 
 **Unverified here, by explicit instruction to build it anyway:** no Android SDK or device in this session; nothing
-about this module, including whether `isProfileable` on a `create(...)` build type is valid at this AGP version,
-was checked locally.
+about this module, including whether `isProfileable`/`isMinifyEnabled` on a `create(...)` build type are valid at
+this AGP version, or whether R8 actually renames `ObfuscationTarget` as expected, was checked locally.
 
 Still not done, and explicitly out of scope for this module alone: instrumenting it with `PassiveTrace` (needs
-`:trace-producer` wiring), androidTests, and typed "unsupported" results — P2.7's remaining pieces.
+`:trace-producer` wiring), androidTests, typed "unsupported" results (P2.7's remaining pieces), Flutter AOT, and
+`expected.json` itself (needs a real `mapping.txt` to write against, which needs a build).
 
 ## Live capture backend (P2.5, started)
 
