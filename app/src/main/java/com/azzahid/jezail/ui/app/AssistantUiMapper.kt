@@ -24,7 +24,7 @@ import java.io.IOException
 internal data class AssistantNotice(val seq: Long, val kind: UiMessage.Kind, val text: String)
 
 /** What the last model request asked for; it decides how the reply is introduced. */
-internal enum class AssistantRequestKind { Prompt, Findings, Actions }
+internal enum class AssistantRequestKind { Prompt, Findings, Actions, Agent }
 
 /** The chosen model package, reduced to what the screen needs. On-device packages declare a size and RAM; endpoint packages declare a policy. */
 internal data class ModelFacts(
@@ -79,6 +79,7 @@ internal data class AssistantFacts(
     val actionResult: String?,
     val error: String?,
     val installProgress: Float? = null,
+    val agentStatus: String? = null,
 )
 
 internal object AssistantUiMapper {
@@ -100,6 +101,7 @@ internal object AssistantUiMapper {
             proposals = f.proposals.mapNotNull { proposal(it, nowMillis) },
             actionResult = f.actionResult,
             error = f.error,
+            agentStatus = f.agentStatus,
         )
     }
 
@@ -169,6 +171,7 @@ internal object AssistantUiMapper {
                 val note = if (dropped > 0) " Dropped: $dropped (unknown rows, a missing limitation or malformed)." else ""
                 if (usable > 0) head + note else "$head$note\n\nModel reply:\n$raw"
             }
+            AssistantRequestKind.Agent -> "Local agent completed. Tool results came from Rifling's handlers; device-changing actions remain approval-gated.\n\n$raw"
             AssistantRequestKind.Actions -> {
                 val head = if (f.actionsSuggested > 0) {
                     "Actions suggested: ${f.actionsSuggested}. Nothing runs unless you approve it."

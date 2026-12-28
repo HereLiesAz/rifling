@@ -57,6 +57,7 @@ data class AssistantActions(
     val onAttachEvidence: () -> Unit,
     val onRemoveEvidence: () -> Unit,
     val onSend: (prompt: String, EndpointInput) -> Unit,
+    val onRunAgent: (prompt: String) -> Unit,
     val onAskFindings: (EndpointInput) -> Unit,
     val onAskActions: (EndpointInput) -> Unit,
     val onCancel: () -> Unit,
@@ -94,7 +95,7 @@ fun AssistantScreen(state: AssistantUiState, actions: AssistantActions, modifier
                 RiflingCard {
                     SectionHeader("Reply")
                     Text(reply, style = RiflingType.Body)
-                    Hint("Text only. Nothing was run.")
+                    Hint("No device-changing action runs without your approval.")
                 }
             }
         }
@@ -202,6 +203,26 @@ private fun AskCard(
         if (!state.canAttachEvidence && !hasEvidence) Hint("Export a recording first to attach it as evidence.")
         state.evidence?.takeIf { it.attached }?.let { Hint(it.preview.take(240)) }
         if (remote && hasEvidence) Hint("This evidence will be sent to the endpoint.")
+        if (model?.source == ModelSource.OnDevice) {
+            val agentBlocked = when {
+                prompt.isBlank() -> "Write a prompt first."
+                !model.weightsReady -> "Install the verified abliterated model weights first."
+                state.busy && state.agentStatus == null -> "Finish the current operation first."
+                else -> null
+            }
+            RiflingOffer(
+                purpose = "Run the on-device agent with its bounded local tools",
+                labels = OfferLabels("Run local agent", progress = state.agentStatus),
+                onInvoke = { actions.onRunAgent(prompt) },
+                weight = ConveyWeight.Primary,
+                phase = if (state.agentStatus != null) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
+                blocked = agentBlocked != null,
+                fullWidth = true,
+                onInterrupt = actions.onCancel,
+            )
+            agentBlocked?.let { Hint(it) }
+            state.agentStatus?.let { Hint(it) }
+        }
         val reason = when {
             prompt.isBlank() -> "Write a prompt first."
             !destinationOk -> "Enter the HTTPS address and any required token above."

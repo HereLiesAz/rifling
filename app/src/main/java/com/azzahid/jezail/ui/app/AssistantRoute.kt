@@ -107,6 +107,7 @@ fun AssistantRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifie
                 onAttachEvidence = { whenIdle { model.preparePreview() } },
                 onRemoveEvidence = { whenIdle { model.clearPreview() } },
                 onSend = { prompt, endpoint -> model.send(endpoint.url, endpoint.accessToken, prompt) },
+                onRunAgent = { prompt -> model.runAgent(prompt) },
                 onAskFindings = { endpoint -> model.askFindings(endpoint.url, endpoint.accessToken) },
                 onAskActions = { endpoint -> model.askActions(endpoint.url, endpoint.accessToken) },
                 onCancel = { model.cancel() },

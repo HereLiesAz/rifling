@@ -75,3 +75,16 @@ The pinned public key is taken from the same revision's
 Tests use the public portion of Azphalt's cross-implementation signature vector;
 no signing private keys are bundled. Real model deployment and Android store
 handoff still require device verification.
+
+
+## Abliterated local agent model
+
+The local agent accepts only an LFM3-1.7B model asset whose signed package identity or HTTPS source URL explicitly identifies an
+`abliterated` or `Heretic` checkpoint. The selected starting candidate is
+`mradermacher/LFM3-1.7B-abliterated-i1-GGUF:Q4_K_M`, an importance-matrix quantization derived from
+`FrostWolfAI/LFM3-1.7B-abliterated`. The published Q4_K_M file is approximately 1.2 GB. This is a candidate, not a claim of device validation.
+The standard LiquidAI instruction-tuned GGUF is rejected for local agent selection.
+
+The agent shares the JNI runtime but uses a separate role-aware multi-turn loop. LFM3 assistant tool calls and tool-role responses are preserved
+between turns. User and tool content is escaped at the native prompt boundary; assistant output preserves the documented LFM3 tool-call markup
+while special-token injection is neutralized. The Kotlin tool registry and dispatcher remain the authority.

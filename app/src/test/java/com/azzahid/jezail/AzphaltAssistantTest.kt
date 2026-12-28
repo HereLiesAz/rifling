@@ -35,13 +35,13 @@ class AzphaltAssistantTest {
               "id":"example.lfm3-1-7b-uncensored","version":"1.0.0","name":"LFM3-1.7B Uncensored",
               "license":"LFM1.0","assets":[{"type":"model","path":"","remoteUrl":"https://huggingface.co/mradermacher/LFM3-1.7B-abliterated-i1-GGUF/resolve/main/LFM3-1.7B-abliterated.i1-Q4_K_M.gguf",
               "checksum":"sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","byteSize":1024,
-              "modelLicense":{"spdx":"MIT"}}]
+              "modelLicense":{"spdx":"LFM1.0"}}]
             }
         """.trimIndent()).jsonObject
         val result = parse(asset)
         assertEquals("on-device", result.promptHandling)
         assertEquals(1024L, result.local!!.size)
-        assertEquals("MIT", result.local!!.license)
+        assertEquals("LFM1.0", result.local!!.license)
         assertEquals("", result.baseUrl)
         val messages = AssistantChatClient.localMessages(result, "Explain", null)
         assertEquals(2, messages.size)
