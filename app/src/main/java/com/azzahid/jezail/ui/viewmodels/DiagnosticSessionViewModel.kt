@@ -130,7 +130,12 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         ) { content, baseline -> content.copy(comparisonBaseline = baseline) },
         combine(
             combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
-            combine(captureCalls, captureSimpleperf, callTargets, callNetwork, injector, injectorTask) { a, b, c, d, e, f -> CallChoices(a, b, c, d, e, f) },
+            combine(
+                combine(captureCalls, captureSimpleperf, callTargets) { calls, simpleperf, targets -> Triple(calls, simpleperf, targets) },
+                combine(callNetwork, injector, injectorTask) { network, injectorState, task -> Triple(network, injectorState, task) },
+            ) { capture, options ->
+                CallChoices(capture.first, capture.second, capture.third, options.first, options.second, options.third)
+            },
         ) { base, calls ->
             base.copy(calls = calls.on, simpleperf = calls.simpleperf, callTargets = calls.targets, callNetwork = calls.network, injector = calls.injector, injectorTask = calls.task)
         },
