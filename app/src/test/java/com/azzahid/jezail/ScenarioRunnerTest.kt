@@ -9,6 +9,7 @@ import com.azzahid.jezail.core.services.ScenarioStep
 import com.azzahid.jezail.core.services.StepOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,6 +103,21 @@ class ScenarioRunnerTest {
         val result = ScenarioRunner(env).run(scenario)
         assertEquals(ScenarioEnd.STEP_FAILED, result.end)
         assertEquals(StepOutcome.TIMED_OUT, result.steps.single().outcome)
+    }
+
+    @Test fun `parent coroutine cancellation propagates through a step timeout boundary`() {
+        try {
+            runBlocking {
+                withTimeout(10) {
+                    ScenarioRunner(FakeEnvironment(operationDelayMillis = 100)).run(
+                        Scenario("parent cancellation", listOf(ScenarioStep(ScenarioOperation.Launch, timeoutMillis = 1_000))),
+                    )
+                }
+            }
+            throw AssertionError("Expected parent cancellation to propagate")
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            // The runner must not turn parent cancellation into a normal step failure.
+        }
     }
 
     @Test fun `non-positive step timeouts are rejected`() {
