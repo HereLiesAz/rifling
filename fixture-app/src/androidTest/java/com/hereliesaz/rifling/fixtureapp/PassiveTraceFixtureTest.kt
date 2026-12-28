@@ -6,6 +6,7 @@ import com.hereliesaz.rifling.trace.PassiveTrace
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -16,6 +17,7 @@ class PassiveTraceFixtureTest {
 
     @Test
     fun debugFixtureEmitsAnImportableTraceWithoutRawValues() {
+        assumeTrue("PassiveTrace execution is exercised only in the debuggable fixture", BuildConfig.BUILD_TYPE == "debug")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val recorder = PassiveTrace.start(context)
         val result = recorder.observe(
