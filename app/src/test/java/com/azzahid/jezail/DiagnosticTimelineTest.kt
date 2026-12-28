@@ -36,9 +36,8 @@ class DiagnosticTimelineTest {
             DiagnosticTraceEvent(TraceCategory.FILE, 9, 300_000_000)
         ), startedAtElapsedRealtimeMillis = 1100L
     )
-    private val session = DiagnosticSession(
-        "example.app", 10000L, stopped = true, traceReport = report,
-        startedAtElapsedRealtimeMillis = 1000L,
+    private val session = DiagnosticTestFixtures.session(
+        traceReport = report,
         samples = listOf(DiagnosticSample(1000, ProcessObservation.RUNNING)),
         uiEvents = listOf(DiagnosticUiEvent(150, DiagnosticUiKind.CLICK))
     )
