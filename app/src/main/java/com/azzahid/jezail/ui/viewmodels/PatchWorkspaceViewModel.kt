@@ -300,13 +300,13 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
 val target = File(scratch, "input.apk")
         val merged = try {
             SplitApkMerger.merge(
-                inputs.listFiles()!!.sortedBy { it.name.substringBefore('-').toInt() }, target, File(scratch, "merge"),
+                files, target, File(scratch, "merge"),
                 onStep = { label, fraction -> progress(label, 0.5f + 0.5f * fraction) },
             )
         } catch (_: OutOfMemoryError) {
             throw IllegalStateException("The device ran out of memory merging these APKs. Merge them on a computer with tools/apk-tool and choose the result.")
         } finally {
-            inputs.deleteRecursively()
+            files.firstOrNull()?.parentFile?.deleteRecursively()
         }
         if (target.length() > StaticArtifactReader.MAX_ARCHIVE_BYTES) {
             target.delete()
