@@ -101,7 +101,15 @@ internal object AgentToolRegistry {
         }
     }
 
-    private fun clean(text: String) = text.replace(Regex("</?think>"), "").trim().take(32768)
+    /** Never expose the model's private reasoning in the visible answer or progress commentary. */
+    private fun clean(text: String): String {
+        val start = text.indexOf("<think>")
+        val withoutThinking = if (start < 0) text else {
+            val end = text.indexOf("</think>", start)
+            if (end < 0) text.substring(0, start) else text.removeRange(start, end + "</think>".length)
+        }
+        return withoutThinking.replace("</think>", "").trim().take(32768)
+    }
 
     private fun definition(name: String, description: String, properties: Map<String, JsonElement>,
         required: List<String> = emptyList()) = buildJsonObject {

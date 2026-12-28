@@ -20,6 +20,15 @@ class AgentToolRegistryTest {
         assertTrue(AgentToolRegistry.promptBlock().endsWith("\n</tools>"))
     }
 
+    @Test fun stripsPrivateThinkingFromFinalAnswersAndToolCommentary() {
+        assertEquals(AgentTurn.Final("Answer"),
+            AgentToolRegistry.parseTurn("<think>private reasoning</think>Answer"))
+        val turn = AgentToolRegistry.parseTurn(
+            "<think>private tool reasoning</think>Checking.\\n<tool_call><function=list_debuggable_apps></function></tool_call>"
+        ) as AgentTurn.Tools
+        assertEquals("Checking.", turn.commentary)
+    }
+
     @Test fun parsesReadOnlyCallsAndFinalText() {
         assertEquals(AgentTurn.Tools(listOf(AgentToolCall.ListDebuggableApps), ""),
             AgentToolRegistry.parseTurn("<tool_call><function=list_debuggable_apps></function></tool_call>"))

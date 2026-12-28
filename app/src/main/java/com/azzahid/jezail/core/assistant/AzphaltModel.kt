@@ -159,7 +159,8 @@ internal object AzphaltModelReader {
     /** Use a conservative display-name match, not an invented store ID or a substitute model. */
     internal fun isRequestedModel(name: String, id: String): Boolean {
         val label = (name + " " + id).lowercase().replace(Regex("[^a-z0-9]"), "")
-        return "lfm3" in label && "17b" in label && "uncensored" in label
+        return "lfm3" in label && "17b" in label &&
+            ("uncensored" in label || "abliterated" in label || "heretic" in label)
     }
 
     private fun JsonObject.str(key: String): String? =

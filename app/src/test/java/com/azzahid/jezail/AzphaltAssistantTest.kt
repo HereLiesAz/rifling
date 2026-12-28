@@ -65,6 +65,7 @@ class AzphaltAssistantTest {
             model.chatUri("https://different.example.org").toString())
         assertEquals("unknown", model.promptHandling)
         assertEquals("none", model.auth)
+        assertTrue(AzphaltModelReader.isRequestedModel("LFM3-1.7B Abliterated", "mradermacher.lfm3-1-7b-abliterated"))
         assertFalse(AzphaltModelReader.isRequestedModel("SmolLM2 1.7B Instruct", "example.smollm2"))
     }
 
