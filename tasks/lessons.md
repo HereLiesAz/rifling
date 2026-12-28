@@ -213,7 +213,7 @@ Patterns that cost time once. Review at session start.
 
 
 ## Compose custom accessibility actions
-- Custom actions on HoldAction controls may live only in the unmerged semantics tree. Query the action matcher with useUnmergedTree=true; the merged tree can hide the node even though the action is available to accessibility services.
+- Querying HoldAction custom actions with `useUnmergedTree=true` was not sufficient to make the action discoverable on API 24/34. The production `HoldAction` must expose the confirmation as an app-owned `CustomAccessibilityAction` on a parent semantics node; keep the underlying hold gesture intact and test the action on the node that actually owns it.
 
 
 ## Frida server integration coverage
