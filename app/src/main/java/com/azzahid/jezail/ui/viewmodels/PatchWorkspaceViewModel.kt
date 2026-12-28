@@ -252,7 +252,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     /** Root is checked before any package enumeration or shell command. */
     fun refreshInstalledApps() {
         viewModelScope.launch(Dispatchers.IO) {
-            val rooted = runCatching { Shell.isAppGrantedRoot() }.getOrDefault(false)
+            val rooted = runCatching { Shell.isAppGrantedRoot() == true }.getOrDefault(false)
             val apps = if (rooted) runCatching {
                 val pm = getApplication<Application>().packageManager
                 @Suppress("DEPRECATION")
@@ -268,7 +268,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     /** Extracts every APK path reported by Package Manager, including split APKs, through an already granted root shell. */
     fun chooseInstalledApp(packageName: String): Boolean = run("Could not extract the installed app", task = PatchTaskKind.Apk) {
         require(packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package name" }
-        check(Shell.isAppGrantedRoot()) { "Grant Rifling root access before extracting an installed app." }
+        check(Shell.isAppGrantedRoot() == true) { "Grant Rifling root access before extracting an installed app." }
         val pathsResult = Shell.cmd("pm path '$packageName'").exec()
         check(pathsResult.isSuccess) { "Package Manager could not locate that installed app." }
         val sourcePaths = pathsResult.out.mapNotNull { line ->
@@ -330,7 +330,7 @@ val target = File(scratch, "input.apk")
                 put("debuggable", appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
                 put("allowBackup", appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
                 put("testOnly", appInfo.flags and ApplicationInfo.FLAG_TEST_ONLY != 0)
-                put("usesCleartextTraffic", appInfo.usesCleartextTraffic)
+                put("extractNativeLibs", appInfo.flags and ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS != 0)
             }
             ManifestDefaults(
                 applicationLabel = appInfo.loadLabel(getApplication<Application>().packageManager).toString(),
