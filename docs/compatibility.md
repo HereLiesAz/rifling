@@ -2,7 +2,7 @@
 
 See also [capability status](capability-status.md) for the audit matrix against the current code.
 
-This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a device or emulator beyond three observations: the published release APK installs, launches and stays up on an x86_64 emulator (post-release smoke test, 2.0.10); the few instrumented tests pass on an API 34 x86_64 emulator; and the owner's screenshots of the app running on a rooted device (2026-12-15) show the Bridge screen rendering with services stopped until root is granted.** Unit tests run in CI on the JVM. Instrumented tests run only when the `emulator-test` job is started by hand (on API 34, or API 24 to 36 with `emulator_matrix`); they do not run on pushes or pull requests, and the current screen tests have never run in CI.
+This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a device or emulator beyond three observations: the published release APK installs, launches and stays up on an x86_64 emulator (post-release smoke test, 2.0.10); the few instrumented tests pass on an API 34 x86_64 emulator; and the owner's screenshots of the app running on a rooted device (2026-12-15) show the Bridge screen rendering with services stopped until root is granted.** Unit tests run in CI on the JVM. **D7 decided 2026-12-28: instrumented tests now run automatically on every push and pull request, across every supported API level (24, 29, 31, 34, 36) on the x86_64 emulator**, accepting the added CI time; arm64 is still not covered (no arm64 emulator exists on CI runners).
 
 ## Build configuration
 
@@ -17,7 +17,7 @@ This page states what the build configuration and the code support, and what has
 
 | Android version | arm64-v8a | x86_64 | Verified |
 |---|---|---|---|
-| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | Not run in CI on pushes or pull requests. The `emulator-test` job is manual (API 34, or API 24, 29, 31, 34 and 36 with `emulator_matrix`); it last passed on `main` at 7f908b9, before the current screens existed. arm64 is not covered by CI at all. |
+| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | **Runs automatically on every push and pull request (API 24, 29, 31, 34, 36 x x86_64), since D7 (2026-12-28).** arm64 is not covered by CI at all. |
 
 ## What each target build type can provide
 
