@@ -130,3 +130,8 @@ Patterns that cost time once. Review at session start.
 ## CI follow-up: synthetic resource tables and DEX opcode variants
 - `TableBlock.createEmpty()` is specifically a null/empty-table initializer; it is not a base for a populated resource table. Use `TableBlock()` when tests add packages and resources.
 - DEX may encode string constants as `const-string` or `const-string/jumbo`, and static calls as `invoke-static` or `invoke-static/range`. Post-assembly invariants must accept both legal encodings rather than assuming the compact opcode.
+
+
+## CI follow-up: ARSCLib serialization and dexlib opcode names (2026-12-28)
+- Refresh every mutated ARSCLib `TableBlock` with `refreshFull()` immediately before `getBytes()`. Refreshing only test fixtures does not protect production patch generators; stale chunk sizes can be serialized and then interpreted as enormous unknown chunks, causing OOM when reparsed.
+- dexlib2's `Opcode.name` values are lowercase (for example, `invoke-super`, `const-string`, `invoke-static`). Normalize them once before comparing against enum-style uppercase names. Diagnostics should preserve the normalized sequence so assertions and postconditions use one convention.

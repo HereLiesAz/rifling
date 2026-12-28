@@ -98,6 +98,7 @@ object ResourceTablePatchSetGenerator {
             "string" -> entry.setValueAsString(replacement)
             "color" -> entry.setValueAsRaw(ValueType.COLOR_ARGB8, parseArgbColor(replacement))
         }
+        table.refreshFull()
         val patched = table.getBytes()
         require(patched.size in 1..PatchBundleReader.MAX_CONTENT_BYTES) {
             "The edited resources.arsc exceeds the patch content limit"

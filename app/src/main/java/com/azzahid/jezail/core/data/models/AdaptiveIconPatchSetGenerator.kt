@@ -146,6 +146,7 @@ object AdaptiveIconPatchSetGenerator {
                 put("content", Base64.encode(requireNotNull(replacements[density]) { "Missing adaptive-icon image for $density" }))
             }
         }
+        table.refreshFull()
         val updatedTable = table.getBytes()
         require(updatedTable.size in 1..MAX_TABLE_BYTES) { "The updated resources.arsc exceeds 8 MiB" }
         val updatedXml = AxmlEditor.setAdaptiveIconLayerReference(iconXml, current.layer, newResourceId)

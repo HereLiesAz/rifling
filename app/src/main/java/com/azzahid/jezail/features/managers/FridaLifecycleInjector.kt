@@ -112,7 +112,7 @@ internal object FridaLifecycleInjector {
                 val parameterDescriptor = hook.kind.parameters.removePrefix("(").removeSuffix(")")
                 val method = output.classes.single { it.type == hook.classDescriptor }.methods
                     .single { it.name == hook.kind.methodName && it.parameterTypes.joinToString("") { type -> type.toString() } == parameterDescriptor }
-                val opcodes = method.implementation?.instructions?.map { it.opcode.name }.orEmpty()
+                val opcodes = method.implementation?.instructions?.map { it.opcode.name.uppercase() }.orEmpty()
                 val hasGadgetString = "CONST_STRING" in opcodes || "CONST_STRING_JUMBO" in opcodes
                 val hasStaticLoad = "INVOKE_STATIC" in opcodes || "INVOKE_STATIC_RANGE" in opcodes
                 require(hasGadgetString && hasStaticLoad) {
