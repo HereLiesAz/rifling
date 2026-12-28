@@ -270,3 +270,8 @@ Patterns that cost time once. Review at session start.
 
 ## Flow combine arity on Kotlin coroutines (2026-12-28)
 - The typed `combine` overloads accept only their supported fixed arities; a six-flow call falls through to the array overload and its lambda receives an array, not six typed values. Nest two supported combines (or combine smaller typed groups) and add the new flow to `CallChoices` only after the nested result is assembled.
+
+## Typed recorder refusals and suspendable integration fixtures (2026-12-28)
+- When a production API replaces a nullable message string with a typed refusal, tests must pass `.message` to text-only UI adapters and assert the stable `.code` separately. Never compare the wrapper object to a String or feed it into a String-only mapper.
+- A fixture that invokes suspend production orchestration must accept a suspend callback and itself be suspendable; otherwise the suspend call is rejected at the fixture boundary even when the test runs inside `runBlocking`.
+- Kotlin backtick-named test functions still require the normal `()` parameter list. A missing pair can produce a misleading parser error at the function declaration.
