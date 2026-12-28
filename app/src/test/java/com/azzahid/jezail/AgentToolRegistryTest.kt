@@ -3,6 +3,7 @@ package com.azzahid.jezail
 import com.azzahid.jezail.core.assistant.AgentToolCall
 import com.azzahid.jezail.core.assistant.AgentToolRegistry
 import com.azzahid.jezail.core.assistant.AgentTurn
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 

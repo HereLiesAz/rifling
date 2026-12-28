@@ -633,4 +633,4 @@ Implementation sequence:
 
 ### Results review
 
-The first foundation change defines four allowlisted tools: list debuggable targets, read an exported report summary, and create approval-gated proposals for recording or installed-APK analysis. It does not grant shell, arbitrary root, network, file-write or direct destructive operations. Parser tests and CI verification are pending. The model candidate is a research selection, not yet device-validated.
+The first foundation change defines four allowlisted tools: list debuggable targets, read an exported report summary, and create approval-gated proposals for recording or installed-APK analysis. It does not grant shell, arbitrary root, network, file-write or direct destructive operations. The first CI attempt caught a missing kotlinx.serialization JSON-extension import in the parser test; the import and a regression lesson are added in the follow-up. CI verification remains pending. The model candidate is a research selection, not yet device-validated.

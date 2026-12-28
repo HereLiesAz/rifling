@@ -159,3 +159,7 @@ Patterns that cost time once. Review at session start.
 - Reuse `InstalledApkPaths.validate` for `pm path` output. Its allowlist already handles modern randomized install directories containing `=`; do not create a narrower duplicate path regex.
 - `runCatching` catches `CancellationException` in suspend code. Android scenario adapters must rethrow coroutine cancellation so `ScenarioRunner` can distinguish a step timeout from parent cancellation.
 - When a UI action is added to an existing stateful workflow, cover both its screen callback and the real Android adapter in instrumentation tests; a pure state-mapper test does not prove the control is wired.
+
+
+## Kotlin JSON test extensions
+- When a test accesses kotlinx.serialization JSON conveniences such as `jsonObject`, `jsonArray` or `jsonPrimitive`, import `kotlinx.serialization.json.*` (or the exact extensions). The compiler may otherwise report confusing receiver/type-inference errors at the surrounding collection lambda.
