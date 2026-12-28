@@ -212,10 +212,14 @@ handling, `--kernel`/`--jit` annotation suffixes, and `--pid`/`--tid` thread-lab
 including hand-encoded real protobuf fixtures (there is no `protoc` here to generate genuine ones) and a full
 `captureFoldedProfile()` round-trip through a fake shell into the real, trusted `DiagnosticFoldedProfileReader`.
 
-**Still not run on real hardware, and this is the limitation that remains:** no device, no real simpleperf binary,
-no real captured `perf.data` exist in this session. Every byte-level and algorithmic claim above was verified
-against AOSP's current real source, not guessed — but a real device could still behave differently (a different
-simpleperf version, ABI quirks, a build that emits `MetaInfo`/`ContextSwitch` records this decoder treats as
-present-but-unused). Also not attempted: locating the on-device simpleperf binary path for the actual ABI (a
-fixed path is used in the tests; a real caller needs to resolve this) and wiring this backend into
-`DiagnosticRecorder`.
+**Production wiring added 2026-12-28; device validation remains open:** the Record screen has an explicit, one-recording
+Simpleperf opt-in, gated on root. The recorder checks `/system/bin/simpleperf` with `test -x` through libsu's real
+root shell, captures only the selected package's main process for a bounded 10-second interval, converts the capture
+through Simpleperf's own `report-sample --protobuf`, and parses the result with the verified decoder above. Raw and
+converted files live in the app-private cache directory and are removed in a non-throwing cleanup path. Stop and
+service destruction cancel the owning coroutine; a shell command already executing is bounded by Simpleperf's
+10-second duration and its `finally` cleanup.
+
+**Not yet verified on hardware:** no rooted Android device or actual Simpleperf executable was available here, so
+the fixed `/system/bin/simpleperf` path, libsu execution, device-specific protobuf output and a real CPU profile
+remain unverified. Do not call this device-validated until a real rooted-device capture is completed.

@@ -256,3 +256,9 @@ Patterns that cost time once. Review at session start.
 
 ## Recorder stop races before optional work
 - A stop can invalidate the active generation between sample publication and optional per-sample work. Re-check lifecycle activity after recording the sample and before starting Frida, logcat, or profiling work; test that exact interleaving.
+
+
+## Simpleperf capture lifecycle
+- Keep live profiling opt-in and one-recording scoped. Recheck root at service admission, verify the exact executable with `test -x` through the real root shell, and capture only the selected package's main process.
+- Bound every capture duration. Store temporary perf data in app-private storage, not shared `/data/local/tmp`, and put cleanup around the entire record/convert/read pipeline. Cancel the owning job on every stop path; never publish a profile after its recorder generation ends.
+- A fake-shell protobuf round trip proves command and parser behavior, not device compatibility. Keep physical-device capture explicitly pending until a real rooted device validates the binary path and output.
