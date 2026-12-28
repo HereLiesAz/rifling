@@ -97,6 +97,19 @@ class AgentLoopTest {
         assertFalse(toolResult.contains("private exception details"))
     }
 
+    @Test fun failedToolProgressIsNotReportedAsSuccess() = runBlocking {
+        val progress = mutableListOf<AgentProgress>()
+        val outputs = ArrayDeque(listOf(
+            "<tool_call><function=list_debuggable_apps></function></tool_call>",
+            "The tool failed.",
+        ))
+        AgentLoop.run("system", "request", AgentModel { outputs.removeFirst() },
+            AgentToolExecutor { error("private exception details") },
+            onProgress = progress::add)
+        val finished = progress.filterIsInstance<AgentProgress.ToolFinished>().single()
+        assertEquals("Tool did not complete: Tool execution failed.", finished.resultSummary)
+    }
+
     @Test fun cancellationPropagatesWithoutRetry() = runBlocking {
         var turns = 0
         assertThrows(CancellationException::class.java) {

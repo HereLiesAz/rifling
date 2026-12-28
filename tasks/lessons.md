@@ -206,3 +206,7 @@ Patterns that cost time once. Review at session start.
 ## Root-gated agent APK handoffs
 - A package being debuggable when a proposal is created is not sufficient. Recheck the recorder's current debuggable list when approving, and recheck PackageManager's live ApplicationInfo flags immediately before the root-gated APK copy.
 - For APK inspection, project PackageInfo only after verifying the live PackageManager flags still include FLAG_DEBUGGABLE; stale in-memory package lists are not authority.
+
+
+## Agent tool failure telemetry
+- A tool call can complete the loop with an error result. Progress and audit must distinguish a returned error from successful execution; do not label every ToolFinished event as completed.

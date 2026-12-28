@@ -41,7 +41,7 @@ internal object AgentToolRegistry {
         definition("propose_start_recording", "Propose recording a debuggable package. User approval is required; this does not start recording.",
             mapOf("package_name" to stringProperty(), "capture_ui" to booleanProperty(), "capture_logcat" to booleanProperty()),
             listOf("package_name", "capture_ui", "capture_logcat")),
-        definition("propose_patch_workspace", "Propose copying an installed debuggable APK set into Rifling private Patch workspace using the existing root-gated extractor, then opening one implemented native editor. User approval is required; no patch is generated or applied.", mapOf("package_name" to stringProperty(), "capability_id" to stringProperty(120)), listOf("package_name", "capability_id")),
+        definition("propose_patch_workspace", "Propose copying and inspecting an installed debuggable APK set in Rifling private Patch workspace using the existing APK extractor, then opening one implemented native editor. User approval is required; no patch is generated or applied.", mapOf("package_name" to stringProperty(), "capability_id" to stringProperty(120)), listOf("package_name", "capability_id")),
         definition("propose_analyze_installed_apks", "Propose installed APK analysis. User approval is required.",
             mapOf("package_name" to stringProperty()), listOf("package_name")),
     )
@@ -162,7 +162,12 @@ internal object AgentToolRegistry {
                 val apk = value["apk"]?.jsonObject
                 val permissions = (apk?.get("requested_permissions") as? JsonArray)?.size ?: 0
                 val components = listOf("activities", "services", "receivers", "providers").sumOf { (apk?.get(it) as? JsonArray)?.size ?: 0 }
-                "Inspected " + (apk?.get("package_name")?.jsonPrimitive?.contentOrNull ?: call.packageName) + ": " + permissions + " permissions and " + components + " declared components."
+                val truncated = apk?.get("truncated")?.jsonObject?.values?.any {
+                    it.jsonPrimitive.booleanOrNull == true
+                } == true
+                "Returned " + permissions + " permission entries and " + components + " component entries for " +
+                    (apk?.get("package_name")?.jsonPrimitive?.contentOrNull ?: call.packageName) +
+                    if (truncated) " (some lists truncated)." else "."
             }
             is AgentToolCall.ProposeStartRecording, is AgentToolCall.ProposeAnalyzeInstalledApks, is AgentToolCall.ProposeOpenPatchWorkspace -> "Created an approval proposal; waiting for operator approval."
         }

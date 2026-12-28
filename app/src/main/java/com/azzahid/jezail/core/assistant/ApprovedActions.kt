@@ -43,7 +43,7 @@ internal sealed class ApprovedAction {
         val capabilityId: String,
         val capabilityTitle: String,
     ) : ApprovedAction() {
-        override fun describe() = "Copy the installed APK set for $packageName into Rifling private Patch workspace to configure $capabilityTitle (requires root); no patch is applied."
+        override fun describe() = "Copy and inspect the installed APK set for $packageName in Rifling private Patch workspace to configure $capabilityTitle (requires root); no patch is applied."
         override fun canonical() = "open_patch_workspace|$packageName|$capabilityId"
     }
 

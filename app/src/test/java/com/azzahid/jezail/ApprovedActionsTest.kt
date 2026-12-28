@@ -131,6 +131,7 @@ class ApprovedActionsTest {
         assertNull(approvals.approve(pending.id, action.fingerprint()))
         assertTrue(action.describe().contains("com.example.debugapp"))
         assertTrue(action.describe().contains("Application label and version"))
+        assertTrue(action.describe().contains("inspect the installed APK set"))
         assertTrue(action.describe().contains("requires root"))
         assertTrue(action.describe().contains("no patch is applied"))
         assertNotEquals(action.fingerprint(), action.copy(capabilityId = "manifest.flags").fingerprint())

@@ -424,7 +424,10 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                                 "assistant.agent.tool", "started", mapOf("tool" to progress.call.agentLabel())
                             )
                             is AgentProgress.ToolFinished -> Audit.record(
-                                "assistant.agent.tool", "completed", mapOf("tool" to progress.call.agentLabel())
+                                "assistant.agent.tool",
+                                if (progress.resultSummary.startsWith("Tool did not complete:") ||
+                                    progress.resultSummary == "Tool returned a non-structured result.") "failed" else "completed",
+                                mapOf("tool" to progress.call.agentLabel())
                             )
                             is AgentProgress.ModelTurn -> Unit
                         }
@@ -438,7 +441,10 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                                 agentStatus = when (progress) {
                                     is AgentProgress.ModelTurn -> "Thinking (step ${progress.number} of ${AgentLoop.MAX_MODEL_TURNS})"
                                     is AgentProgress.ToolStarted -> "Running ${progress.call.agentLabel()}"
-                                    is AgentProgress.ToolFinished -> "Completed ${progress.call.agentLabel()}"
+                                    is AgentProgress.ToolFinished -> if (
+                                        progress.resultSummary.startsWith("Tool did not complete:") ||
+                                        progress.resultSummary == "Tool returned a non-structured result."
+                                    ) "Failed ${progress.call.agentLabel()}" else "Completed ${progress.call.agentLabel()}"
                                 },
                                 agentSteps = if (step == null) state.agentSteps else (state.agentSteps + step).takeLast(12),
                             )

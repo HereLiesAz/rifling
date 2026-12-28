@@ -271,6 +271,7 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         require(packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package name" }
         check(Shell.isAppGrantedRoot() == true) { "Grant Rifling root access before extracting an installed app." }
         if (requireDebuggable) {
+            @Suppress("DEPRECATION")
             val installed = getApplication<Application>().packageManager.getApplicationInfo(packageName, 0)
             check(installed.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                 "The installed app is no longer marked debuggable."
@@ -283,6 +284,13 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
                 line.trim().removePrefix("package:").takeIf { it.startsWith("/") }
             },
         )
+        if (requireDebuggable) {
+            @Suppress("DEPRECATION")
+            val installedImmediatelyBeforeCopy = getApplication<Application>().packageManager.getApplicationInfo(packageName, 0)
+            check(installedImmediatelyBeforeCopy.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                "The installed app is no longer marked debuggable."
+            }
+        }
         require(sourcePaths.size <= SplitApkMerger.MAX_FILES) { "The installed app has too many split APKs to extract." }
         val inputs = File(scratch, "installed-inputs").apply { deleteRecursively(); mkdirs() }
         val copied = mutableListOf<File>()

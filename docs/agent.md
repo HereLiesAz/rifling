@@ -34,7 +34,7 @@ LFM3 tool calling uses `<tool_call>`, `<function=...>` and `<parameter=...>` mar
 4. `get_recording_status`: read-only state of the current recorder, evidence counts and capture availability.
 5. `get_exported_report_summary`: read-only summary of the currently attached exported diagnostic report.
 6. `propose_start_recording`: create an approval proposal for a debuggable package. It does not start recording.
-7. `propose_patch_workspace`: after approval, copy the installed debuggable APK set into private scratch storage through the existing root-gated extractor, then open the native Patch workspace for one implemented native editor. It never generates or applies a patch automatically.
+7. `propose_patch_workspace`: after approval, copy and inspect the installed debuggable APK set in private scratch storage through the existing root-gated extractor, then open the native Patch workspace for one implemented native editor. It never generates or applies a patch automatically.
 8. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
 
 Tool activity is visible in the session UI as bounded call/result summaries. Raw report content, prompts, credentials and tool payloads are not written to the audit log. Agent start, completion, failure, cancellation, and tool start/completion are audited.

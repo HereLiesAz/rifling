@@ -29,6 +29,17 @@ class AgentApkSummaryTest {
         assertFalse(summary.toString().contains("sourceDir"))
     }
 
+    @Test fun boundsUntrustedVersionName() {
+        val raw = buildJsonObject {
+            put("applicationInfo", buildJsonObject { put("flags", 2) })
+            put("versionName", "v".repeat(5000))
+        }
+        val summary = AgentApkSummary.fromPackageInfo("com.example.app", raw)
+        assertEquals(96, summary["version_name"]!!.jsonPrimitive.content.length)
+        assertTrue(summary["truncated"]!!.jsonObject["version_name"]!!.jsonPrimitive.boolean)
+        assertTrue(summary.toString().length <= 4096)
+    }
+
     @Test fun boundsPermissionsAndComponentCollections() {
         val permissions = JsonArray((0 until 40).map { JsonPrimitive("permission.$it") })
         val components = JsonArray((0 until 20).map { index ->

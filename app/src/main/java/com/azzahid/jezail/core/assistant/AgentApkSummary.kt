@@ -15,8 +15,10 @@ internal object AgentApkSummary {
         val app = info["applicationInfo"] as? JsonObject
         val flags = app?.get("flags")?.jsonPrimitive?.intOrNull ?: 0
         require(flags and FLAG_DEBUGGABLE != 0) { "Package is not currently marked debuggable" }
-        fun primitive(source: JsonObject?, key: String): JsonElement =
-            source?.get(key)?.takeIf { it is JsonPrimitive && it !is JsonNull } ?: JsonNull
+        fun primitive(source: JsonObject?, key: String): JsonElement {
+            val value = source?.get(key)?.takeIf { it is JsonPrimitive && it !is JsonNull } ?: return JsonNull
+            return if (value is JsonPrimitive && value.isString) JsonPrimitive(value.content.take(MAX_NAME_CHARS)) else value
+        }
         fun names(key: String, limit: Int): JsonArray {
             val source = info[key] as? JsonArray ?: JsonArray(emptyList())
             return JsonArray(source.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
@@ -54,6 +56,7 @@ internal object AgentApkSummary {
             put("receivers", components("receivers"))
             put("providers", components("providers"))
             put("truncated", buildJsonObject {
+                put("version_name", ((info["versionName"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.length ?: 0) > MAX_NAME_CHARS)
                 put("permissions", ((info["requestedPermissions"] as? JsonArray)?.size ?: 0) > MAX_PERMISSIONS)
                 for (key in listOf("activities", "services", "receivers", "providers")) {
                     put(key, ((info[key] as? JsonArray)?.size ?: 0) > MAX_COMPONENTS_PER_KIND)
