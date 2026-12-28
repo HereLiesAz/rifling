@@ -71,9 +71,9 @@ internal object LocalInference {
         withContext(Dispatchers.IO) {
             check(loaded) { "Local inference is not available on this ABI" }
             require(encodedMessages.size in 2..12)
-            require(encodedMessages.first().startsWith("system\\u0000"))
+            require(encodedMessages.first().startsWith("system\u0000"))
             require(encodedMessages.all { item ->
-                val role = item.substringBefore('\\u0000')
+                val role = item.substringBefore('\u0000')
                 role in setOf("system", "user", "assistant", "tool") && item.length <= 32768
             })
             val local = requireNotNull(model.local)

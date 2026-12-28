@@ -25,6 +25,16 @@ std::string safe_content(std::string text) {
     }
     return text;
 }
+
+std::string safe_assistant_content(std::string text) {
+    size_t pos = 0;
+    while ((pos = text.find("<|", pos)) != std::string::npos) {
+        text.replace(pos, 1, "\xEF\xBC\x9C");
+        pos += 3;
+    }
+    return text;
+}
+
 struct Probe {
     JNIEnv * env;
     jobject object;
@@ -56,10 +66,22 @@ Java_com_azzahid_jezail_core_assistant_LocalInference_generate(
             env->GetByteArrayRegion(bytes, 0, n, reinterpret_cast<jbyte *>(text.data()));
             env->DeleteLocalRef(bytes);
             if (env->ExceptionCheck()) return nullptr;
-            prompt += std::string("<|im_start|>") + (i == 0 ? "system\n" : "user\n")
-                    + safe_content(text) + "<|im_end|>\n";
+            const size_t separator = text.find('\0');
+            if (separator == std::string::npos || separator == 0) return nullptr;
+            const std::string role = text.substr(0, separator);
+            const std::string content = text.substr(separator + 1);
+            if (role != "system" && role != "user" && role != "assistant" && role != "tool") return nullptr;
+            if (i == 0 && role != "system") return nullptr;
+            if (role == "assistant") {
+                prompt += "<|im_start|>assistant\n" + safe_assistant_content(content) + "<|im_end|>\n";
+            } else if (role == "tool") {
+                prompt += "<|im_start|>tool\n<tool_response>\n" + safe_content(content)
+                        + "\n</tool_response><|im_end|>\n";
+            } else {
+                prompt += std::string("<|im_start|>") + role + "\n" + safe_content(content) + "<|im_end|>\n";
+            }
         }
-        prompt += "<|im_start|>assistant\n<think></think>";
+        prompt += "<|im_start|>assistant\n<think>";
         std::call_once(initialized, [] { llama_backend_init(); });
         const char * raw = env->GetStringUTFChars(path, nullptr);
         if (!raw) return nullptr;

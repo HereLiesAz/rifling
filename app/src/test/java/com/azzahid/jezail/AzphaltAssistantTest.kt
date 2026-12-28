@@ -43,7 +43,10 @@ class AzphaltAssistantTest {
         assertEquals(1024L, result.local!!.size)
         assertEquals("MIT", result.local!!.license)
         assertEquals("", result.baseUrl)
-        assertEquals(2, AssistantChatClient.localMessages(result, "Explain", null).size)
+        val messages = AssistantChatClient.localMessages(result, "Explain", null)
+        assertEquals(2, messages.size)
+        assertTrue(messages[0].startsWith("system\\u0000"))
+        assertTrue(messages[1].startsWith("user\\u0000"))
         val wrong = JsonObject(asset + ("assets" to JsonArray(listOf(JsonObject(asset["assets"]!!.jsonArray.single().jsonObject +
             ("checksum" to JsonPrimitive("not-a-digest")))))))
         assertThrows(IllegalArgumentException::class.java) { parse(wrong) }
