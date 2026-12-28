@@ -8,6 +8,18 @@ data class PickedFile(val name: String, val selectionId: String = java.util.UUID
 /** A patch set that was read and passed strict validation. */
 data class PatchSetUi(val id: String, val operations: Int, val description: String)
 
+/** Read-only values discovered from the selected APK; editor fields start from these values. */
+data class ManifestDefaults(
+    val applicationLabel: String? = null,
+    val versionName: String? = null,
+    val versionCode: String? = null,
+    val minSdkVersion: String? = null,
+    val targetSdkVersion: String? = null,
+    val applicationFlags: Map<String, Boolean> = emptyMap(),
+    val permissions: List<String> = emptyList(),
+    val metadata: Map<String, String> = emptyMap(),
+)
+
 data class ManifestComponentUi(val type: String, val name: String, val enabled: Boolean)
 
 data class ManifestActivityAliasTargetsUi(val activities: List<String>, val aliases: List<String>)
@@ -64,6 +76,7 @@ data class PatchUiState(
     /** Draft patch-set text generated from a capture's discoveries, offered separately from the chosen patch set; null when none. */
     val suggestedPatchSetText: String? = null,
     val suggestionCount: Int = 0,
+    val manifestDefaults: ManifestDefaults? = null,
     val gadgetApplicationClass: String? = null,
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
