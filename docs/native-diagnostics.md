@@ -182,20 +182,37 @@ Still not done, and explicitly out of scope for this module alone: instrumenting
 `:trace-producer` wiring), androidTests, typed "unsupported" results (P2.7's remaining pieces), Flutter AOT, and
 `expected.json` itself (needs a real `mapping.txt` to write against, which needs a build).
 
-## Live capture backend (P2.5, started)
+## Live capture backend (P2.5)
 
 `SimpleperfBackend` (internal) orchestrates a live `simpleperf record` of one target process, behind
 `DiagnosticBackend`: `prepare()` checks the binary is present and executable, `record()` runs the capture and
-reports the captured `perf.data` size, `cleanup()`/`cancel()` remove the output file. `SimpleperfCommands` builds
-every shell command as a plain, tested string (bounded pid/duration, escaped paths), so the exact command for a
-given input is checked without a shell. `SimpleperfCommandsTest`/`SimpleperfBackendTest`: 10 JVM tests, all
-passing, using a fake shell function.
+reports the captured `perf.data` size, `cleanup()`/`cancel()` remove both the recording and the converted report
+file. `SimpleperfCommands` builds every shell command as a plain, tested string (bounded pid/duration, escaped
+paths), so the exact command for a given input is checked without a shell.
 
-**Deliberately incomplete, and this is the important limitation:** this collects raw `perf.data` bytes and goes no
-further. Converting those bytes into the folded-stack format `DiagnosticFoldedProfile` already parses needs either
-simpleperf's own Python report tooling (not guaranteed present on a device) or a binary perf.data/protobuf
-decoder. Getting that conversion subtly wrong would mean showing fabricated-looking profiling data as real — a
-line this project will not cross without a genuine simpleperf binary and its real output to test the conversion
-against, which this session has no device for. Also not attempted: locating the on-device simpleperf binary path
-for the actual ABI (a fixed path was used in the tests; a real caller needs to resolve this), wiring this backend
-into `DiagnosticRecorder`, and using `libsu`'s real `Shell.cmd(...)` as the `shell` function instead of a fake.
+**`captureFoldedProfile()` completes the pipeline:** it runs `record()`, then simpleperf's own
+`report-sample --protobuf` (never this project's own guess at the raw `perf.data` format), pulls the converted
+file back through the shell as base64 (the standard way to move binary bytes through a text-only shell channel),
+and decodes it with `SimpleperfReportSample` — a from-scratch but schema-verified protobuf decoder of simpleperf's
+own documented, versioned report-sample format. Both the binary file framing (`SIMPLEPERF` magic, little-endian
+version, length-prefixed records) and the folding algorithm (which frames are kept, in what order, what the
+weight is — including that the leaf frame is deliberately excluded, matching the real tool's own behavior, not a
+bug) were read directly from AOSP's current, real source, not guessed or recalled from training data:
+- https://android.googlesource.com/platform/system/extras/+/refs/heads/main/simpleperf/cmd_report_sample.proto (the wire schema)
+- https://android.googlesource.com/platform/system/extras/+/refs/heads/main/simpleperf/scripts/stackcollapse.py (the folding algorithm)
+- https://android.googlesource.com/platform/system/extras/+/refs/heads/main/simpleperf/scripts/simpleperf_report_lib.py (`ProtoFileReportLib`, confirming the wire-level semantics the `.proto` comments don't fully spell out, such as `callchain[0]` being the leaf)
+
+Not implemented, matching `stackcollapse.py`'s plain default invocation only: `--trace-offcpu` on/off-cpu
+handling, `--kernel`/`--jit` annotation suffixes, and `--pid`/`--tid` thread-label variants.
+
+`SimpleperfCommandsTest`/`SimpleperfBackendTest`/`SimpleperfReportSampleTest`: 28 JVM tests, all passing,
+including hand-encoded real protobuf fixtures (there is no `protoc` here to generate genuine ones) and a full
+`captureFoldedProfile()` round-trip through a fake shell into the real, trusted `DiagnosticFoldedProfileReader`.
+
+**Still not run on real hardware, and this is the limitation that remains:** no device, no real simpleperf binary,
+no real captured `perf.data` exist in this session. Every byte-level and algorithmic claim above was verified
+against AOSP's current real source, not guessed — but a real device could still behave differently (a different
+simpleperf version, ABI quirks, a build that emits `MetaInfo`/`ContextSwitch` records this decoder treats as
+present-but-unused). Also not attempted: locating the on-device simpleperf binary path for the actual ABI (a
+fixed path is used in the tests; a real caller needs to resolve this) and wiring this backend into
+`DiagnosticRecorder`.
