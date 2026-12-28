@@ -198,7 +198,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         if (restoreJob?.isActive == true || (!_restoring.value && !_restoreFailed.value)) return
         _restoring.value = true
         _restoreFailed.value = false
-        if (!lifecycle.beginRestore()) return
+        // RecorderCheckpointRestore owns the single beginRestore transition.
         restoreJob = scope.launch {
             try {
                 val outcome = RecorderCheckpointRestore.restore(
