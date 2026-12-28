@@ -589,3 +589,14 @@ Run `52197628531` confirms resource-table serialization and release/lint build n
 ### Results review
 
 PR #60 CI reduced the lifecycle failures from six to two. The two remaining failures report the expected instruction sequence (`invoke-super`, `move-result`, `const-string`, `invoke-static`, `return`); the implementation emitted the correct instructions, but tests compared raw dexlib2 names with uppercase enum-style names. The test assertions now use the production normalization helper. Verification remains pending.
+
+
+## Android instrumentation compile follow-up (2026-12-28)
+- [x] Diagnose `ScreensTest.kt` compile failures: two `PatchActions` fixtures supplied zero-argument lambdas for the four-argument `onBuild` callback.
+- [x] Update both fixtures to accept `(SigningSecrets, String?, Set<String>, Set<FridaLifecycleHook>)` while preserving the build counter assertion.
+- [x] Record the fixture contract lesson.
+- [ ] Verify Android instrumentation compilation and all required CI; merge only when green, then verify `main` CI.
+
+### Results review
+
+The lifecycle unit tests now compile and pass in the supplied run. The build proceeds to Android instrumentation compilation, where two stale `PatchActions` test lambdas fail against the current four-parameter `onBuild` API. The test fixtures now match the API; CI verification is pending.
