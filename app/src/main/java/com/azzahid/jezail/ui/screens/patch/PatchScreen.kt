@@ -65,8 +65,6 @@ data class SigningSecrets(val keystorePassphrase: String, val alias: String)
 
 data class PatchActions(
     val onChooseApk: () -> Unit,
-    val onRefreshInstalledApps: () -> Unit = {},
-    val onChooseInstalledApp: (String) -> Unit = {},
     val onChoosePatchSet: () -> Unit,
     val onChooseKeystore: () -> Unit,
     val onBuild: (SigningSecrets, String?, Set<String>, Set<FridaLifecycleHook>) -> Unit,
@@ -92,6 +90,8 @@ data class PatchActions(
     /** Restore a saved project's patch-set text onto this workspace; the chosen APK, if any, is unaffected. */
     val onOpenProject: (id: String) -> Unit = {},
     val onDeleteProject: (id: String) -> Unit = {},
+    val onRefreshInstalledApps: () -> Unit = {},
+    val onChooseInstalledApp: (String) -> Unit = {},
 )
 
 /**
