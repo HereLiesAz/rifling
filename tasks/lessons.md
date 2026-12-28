@@ -135,3 +135,7 @@ Patterns that cost time once. Review at session start.
 ## CI follow-up: ARSCLib serialization and dexlib opcode names (2026-12-28)
 - Refresh every mutated ARSCLib `TableBlock` with `refreshFull()` immediately before `getBytes()`. Refreshing only test fixtures does not protect production patch generators; stale chunk sizes can be serialized and then interpreted as enormous unknown chunks, causing OOM when reparsed.
 - dexlib2's `Opcode.name` values are lowercase (for example, `invoke-super`, `const-string`, `invoke-static`). Normalize them once before comparing against enum-style uppercase names. Diagnostics should preserve the normalized sequence so assertions and postconditions use one convention.
+
+
+## DEX opcode name normalization follow-up (2026-12-28)
+- dexlib2 opcode names use punctuation separators (`const-string`, `const-string/jumbo`, `invoke-static/range`), not enum-style underscores. Uppercasing alone is insufficient. Normalize both hyphens and slashes to underscores before comparing; keep explicit regression coverage for compact and range encodings.
