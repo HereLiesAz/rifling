@@ -1,5 +1,7 @@
 package com.azzahid.jezail.core.services
 
+import kotlinx.coroutines.withTimeoutOrNull
+
 /**
  * One step of a scenario: an operation to perform against the target, with how long to wait for it to finish before
  * the step is recorded as timed out. An assertion step performs no action; it only checks something already true.
@@ -15,7 +17,11 @@ internal sealed class ScenarioOperation {
     data class Assert(val condition: String) : ScenarioOperation()
 }
 
-internal data class ScenarioStep(val operation: ScenarioOperation, val timeoutMillis: Long = 5_000)
+internal data class ScenarioStep(val operation: ScenarioOperation, val timeoutMillis: Long = 5_000) {
+    init {
+        require(timeoutMillis > 0) { "Step timeout must be positive" }
+    }
+}
 
 internal data class Scenario(val name: String, val steps: List<ScenarioStep>)
 
@@ -44,20 +50,22 @@ internal interface ScenarioEnvironment {
 
 /**
  * Runs a [Scenario]'s steps in order against an [ScenarioEnvironment], stopping at the first failure or the moment
- * [ScenarioEnvironment.active] turns false. A step that is itself a [ScenarioOperation.Wait] always passes once its
- * wait elapses; every other step's outcome comes from the environment.
+ * [ScenarioEnvironment.active] turns false. Each step's timeout bounds the complete operation, including waits.
+ * Parent coroutine cancellation is allowed to propagate; only this step's own timeout becomes [StepOutcome.TIMED_OUT].
  */
 internal class ScenarioRunner(private val env: ScenarioEnvironment) {
     suspend fun run(scenario: Scenario): ScenarioResult {
         val results = mutableListOf<StepResult>()
         for (step in scenario.steps) {
             if (!env.active()) return ScenarioResult(scenario, results, ScenarioEnd.CANCELLED)
-            val outcome = if (step.operation is ScenarioOperation.Wait) {
-                env.pause(step.operation.millis)
-                StepOutcome.PASSED
-            } else {
-                env.perform(step.operation)
-            }
+            val outcome = withTimeoutOrNull(step.timeoutMillis) {
+                if (step.operation is ScenarioOperation.Wait) {
+                    env.pause(step.operation.millis)
+                    StepOutcome.PASSED
+                } else {
+                    env.perform(step.operation)
+                }
+            } ?: StepOutcome.TIMED_OUT
             results += StepResult(step, outcome)
             if (outcome != StepOutcome.PASSED) return ScenarioResult(scenario, results, ScenarioEnd.STEP_FAILED)
         }
