@@ -39,6 +39,10 @@ No shell, arbitrary root, arbitrary filesystem access, network requests, APK ins
 
 The agent loop will have a hard maximum number of model turns and tool calls, bounded tool output, an overall timeout, cancellation propagation and no retry loop on malformed calls. Tool errors are returned as bounded data; they do not expand permissions. Conversation state and credentials remain in memory only. Each attempted tool call, approval and execution outcome is audited without recording prompts, tokens or report contents.
 
+## Runtime tuning
+
+Use the LFM3 text-model sampling guidance: temperature 0.1, top-k 50, repetition penalty 1.1, and a fixed sampler seed for reproducible local runs. The signed model asset defaults to a 4 GiB minimum total-memory requirement; packages may declare a higher floor, never a lower one.
+
 ## Validation
 
 Unit tests cover tool parsing, unknown names, argument shape, duplicate parameters, invalid package identifiers and size limits. GitHub CI is the build/test authority. Physical-device validation is still required for native LFM3 loading, memory and thermal behavior, latency, cancellation, and actual tool-call accuracy.

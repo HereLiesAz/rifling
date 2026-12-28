@@ -88,3 +88,6 @@ The standard LiquidAI instruction-tuned GGUF is rejected for local agent selecti
 The agent shares the JNI runtime but uses a separate role-aware multi-turn loop. LFM3 assistant tool calls and tool-role responses are preserved
 between turns. User and tool content is escaped at the native prompt boundary; assistant output preserves the documented LFM3 tool-call markup
 while special-token injection is neutralized. The Kotlin tool registry and dispatcher remain the authority.
+
+
+The LFM3 runtime uses temperature 0.1, top-k 50 and repetition penalty 1.1 as recommended by Liquid AI's text-model tool-use guide. Abliterated local assets default to a 4 GiB minimum total RAM requirement; the signed package may raise this threshold.

@@ -74,7 +74,7 @@ internal object LocalModelStore {
     private fun target(context: Context, asset: LocalModelAsset): File =
         File(File(context.noBackupFilesDir, "assistant-models"), asset.checksum + ".gguf")
 
-    /** Validate size, GGUF magic and SHA-256, including cached bytes. */
+    /** Validate size, GGUF magic and SHA-256; cache success by private file path, size and mtime for this process. */
     suspend fun verified(context: Context, asset: LocalModelAsset): File? = withContext(Dispatchers.IO) {
         val file = target(context, asset)
         if (!file.isFile || file.length() != asset.size) {

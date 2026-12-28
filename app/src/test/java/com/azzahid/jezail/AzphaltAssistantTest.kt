@@ -56,6 +56,11 @@ class AzphaltAssistantTest {
                 ("remoteUrl" to JsonPrimitive("https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/model.gguf")))
         ))))
         assertThrows(IllegalArgumentException::class.java) { parse(standardSource) }
+        val lowRamAsset = JsonObject(asset["assets"]!!.jsonArray.single().jsonObject + ("requirements" to buildJsonObject {
+            put("runtime", "llama.cpp"); put("accelerator", "cpu"); put("minRamMB", 2048)
+        }))
+        val lowRam = JsonObject(asset + ("assets" to JsonArray(listOf(lowRamAsset))))
+        assertThrows(IllegalArgumentException::class.java) { parse(lowRam) }
     }
 
     @Test fun selectsTheDeclaredModelAndEndpointWithoutSubstitution() {

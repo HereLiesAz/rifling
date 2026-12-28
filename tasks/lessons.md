@@ -179,3 +179,7 @@ Patterns that cost time once. Review at session start.
 
 ## JUnit 4 expression-bodied coroutine tests
 - A JUnit 4 `@Test` method must return `Unit`. An expression-bodied `runBlocking { }` test whose final expression is `assertThrows` returns the thrown exception object and JUnit rejects the class at initialization. End such tests with `Unit` or use a block-bodied test method.
+
+
+## Required UI action callback changes
+- When adding a required callback to a Compose action bundle, search and update every direct constructor in both production routes and instrumented screen tests. Compile the Android test source set, not only the app source set.
