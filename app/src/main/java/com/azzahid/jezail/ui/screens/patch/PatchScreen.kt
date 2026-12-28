@@ -352,7 +352,6 @@ private fun ManifestQuickEditorCard(
         "debuggable" to "Debuggable",
         "allowBackup" to "Allow backup",
         "extractNativeLibs" to "Extract native libraries",
-        "extractNativeLibs" to "Extract native libraries",
         "testOnly" to "Test-only install",
     )
     val metadataDraftValid = (metadataName.isBlank() && metadataValue.isBlank()) || (metadataName.isNotBlank() && metadataValue.isNotBlank())
