@@ -4,7 +4,7 @@ import com.azzahid.jezail.ui.model.*
 import com.azzahid.jezail.ui.screens.assistant.AssistantActions
 import com.azzahid.jezail.ui.screens.assistant.AssistantScreen
 
-private val noAssistant = AssistantActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {})
+private val noAssistant = AssistantActions({}, { _, _ -> }, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {})
 
 @Composable fun AssistantCase(state: AssistantUiState) {
     RiflingShell(Destination.Assistant, {}, emptyList(), null) { AssistantScreen(state, noAssistant) }
