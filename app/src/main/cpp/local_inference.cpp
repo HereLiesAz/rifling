@@ -39,7 +39,7 @@ Java_com_azzahid_jezail_core_assistant_LocalInference_generate(
     try {
         std::lock_guard<std::mutex> lock(inference_mutex);
         const auto count = env->GetArrayLength(messages);
-        if (count < 2 || count > 3) return nullptr;
+        if (count < 2 || count > 12) return nullptr;
         jclass type = env->GetObjectClass(cancellation);
         jmethodID method = env->GetMethodID(type, "cancelled", "()Z");
         env->DeleteLocalRef(type);

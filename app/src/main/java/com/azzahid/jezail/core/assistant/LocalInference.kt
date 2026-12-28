@@ -54,23 +54,34 @@ internal object LocalInference {
     }
 
     suspend fun complete(context: Context, model: AzphaltModel, prompt: String, preview: String?): String =
+        completeMessages(context, model, AssistantChatClient.localMessages(model, prompt, preview).toList())
+
+    /** Run one local model turn over a role-aware conversation, including prior assistant tool calls and tool results. */
+    suspend fun completeMessages(context: Context, model: AzphaltModel, messages: List<AgentMessage>): String =
+        completeEncoded(context, model, messages.map { it.role + "\u0000" + it.content })
+
+    private suspend fun completeEncoded(context: Context, model: AzphaltModel, encodedMessages: List<String>): String =
         try {
-            withTimeout(TIMEOUT_MILLIS) { generate(context, model, prompt, preview) }
+            withTimeout(TIMEOUT_MILLIS) { generate(context, model, encodedMessages) }
         } catch (e: TimeoutCancellationException) {
-            // A timeout is a failure the operator should see, not a silent cancellation.
             throw IllegalStateException("Local inference timed out", e)
         }
 
-    private suspend fun generate(context: Context, model: AzphaltModel, prompt: String, preview: String?): String =
+    private suspend fun generate(context: Context, model: AzphaltModel, encodedMessages: List<String>): String =
         withContext(Dispatchers.IO) {
             check(loaded) { "Local inference is not available on this ABI" }
+            require(encodedMessages.size in 2..12)
+            require(encodedMessages.first().startsWith("system\\u0000"))
+            require(encodedMessages.all { item ->
+                val role = item.substringBefore('\\u0000')
+                role in setOf("system", "user", "assistant", "tool") && item.length <= 32768
+            })
             val local = requireNotNull(model.local)
             LocalModelStore.requireRam(context, local)
             InferenceGuard.refusal(context)?.let { error(it) }
             val file = LocalModelStore.verified(context, local) ?: error("Install verified weights first")
             val scope = currentCoroutineContext()
-            val messages = AssistantChatClient.localMessages(model, prompt, preview)
-                .map { escapeControlMarkers(it).toByteArray(Charsets.UTF_8) }.toTypedArray()
+            val messages = encodedMessages.map { it.toByteArray(Charsets.UTF_8) }.toTypedArray()
             val bytes = generate(file.absolutePath, messages, CancellationProbe {
                 runCatching { scope.ensureActive() }.isSuccess
             })
