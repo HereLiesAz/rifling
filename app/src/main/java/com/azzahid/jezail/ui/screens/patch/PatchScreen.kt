@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.dp
 import com.azzahid.jezail.features.managers.FridaLifecycleHook
 import com.azzahid.jezail.core.data.models.ManifestPatchDraft
@@ -64,6 +65,8 @@ data class SigningSecrets(val keystorePassphrase: String, val alias: String)
 
 data class PatchActions(
     val onChooseApk: () -> Unit,
+    val onRefreshInstalledApps: () -> Unit = {},
+    val onChooseInstalledApp: (String) -> Unit = {},
     val onChoosePatchSet: () -> Unit,
     val onChooseKeystore: () -> Unit,
     val onBuild: (SigningSecrets, String?, Set<String>, Set<FridaLifecycleHook>) -> Unit,
@@ -99,6 +102,7 @@ data class PatchActions(
 @Composable
 fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier = Modifier) {
     var typed by remember { mutableStateOf("") }
+    var installedAppsExpanded by remember { mutableStateOf(false) }
     // The passphrase is cleared only once a build has actually started; a refused tap keeps what was typed.
     LaunchedEffect(state.working) { if (state.working) typed = "" }
     var alias by remember { mutableStateOf("") }
@@ -132,6 +136,33 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                     phase = task.phase(),
                     progress = task?.fraction,
                 )
+                if (state.rootGranted) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { installedAppsExpanded = true }, enabled = state.installedApps.isNotEmpty()) {
+                            Text("Choose installed app")
+                        }
+                        TextButton(onClick = actions.onRefreshInstalledApps) { Text("Refresh") }
+                    }
+                    DropdownMenu(
+                        expanded = installedAppsExpanded,
+                        onDismissRequest = { installedAppsExpanded = false },
+                        modifier = Modifier.heightIn(max = 360.dp),
+                    ) {
+                        state.installedApps.forEach { app ->
+                            DropdownMenuItem(
+                                text = { Text(app.label + " · " + app.packageName, style = RiflingType.Body) },
+                                onClick = {
+                                    installedAppsExpanded = false
+                                    actions.onChooseInstalledApp(app.packageName)
+                                },
+                            )
+                        }
+                    }
+                    if (state.installedApps.isEmpty()) Hint("No installed apps were found. Refresh the list.")
+                } else {
+                    TextButton(onClick = actions.onRefreshInstalledApps) { Text("Check root access") }
+                    Hint("Installed-app extraction is available only after Rifling has been granted root access.")
+                }
             }
         }
         item { ManifestQuickEditorCard(state.apk?.selectionId, state.manifestDefaults, actions.onGenerateManifestPatch) }
