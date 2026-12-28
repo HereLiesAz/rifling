@@ -105,7 +105,7 @@ class DiagnosticTimelineTest {
     @Test
     fun `mcp exposes aligned and unaligned timeline sections`() = runBlocking {
         suspend fun page(s: DiagnosticSession, section: String) = McpDiagnosticProtocol.handle(
-            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_page","arguments":{"report_id":"example.app:10000:1000","section":"$section","limit":32}}}"""
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_page","arguments":{"report_id":"${s.sessionId ?: "${s.packageName}:${s.startedAtEpochMillis}:${s.startedAtElapsedRealtimeMillis ?: 0L}"}","section":"$section","limit":32}}}"""
         ) { s }!!["result"]!!.jsonObject["structuredContent"]!!.jsonObject
 
         val aligned = page(session, "timeline")

@@ -230,3 +230,8 @@ Patterns that cost time once. Review at session start.
 ## Typed refusal boundaries and temporary profiling artifacts (2026-12-28)
 - Keep stable refusal codes separate from operator-facing text. UI may render the message, while tests and future capability surfaces can branch on the code without parsing prose.
 - Profiling files are temporary transport artifacts, not retained evidence. Put cleanup in a non-throwing finally path around the entire capture/conversion pipeline so early returns, malformed output, and shell exceptions all remove both the raw recording and converted report.
+
+
+## Diagnostic fixture identity and folded-profile text (2026-12-28)
+- Shared diagnostic fixtures assign a real session UUID. MCP tests must send that session ID as report_id; the legacy composite identifier is only a fallback for pre-UUID sessions.
+- Kotlin source strings for folded-stack fixtures must contain an actual newline escape (\n), not a literal backslash followed by n (\\n). Keep parser fixtures representative of the documented line format.

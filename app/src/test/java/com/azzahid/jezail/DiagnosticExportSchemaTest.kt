@@ -43,7 +43,7 @@ class DiagnosticExportSchemaTest {
             startedAtElapsedRealtimeMillis = 1100L
         )
     ).copy(
-        foldedProfile = DiagnosticFoldedProfileReader.read("t;root;work 5\\n".byteInputStream()),
+        foldedProfile = DiagnosticFoldedProfileReader.read("t;root;work 5\n".byteInputStream()),
         logcat = listOf(LogcatEntry(3, "I", 10, "Tag", "hello")),
         capabilities = DiagnosticCapabilities.resolve(
             CapabilityInputs(34, listOf("arm64-v8a"), DiagnosticBuildKind.DEBUGGABLE, true, true, true)
