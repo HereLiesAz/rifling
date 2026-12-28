@@ -2,6 +2,7 @@ package com.azzahid.jezail
 
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.services.CaptureRefusalCode
 import com.azzahid.jezail.core.services.RecorderFlags
 import com.azzahid.jezail.core.services.RecorderRules
 import org.junit.Assert.assertEquals
@@ -77,15 +78,18 @@ class RecorderRulesTest {
         assertNull(RecorderRules.captureRefusal(false, false, null, false, false))
         assertNull(RecorderRules.captureRefusal(true, true, debug, false, false))
         assertNull(RecorderRules.captureRefusal(false, false, DiagnosticBuildKind.ORDINARY_RELEASE, true, true))
-        assertEquals("UI event recording requires accessibility and an authorized debug build.",
-            RecorderRules.captureRefusal(true, false, debug, false, true))
-        assertEquals("UI event recording requires accessibility and an authorized debug build.",
-            RecorderRules.captureRefusal(true, true, DiagnosticBuildKind.PROFILEABLE_RELEASE, false, true))
-        assertEquals("UI event recording requires accessibility and an authorized debug build.",
-            RecorderRules.captureRefusal(true, true, null, false, true))
-        assertEquals("Logcat capture requires root.", RecorderRules.captureRefusal(false, true, debug, true, false))
+        val accessibility = RecorderRules.captureRefusal(true, false, debug, false, true)!!
+        assertEquals(CaptureRefusalCode.UI_ACCESSIBILITY_REQUIRED, accessibility.code)
+        assertEquals("UI event recording requires accessibility.", accessibility.message)
+        val release = RecorderRules.captureRefusal(true, true, DiagnosticBuildKind.PROFILEABLE_RELEASE, false, true)!!
+        assertEquals(CaptureRefusalCode.UI_DEBUGGABLE_TARGET_REQUIRED, release.code)
+        val unknown = RecorderRules.captureRefusal(true, true, null, false, true)!!
+        assertEquals(CaptureRefusalCode.UI_DEBUGGABLE_TARGET_REQUIRED, unknown.code)
+        val logcat = RecorderRules.captureRefusal(false, true, debug, true, false)!!
+        assertEquals(CaptureRefusalCode.LOGCAT_ROOT_REQUIRED, logcat.code)
+        assertEquals("Logcat capture requires root.", logcat.message)
         // UI is reported before logcat when both are unmet.
-        assertEquals("UI event recording requires accessibility and an authorized debug build.",
-            RecorderRules.captureRefusal(true, false, debug, true, false))
+        assertEquals(CaptureRefusalCode.UI_ACCESSIBILITY_REQUIRED,
+            RecorderRules.captureRefusal(true, false, debug, true, false)!!.code)
     }
 }

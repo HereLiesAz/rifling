@@ -407,7 +407,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
         RecorderRules.captureRefusal(
             captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true, captureCalls
-        )?.let { _message.value = it; return }
+        )?.let { _message.value = it.message; return }
         pendingStart = StartRequest(packageName, target, captureUi, captureLogcat, captureCalls)
         _serviceActive.value = true
         _starting.value = true

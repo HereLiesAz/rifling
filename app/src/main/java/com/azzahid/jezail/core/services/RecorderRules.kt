@@ -23,6 +23,17 @@ internal data class RecorderFlags(
  * The recorder's admission rules, separate from the coroutines and Android services that carry them out. Every rule is
  * deliberately conservative: when anything is in flight, unsaved, unrecovered or unexported, the answer is no.
  */
+internal enum class CaptureRefusalCode {
+    UI_ACCESSIBILITY_REQUIRED,
+    UI_DEBUGGABLE_TARGET_REQUIRED,
+    LOGCAT_ROOT_REQUIRED,
+    CALL_CAPTURE_ROOT_REQUIRED,
+    CALL_CAPTURE_CONFIGURATION_INVALID,
+}
+
+/** A stable machine-readable refusal with the exact operator-facing explanation. */
+internal data class CaptureRefusal(val code: CaptureRefusalCode, val message: String)
+
 internal object RecorderRules {
 
     /** A new recording may be requested only from a quiet recorder whose previous session, if any, was exported. */
@@ -82,12 +93,17 @@ internal object RecorderRules {
         captureLogcat: Boolean,
         rootAvailable: Boolean,
         captureCalls: CaptureConfig? = null,
-    ): String? = when {
-        captureUi && (!accessibilityConnected || buildKind != DiagnosticBuildKind.DEBUGGABLE) ->
-            "UI event recording requires accessibility and an authorized debug build."
-        captureLogcat && !rootAvailable -> "Logcat capture requires root."
-        captureCalls != null && !rootAvailable -> "Call capture requires root."
-        captureCalls != null -> captureCalls.problem()
+    ): CaptureRefusal? = when {
+        captureUi && !accessibilityConnected ->
+            CaptureRefusal(CaptureRefusalCode.UI_ACCESSIBILITY_REQUIRED, "UI event recording requires accessibility.")
+        captureUi && buildKind != DiagnosticBuildKind.DEBUGGABLE ->
+            CaptureRefusal(CaptureRefusalCode.UI_DEBUGGABLE_TARGET_REQUIRED, "UI event recording requires an authorized debug build.")
+        captureLogcat && !rootAvailable ->
+            CaptureRefusal(CaptureRefusalCode.LOGCAT_ROOT_REQUIRED, "Logcat capture requires root.")
+        captureCalls != null && !rootAvailable ->
+            CaptureRefusal(CaptureRefusalCode.CALL_CAPTURE_ROOT_REQUIRED, "Call capture requires root.")
+        captureCalls?.problem() != null ->
+            CaptureRefusal(CaptureRefusalCode.CALL_CAPTURE_CONFIGURATION_INVALID, requireNotNull(captureCalls.problem()))
         else -> null
     }
 }
