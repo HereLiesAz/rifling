@@ -7,6 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.assistant.ActionApprovals
 import com.azzahid.jezail.core.assistant.ActionProposals
+import com.azzahid.jezail.core.assistant.AgentLoop
+import com.azzahid.jezail.core.assistant.AgentMessage
+import com.azzahid.jezail.core.assistant.AgentModel
+import com.azzahid.jezail.core.assistant.AgentProgress
+import com.azzahid.jezail.core.assistant.AgentToolCall
+import com.azzahid.jezail.core.assistant.AgentToolExecutor
+import com.azzahid.jezail.core.assistant.AgentToolRegistry
 import com.azzahid.jezail.core.assistant.ApprovedAction
 import com.azzahid.jezail.core.assistant.AssistantChatClient
 import com.azzahid.jezail.core.data.Audit
@@ -65,6 +72,7 @@ internal data class AssistantState(
     val actionsRejected: Int = 0,
     /** The next message for the notice slot, until the route reports it shown. Holds no credential or address. */
     val notice: AssistantNotice? = null,
+    val agentStatus: String? = null,
 )
 
 /** Native assistant with explicit store selection and one user-initiated text request at a time. */
@@ -254,6 +262,118 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                 notice = notice(UiMessage.Kind.Attention, AssistantFailureText.EXPIRED),
             )
         }
+    }
+
+    /** Run the separate on-device agent. Remote endpoints and credentials are never passed to this path. */
+    fun runAgent(prompt: String) {
+        val current = _state.value
+        val model = current.model ?: return
+        if (current.busy) return
+        if (model.local == null || !current.localReady) {
+            _state.value = current.copy(error = "Install an abliterated on-device LFM3 model before running the agent.")
+            return
+        }
+        if (prompt.isBlank() || prompt.length > 8192) {
+            _state.value = current.copy(error = "Enter a prompt of 1 to 8192 characters.")
+            return
+        }
+        _state.value = current.copy(busy = true, reply = null, error = null, agentStatus = "Preparing the local agent…")
+        operation = viewModelScope.launch {
+            try {
+                val recorder = DiagnosticRecorder.get(getApplication())
+                val executor = AgentToolExecutor { call ->
+                    val debuggablePackages = recorder.apps.value
+                        .filter { it.buildKind == DiagnosticBuildKind.DEBUGGABLE }
+                        .map { it.app.packageName }.toSet()
+                    when (call) {
+                        AgentToolCall.ListDebuggableApps -> buildJsonObject {
+                            put("ok", true)
+                            put("packages", JsonArray(debuggablePackages.sorted().take(100).map { JsonPrimitive(it) }))
+                        }.toString()
+                        AgentToolCall.GetExportedReportSummary -> {
+                            val snapshot = recorder.exportedSnapshot()
+                            if (snapshot == null) {
+                                """{"ok":false,"error":"No eligible exported diagnostic report is available."}"""
+                            } else {
+                                val response = withContext(Dispatchers.Default) {
+                                    McpDiagnosticProtocol.handle(
+                                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_summary","arguments":{}}}"""
+                                    ) { snapshot }
+                                }
+                                val summary = response?.get("result")?.jsonObject?.get("structuredContent")
+                                if (summary == null) {
+                                    """{"ok":false,"error":"The exported report summary could not be read."}"""
+                                } else {
+                                    buildJsonObject {
+                                        put("ok", true)
+                                        put("summary", PreviewBuilder.build(summary, snapshot).take(AgentLoop.MAX_TOOL_RESULT_CHARS - 64))
+                                    }.toString()
+                                }
+                            }
+                        }
+                        is AgentToolCall.ProposeStartRecording -> {
+                            require(call.packageName in debuggablePackages) { "Only installed debuggable apps are eligible." }
+                            val pending = approvals.propose(
+                                ApprovedAction.StartRecording(call.packageName, call.captureUi, call.captureLogcat)
+                            )
+                            _state.update { it.copy(proposals = (it.proposals + pending).takeLast(ActionApprovals.MAX_PENDING)) }
+                            Audit.record("assistant.agent.proposal", "created", mapOf("type" to "start_recording", "package" to call.packageName))
+                            buildJsonObject {
+                                put("ok", true); put("proposal_id", pending.id); put("description", pending.action.describe())
+                                put("expires_at_ms", pending.expiresAtMillis); put("requires_user_approval", true)
+                            }.toString()
+                        }
+                        is AgentToolCall.ProposeAnalyzeInstalledApks -> {
+                            require(call.packageName in debuggablePackages) { "Only installed debuggable apps are eligible." }
+                            require(recorder.session.value?.takeIf { it.stopped }?.packageName == call.packageName) {
+                                "Installed APK analysis requires a completed recording of this package."
+                            }
+                            val pending = approvals.propose(ApprovedAction.AnalyzeInstalledApks(call.packageName))
+                            _state.update { it.copy(proposals = (it.proposals + pending).takeLast(ActionApprovals.MAX_PENDING)) }
+                            Audit.record("assistant.agent.proposal", "created", mapOf("type" to "analyze_installed_apks", "package" to call.packageName))
+                            buildJsonObject {
+                                put("ok", true); put("proposal_id", pending.id); put("description", pending.action.describe())
+                                put("expires_at_ms", pending.expiresAtMillis); put("requires_user_approval", true)
+                            }.toString()
+                        }
+                    }
+                }
+                val answer = AgentLoop.run(
+                    systemPrompt = AgentToolRegistry.systemPrompt(),
+                    request = prompt,
+                    model = AgentModel { messages -> LocalInference.completeMessages(getApplication(), model, messages) },
+                    executor = executor,
+                    onProgress = { progress ->
+                        _state.update { state ->
+                            state.copy(agentStatus = when (progress) {
+                                is AgentProgress.ModelTurn -> "Thinking (step ${progress.number} of ${AgentLoop.MAX_MODEL_TURNS})"
+                                is AgentProgress.ToolStarted -> "Running ${progress.call.agentLabel()}"
+                                is AgentProgress.ToolFinished -> "Completed ${progress.call.agentLabel()}"
+                            })
+                        }
+                    },
+                )
+                Audit.record("assistant.agent", "completed")
+                _state.value = _state.value.copy(
+                    busy = false, reply = answer, request = AssistantRequestKind.Agent,
+                    agentStatus = null, actionResult = null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val text = AssistantFailureText.send(e, local = true)
+                _state.value = _state.value.copy(error = text, notice = notice(UiMessage.Kind.Problem, text))
+            } finally {
+                _state.value = _state.value.copy(busy = false, agentStatus = null)
+            }
+        }
+    }
+
+    private fun AgentToolCall.agentLabel(): String = when (this) {
+        AgentToolCall.ListDebuggableApps -> "installed debuggable apps"
+        AgentToolCall.GetExportedReportSummary -> "exported report summary"
+        is AgentToolCall.ProposeStartRecording -> "recording proposal"
+        is AgentToolCall.ProposeAnalyzeInstalledApks -> "installed APK analysis proposal"
     }
 
     fun send(url: String, key: String, prompt: String, parseFindings: Boolean = false, parseActions: Boolean = false) {

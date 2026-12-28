@@ -33,7 +33,7 @@ class AzphaltAssistantTest {
             {
               "azphalt":"0.1","compat":">=0.1","kind":"asset",
               "id":"example.lfm3-1-7b-uncensored","version":"1.0.0","name":"LFM3-1.7B Uncensored",
-              "license":"MIT","assets":[{"type":"model","path":"","remoteUrl":"https://models.example.org/model.gguf",
+              "license":"LFM1.0","assets":[{"type":"model","path":"","remoteUrl":"https://huggingface.co/mradermacher/LFM3-1.7B-abliterated-i1-GGUF/resolve/main/LFM3-1.7B-abliterated.i1-Q4_K_M.gguf",
               "checksum":"sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","byteSize":1024,
               "modelLicense":{"spdx":"MIT"}}]
             }
@@ -50,6 +50,11 @@ class AzphaltAssistantTest {
         val wrong = JsonObject(asset + ("assets" to JsonArray(listOf(JsonObject(asset["assets"]!!.jsonArray.single().jsonObject +
             ("checksum" to JsonPrimitive("not-a-digest")))))))
         assertThrows(IllegalArgumentException::class.java) { parse(wrong) }
+        val standardSource = JsonObject(asset + ("assets" to JsonArray(listOf(
+            JsonObject(asset["assets"]!!.jsonArray.single().jsonObject +
+                ("remoteUrl" to JsonPrimitive("https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/model.gguf")))
+        ))))
+        assertThrows(IllegalArgumentException::class.java) { parse(standardSource) }
     }
 
     @Test fun selectsTheDeclaredModelAndEndpointWithoutSubstitution() {

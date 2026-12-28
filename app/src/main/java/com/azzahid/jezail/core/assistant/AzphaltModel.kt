@@ -131,6 +131,9 @@ internal object AzphaltModelReader {
         require(asset["files"] == null)
         val url = requireNotNull(asset.str("remoteUrl"))
         LocalModelAsset.validateUrl(url)
+        require(isAbliteratedSource(name, id, url)) {
+            "The on-device LFM3 agent requires an abliterated model source"
+        }
         val checksum = requireNotNull(asset.str("checksum"))
         require(checksum.matches(Regex("sha256-[a-f0-9]{64}")))
         val size = requireNotNull(asset["byteSize"]?.jsonPrimitive?.longOrNull)
@@ -145,6 +148,12 @@ internal object AzphaltModelReader {
             req?.get("minRamMB")?.jsonPrimitive?.longOrNull)
         return AzphaltModel(id, version, name, name, "", null, "none", null,
             "on-device", null, local)
+    }
+
+    /** Require the signed asset source URL or identity to identify an abliterated/Heretic checkpoint. */
+    internal fun isAbliteratedSource(name: String, id: String, url: String): Boolean {
+        val identity = "$name $id $url".lowercase()
+        return "abliterated" in identity || "heretic" in identity
     }
 
     /** Use a conservative display-name match, not an invented store ID or a substitute model. */
