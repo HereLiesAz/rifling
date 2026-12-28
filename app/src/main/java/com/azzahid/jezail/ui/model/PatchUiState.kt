@@ -20,6 +20,9 @@ data class ManifestDefaults(
     val metadata: Map<String, String> = emptyMap(),
 )
 
+/** Installed package visible to the root-gated APK extractor. */
+data class InstalledAppUi(val packageName: String, val label: String)
+
 data class ManifestComponentUi(val type: String, val name: String, val enabled: Boolean)
 
 data class ManifestActivityAliasTargetsUi(val activities: List<String>, val aliases: List<String>)
@@ -77,6 +80,8 @@ data class PatchUiState(
     val suggestedPatchSetText: String? = null,
     val suggestionCount: Int = 0,
     val manifestDefaults: ManifestDefaults? = null,
+    val rootGranted: Boolean = false,
+    val installedApps: List<InstalledAppUi> = emptyList(),
     val gadgetApplicationClass: String? = null,
     val gadgetCandidates: List<FridaLifecycleHook> = emptyList(),
     val gadgetDiscoveryError: String? = null,
