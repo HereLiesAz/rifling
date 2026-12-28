@@ -557,3 +557,9 @@ The first repair pass addresses the deterministic fixture and validation defects
 - [ ] Match the flame graph toggle labels to the established UI/test contract.
 - [ ] Add post-assembly lifecycle-hook invariants and resolve the exact emitted-opcode mismatch in CI.
 - [ ] Run all JVM tests, lint, release build, and emulator checks where enabled.
+
+
+## CI follow-up after merged Android regression repair (2026-12-28)
+- [ ] Replace `TableBlock.createEmpty()` in populated resource fixtures with `TableBlock()`; retain refresh, serialization, and reload assertions.
+- [ ] Accept `CONST_STRING_JUMBO` and `INVOKE_STATIC_RANGE` in assembled lifecycle-hook validation, with opcode diagnostics on failure.
+- [ ] Run the full JVM suite, lint, debug/release builds, and instrumentation APK compilation; record the exact run and outcome.
