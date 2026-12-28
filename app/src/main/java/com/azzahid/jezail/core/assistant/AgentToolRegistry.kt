@@ -29,7 +29,7 @@ internal object AgentToolRegistry {
 
     private val definitions = listOf(
         definition("list_debuggable_apps", "List installed debuggable applications.", emptyMap()),
-        definition("get_exported_report_summary", "Read the eligible exported diagnostic report summary.", emptyMap()),
+        definition("get_exported_report_summary", "Read the exported diagnostic report summary only when the operator has attached that evidence.", emptyMap()),
         definition("propose_start_recording", "Propose recording a debuggable package. User approval is required; this does not start recording.",
             mapOf("package_name" to stringProperty(), "capture_ui" to booleanProperty(), "capture_logcat" to booleanProperty()),
             listOf("package_name", "capture_ui", "capture_logcat")),
@@ -42,7 +42,7 @@ internal object AgentToolRegistry {
 
     fun systemPrompt(): String =
         "You are Rifling's on-device Android diagnostic agent. Use the listed tools to inspect installed debuggable apps " +
-            "and eligible exported diagnostic reports. Use only tool results as facts. Never claim a tool succeeded without its result. " +
+            "and an exported diagnostic report only if the operator attached it. Use only tool results as facts. Never claim a tool succeeded without its result. " +
             "Device-changing actions are proposals only and always require explicit operator approval. If a tool is unavailable or " +
             "returns an error, explain that limitation. Do not invent package names, evidence or results.\n\n" + promptBlock()
 
