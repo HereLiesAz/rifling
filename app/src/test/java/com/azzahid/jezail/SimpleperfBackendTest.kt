@@ -207,9 +207,10 @@ class SimpleperfBackendTest {
     }
 
     @Test fun `captureFoldedProfile converts shell exceptions into a failed result and still cleans up`() {
-        val fake = FakeShell(emptyMap())
+        val commands = mutableListOf<String>()
         val backend = SimpleperfBackend(
             shell = { command ->
+                commands += command
                 if (command == SimpleperfCommands.locate("/bin/simpleperf")) listOf("yes")
                 else if (command == SimpleperfCommands.readSize("/tmp/perf.data")) throw IllegalStateException("shell failed")
                 else emptyList()
@@ -222,6 +223,8 @@ class SimpleperfBackendTest {
         backend.prepare()
 
         assertEquals(null, backend.captureFoldedProfile())
-        assertTrue(fake.commandsRun.isEmpty())
+        assertTrue(commands.contains(SimpleperfCommands.cleanup("/tmp/perf.data")))
+        assertTrue(commands.contains(SimpleperfCommands.cleanup("/tmp/perf.data.report")))
+        assertFalse(backend.isReady())
     }
 }
