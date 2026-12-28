@@ -69,8 +69,8 @@ object DiagnosticSessionComparison {
         if (coverage.isNotEmpty()) notes += "Evidence coverage differs; metrics from a source missing on one side show no delta."
 
         fun metric(name: String, a: Long?, b: Long?): MetricDelta {
-            val delta = if (a != null && b != null) b - a else null
-            return MetricDelta(name, a, b, delta, if (a != null && b != null && delta != null) tolerance.allows(a, delta) else null)
+            val delta = if (samePackage && a != null && b != null) b - a else null
+            return MetricDelta(name, a, b, delta, if (samePackage && a != null && b != null && delta != null) tolerance.allows(a, delta) else null)
         }
 
         val baseTrace = baseline.traceReport?.events
@@ -93,12 +93,12 @@ object DiagnosticSessionComparison {
 
         val baseSites = DiagnosticSymbolAnalysis.analyze(baseline)?.sites.orEmpty().associateBy { it.site }
         val candSites = DiagnosticSymbolAnalysis.analyze(candidate)?.sites.orEmpty().associateBy { it.site }
-        val siteDeltas = (baseSites.keys + candSites.keys).sortedWith(compareBy({ it.category.ordinal }, { it.siteId }))
+        val siteDeltas = if (!samePackage) emptyList() else (baseSites.keys + candSites.keys).sortedWith(compareBy({ it.category.ordinal }, { it.siteId }))
             .map { key ->
                 SiteDelta(key, baseSites[key]?.occurrences, candSites[key]?.occurrences, baseSites[key]?.failures, candSites[key]?.failures)
             }.filter { it.baselineOccurrences != it.candidateOccurrences || it.baselineFailures != it.candidateFailures }
 
-        val hotspots = hotspotShares(baseline, candidate, notes)
+        val hotspots = if (samePackage) hotspotShares(baseline, candidate, notes) else emptyList()
         return SessionComparison(
             baseline.sessionId, candidate.sessionId, samePackage, coverage, metrics, siteDeltas, hotspots, notes
         )

@@ -211,7 +211,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
-    private val _comparisonBaseline = MutableStateFlow<String?>(null)
+    private val _comparisonBaseline = MutableStateFlow<String?>(Preferences.comparisonBaselineSessionId.ifBlank { null })
 
     /** The operator's chosen comparison baseline session id, or null for the default (newest archived session of the package). */
     val comparisonBaseline: StateFlow<String?> get() = _comparisonBaseline
@@ -221,7 +221,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Set the comparison baseline to a specific archived session, or null to go back to the default (always the newest). */
     fun setComparisonBaseline(sessionId: String?) {
-        _comparisonBaseline.value = sessionId
+        val available = sessionId?.takeIf { id -> archive.list().any { it.sessionId == id } }
+        _comparisonBaseline.value = available
+        Preferences.comparisonBaselineSessionId = available.orEmpty()
     }
 
     /**
@@ -355,6 +357,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     fun deleteArchived(sessionId: String) {
         scope.launch {
             val deleted = withContext(Dispatchers.IO) { runCatching { archive.delete(sessionId) }.getOrDefault(false) }
+            if (deleted && _comparisonBaseline.value == sessionId) setComparisonBaseline(null)
             Audit.record("archive.delete", if (deleted) "success" else "not-found")
             refreshArchive()
         }

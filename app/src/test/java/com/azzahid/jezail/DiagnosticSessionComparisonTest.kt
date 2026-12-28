@@ -107,6 +107,9 @@ class DiagnosticSessionComparisonTest {
         val c = DiagnosticSessionComparison.compare(session("a"), session("b", pkg = "other.app"))
         assertFalse(c.samePackage)
         assertTrue(c.notes.any { it.contains("not comparable") })
+        assertTrue(c.metrics.all { it.delta == null && it.withinTolerance == null })
+        assertTrue(c.siteDeltas.isEmpty())
+        assertTrue(c.hotspotShareDeltas.isEmpty())
     }
 
     @Test
