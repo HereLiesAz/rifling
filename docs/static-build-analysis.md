@@ -112,3 +112,23 @@ against a bundled, offline, versioned advisory list (`DependencyAdvisories`), by
 string only — never a range comparison, since ecosystems disagree on version ordering. The bundled list starts empty: this
 project does not assert a dependency's known-affected versions from an unsourced guess. Populating it is a separate,
 sourced task (a dated snapshot of an authoritative feed such as OSV.dev or the NVD), tracked in `tasks/todo.md`.
+
+## Developer projects (P3.4-P3.6, started)
+
+A `DeveloperProjectStore` keeps developer-owned projects in app-private storage beyond one session: one file per
+project, an integrity-checked index (the same proven pattern as `DiagnosticArchiveStore`), explicit deletion, no
+automatic retention (a developer's own named work is never deleted on their behalf). A `DeveloperProject` holds the
+original artifact's own identity (name, SHA-256; not the bytes), the editable patch-set text that is its change
+log, the provenance of its last build (`PatchProvenance`, null until one has run), and free-text notes.
+
+"Build" here means repackaging the original artifact with the patch-set's operations and re-signing it with a
+developer-controlled key (Android Keystore), the same as the existing Patch workspace already does for a single,
+non-persistent artifact — not compiling source; on-device Gradle is out of scope. (This document's one "never
+rewritten" line is about a specific manifest-editor refusal case — a manifest it does not fully understand — and
+is unrelated to this store; it still holds and needed no revision.)
+
+`DeveloperProjectStoreTest` covers round-tripping, name/id validation, updating a project in place, deletion,
+tampered-bytes rejection and corrupt-index recovery; all JVM, all passing. **Not done, and still open:** wiring this
+store into the Patch screen (today's workspace stays single-artifact and non-persistent; a developer picks a
+project to resume there), and the "source-level probes" half of the original ask, which this store does not
+attempt (it is a persistence layer for artifact-level patch projects, not a source-code tool).
