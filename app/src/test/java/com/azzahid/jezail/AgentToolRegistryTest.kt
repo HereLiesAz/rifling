@@ -15,6 +15,8 @@ class AgentToolRegistryTest {
             "propose_start_recording", "propose_analyze_installed_apks"), names)
         assertFalse(AgentToolRegistry.promptBlock().contains("shell"))
         assertFalse(AgentToolRegistry.promptBlock().contains("root"))
+        assertTrue(AgentToolRegistry.promptBlock().startsWith("<tools>\n"))
+        assertTrue(AgentToolRegistry.promptBlock().endsWith("\n</tools>"))
     }
 
     @Test fun parsesReadOnlyCallsAndFinalText() {

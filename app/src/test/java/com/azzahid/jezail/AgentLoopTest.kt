@@ -60,11 +60,15 @@ class AgentLoopTest {
             "<tool_call><function=list_debuggable_apps></function></tool_call>",
             "The tool failed.",
         ))
-        var toolResult: String? = null
-        val answer = AgentLoop.run("system", "request", AgentModel { outputs.removeFirst() },
-            AgentToolExecutor { error("private exception details") })
+        val histories = mutableListOf<List<AgentMessage>>()
+        val answer = AgentLoop.run("system", "request", AgentModel { messages ->
+            histories += messages.toList()
+            outputs.removeFirst()
+        }, AgentToolExecutor { error("private exception details") })
         assertEquals("The tool failed.", answer)
-        assertNull(toolResult)
+        val toolResult = histories.last().last().content
+        assertTrue(toolResult.contains("\"ok\":false"))
+        assertFalse(toolResult.contains("private exception details"))
     }
 
     @Test fun cancellationPropagatesWithoutRetry() = runBlocking {
