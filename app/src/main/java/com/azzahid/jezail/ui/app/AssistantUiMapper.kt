@@ -6,6 +6,7 @@ import com.azzahid.jezail.ui.model.EvidenceUi
 import com.azzahid.jezail.ui.model.FindingUi
 import com.azzahid.jezail.ui.model.ModelSource
 import com.azzahid.jezail.ui.model.ModelUi
+import com.azzahid.jezail.ui.model.ModelPackageUi
 import com.azzahid.jezail.ui.model.TokenRequirement
 import com.azzahid.jezail.ui.model.UiMessage
 import kotlinx.serialization.json.Json
@@ -81,6 +82,8 @@ internal data class AssistantFacts(
     val installProgress: Float? = null,
     val agentStatus: String? = null,
     val agentSteps: List<String> = emptyList(),
+    val modelPackages: List<ModelPackageUi> = emptyList(),
+    val loadingCatalog: Boolean = false,
 )
 
 internal object AssistantUiMapper {
@@ -102,6 +105,8 @@ internal object AssistantUiMapper {
             proposals = f.proposals.mapNotNull { proposal(it, nowMillis) },
             actionResult = f.actionResult,
             error = f.error,
+            modelPackages = f.modelPackages,
+            loadingCatalog = f.loadingCatalog,
             agentStatus = f.agentStatus,
             agentSteps = f.agentSteps,
         )
