@@ -477,7 +477,7 @@ class SmaliPatchTest {
             assertTrue(classes.getValue(hook.classDescriptor).methods.any { it.name == hook.kind.methodName })
         }
         val providerInstructions = classes.getValue("Lp/AppProvider;").methods.single { it.name == "onCreate" }
-            .implementation!!.instructions.map { it.opcode.name }
+            .implementation!!.instructions.map { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) }
         assertTrue("Provider opcodes: $providerInstructions", providerInstructions.indexOfFirst { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" } < providerInstructions.indexOf("MOVE_RESULT"))
         assertTrue("Provider opcodes: $providerInstructions", providerInstructions.indexOf("MOVE_RESULT") < providerInstructions.indexOf("CONST_STRING"))
         assertEquals("RETURN", providerInstructions.last())
@@ -609,13 +609,13 @@ class SmaliPatchTest {
         val method = DexBackedDexFile(Opcodes.forApi(24), patched).classes
             .single { it.type == "Lp/AppProvider;" }.methods.single { it.name == "onCreate" }
         val instructions = method.implementation!!.instructions.toList()
-        val superIndex = instructions.indexOfFirst { it.opcode.name == "INVOKE_SUPER" || it.opcode.name == "INVOKE_SUPER_RANGE" }
+        val superIndex = instructions.indexOfFirst { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "INVOKE_SUPER" || FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "INVOKE_SUPER_RANGE" }
         assertTrue("Provider opcodes: ${instructions.map { it.opcode.name }}", superIndex >= 0)
-        assertEquals("MOVE_RESULT", instructions[superIndex + 1].opcode.name)
+        assertEquals("MOVE_RESULT", FridaLifecycleInjector.normalizeOpcodeName(instructions[superIndex + 1].opcode.name))
         val resultRegister = (instructions[superIndex + 1] as OneRegisterInstruction).registerA
-        val returnInstruction = instructions.last { it.opcode.name == "RETURN" } as OneRegisterInstruction
+        val returnInstruction = instructions.last { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "RETURN" } as OneRegisterInstruction
         assertEquals(resultRegister, returnInstruction.registerA)
-        assertTrue(instructions.indexOfFirst { it.opcode.name == "CONST_STRING" } > superIndex + 1)
+        assertTrue(instructions.indexOfFirst { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "CONST_STRING" } > superIndex + 1)
     }
 
     @Test fun `multiple selected Application hooks produce one method each`() {
