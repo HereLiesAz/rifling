@@ -140,7 +140,7 @@ class ScreensTest {
 
     @Test fun patchShowsTheSigningFieldsOnlyOnceAKeystoreIsChosen() {
         val withKeystore = PatchUiState(PickedFile("a.apk"), null, null, PickedFile("k.p12"), false, null, null, false)
-        show { PatchScreen(withKeystore, PatchActions({}, {}, {}, {}, {}, {}, {})) }
+        show { PatchScreen(withKeystore, PatchActions({}, {}, {}, { _, _, _, _ -> }, {}, {}, {})) }
         compose.onNodeWithText("Keystore passphrase").assertExists()
         assertEquals(emptyList<String>(), violations)
     }
