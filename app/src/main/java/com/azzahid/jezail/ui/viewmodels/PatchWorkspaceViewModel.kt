@@ -11,6 +11,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.topjohnwu.superuser.Shell
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.models.CallDiscovery
 import com.azzahid.jezail.core.data.models.PatchBundleReader
@@ -44,6 +45,7 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
+import com.azzahid.jezail.ui.model.InstalledAppUi
 import com.azzahid.jezail.ui.model.ManifestDefaults
 import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
@@ -243,7 +245,59 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             total += copy.length()
             if (total > SplitApkMerger.MAX_TOTAL_BYTES) throw DocumentTooLargeException(SplitApkMerger.MAX_TOTAL_BYTES)
         }
-        val target = File(scratch, "input.apk")
+        processApkFiles(inputs.listFiles()!!.sortedBy { it.name.substringBefore('-').toInt() }, names)
+    }
+
+
+    /** Root is checked before any package enumeration or shell command. */
+    fun refreshInstalledApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val rooted = runCatching { Shell.isAppGrantedRoot() }.getOrDefault(false)
+            val apps = if (rooted) runCatching {
+                val pm = getApplication<Application>().packageManager
+                @Suppress("DEPRECATION")
+                pm.getInstalledApplications(0)
+                    .filter { it.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) }
+                    .map { info -> InstalledAppUi(info.packageName, info.loadLabel(pm).toString().ifBlank { info.packageName }) }
+                    .sortedBy { it.label.lowercase() }
+            }.getOrDefault(emptyList()) else emptyList()
+            _state.update { it.copy(rootGranted = rooted, installedApps = apps) }
+        }
+    }
+
+    /** Extracts every APK path reported by Package Manager, including split APKs, through an already granted root shell. */
+    fun chooseInstalledApp(packageName: String): Boolean = run("Could not extract the installed app", task = PatchTaskKind.Apk) {
+        require(packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package name" }
+        check(Shell.isAppGrantedRoot()) { "Grant Rifling root access before extracting an installed app." }
+        val pathsResult = Shell.cmd("pm path '$packageName'").exec()
+        check(pathsResult.isSuccess) { "Package Manager could not locate that installed app." }
+        val sourcePaths = pathsResult.out.mapNotNull { line ->
+            line.trim().removePrefix("package:").takeIf { it.startsWith("/") }
+        }
+        require(sourcePaths.isNotEmpty()) { "Package Manager returned no APK paths for that app." }
+        require(sourcePaths.size <= SplitApkMerger.MAX_FILES) { "The installed app has too many split APKs to extract." }
+        require(sourcePaths.all { path ->
+            !path.split('/').contains("..") && path.matches(Regex("/[A-Za-z0-9._/+~-]+\\.apk"))
+        }) { "Package Manager returned an unsupported APK path." }
+        val inputs = File(scratch, "installed-inputs").apply { deleteRecursively(); mkdirs() }
+        val copied = mutableListOf<File>()
+        var total = 0L
+        sourcePaths.forEachIndexed { index, source ->
+            progress("Extracting APK " + (index + 1) + " of " + sourcePaths.size, index.toFloat() / sourcePaths.size)
+            val target = File(inputs, index.toString() + "-part.apk")
+            val result = Shell.cmd("cp '$source' '${target.absolutePath}' && chmod 600 '${target.absolutePath}'").exec()
+            check(result.isSuccess && target.isFile) { "Root could not copy one of the installed APK files." }
+            require(target.length() in 1..SplitApkMerger.MAX_FILE_BYTES) { "An installed APK exceeds the per-file size limit." }
+            total += target.length()
+            require(total <= SplitApkMerger.MAX_TOTAL_BYTES) { "The installed APK set exceeds the total size limit." }
+            copied += target
+        }
+        processApkFiles(copied, listOf(packageName) + sourcePaths.drop(1).map { it.substringAfterLast('/') })
+    }
+
+    /** Shared validation/merge/inspection path for document-picked and root-extracted APK files. */
+    private fun processApkFiles(files: List<File>, names: List<String>) {
+val target = File(scratch, "input.apk")
         val merged = try {
             SplitApkMerger.merge(
                 inputs.listFiles()!!.sortedBy { it.name.substringBefore('-').toInt() }, target, File(scratch, "merge"),
@@ -307,7 +361,6 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
             )
         }
     }
-
 
     /** Creates a strict patch set from native manifest-editor values, bound to the selected APK's exact manifest bytes. */
     fun generateManifestPatchSet(draft: ManifestPatchDraft): Boolean = run("Could not generate the manifest patch set", task = PatchTaskKind.PatchSet) {
