@@ -25,6 +25,8 @@ data class ModelUi(
     val token: TokenRequirement,
 )
 
+data class ModelPackageUi(val id: String, val name: String, val version: String, val description: String?)
+
 data class FindingUi(
     val confidence: String,
     val claim: String,
@@ -50,6 +52,8 @@ data class AssistantUiState(
     val proposals: List<ActionProposalUi>,
     val actionResult: String?,
     val error: String?,
+    val modelPackages: List<ModelPackageUi> = emptyList(),
+    val loadingCatalog: Boolean = false,
     /** How far the weights download has got, 0 to 1, while [installing]; null when unknown. */
     val installProgress: Float? = null,
     val agentStatus: String? = null,
