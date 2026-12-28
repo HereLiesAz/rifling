@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 /** Exercises the production restore orchestration against Android's real AtomicFile-backed checkpoint store. */
 @RunWith(AndroidJUnit4::class)
 class RecorderCheckpointRestoreIntegrationTest {
-    private fun withStore(block: (File, DiagnosticCheckpointStore) -> Unit) {
+    private suspend fun withStore(block: suspend (File, DiagnosticCheckpointStore) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.noBackupFilesDir, "restore-integration-${UUID.randomUUID()}.json")
         try {
