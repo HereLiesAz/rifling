@@ -252,3 +252,7 @@ Patterns that cost time once. Review at session start.
 
 ## Test the actual restore orchestration through an injected store boundary (2026-12-28)
 - Do not test only the pure DiagnosticCheckpoint.recovered() value transform. The production orchestration must be shared with JVM tests through injected read/apply operations so failed reads, overlapping restores, cancellation and retry behavior are pinned too.
+
+
+## Recorder stop races before optional work
+- A stop can invalidate the active generation between sample publication and optional per-sample work. Re-check lifecycle activity after recording the sample and before starting Frida, logcat, or profiling work; test that exact interleaving.

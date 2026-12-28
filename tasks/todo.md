@@ -683,3 +683,14 @@ The foreground service now reports successful promotion before the recorder can 
 ### Fake-store restore seam results
 
 The same RecorderCheckpointRestore orchestration now runs in production and JVM tests. It applies only recovered snapshots, converts unfinished checkpoints to stopped/interrupted/unexported state, leaves corrupt storage untouched on read failure, refuses overlapping restores before touching storage, and propagates cancellation while leaving the lifecycle in a retryable failure state.
+
+
+### Recorder-loop stop-race follow-up (2026-12-28)
+
+- [x] Prevent optional per-sample capture work from starting after the recorder generation is invalidated between sample publication and `afterSample`.
+- [x] Add a deterministic regression test proving stop-raced samples do not launch optional capture work or schedule another pause.
+- [ ] Verify the focused and full JVM suites in GitHub CI; device lifecycle validation remains separate.
+
+### Results review
+
+`SamplingLoop` now checks that its generation remains active after publishing a sample and before running optional capture work. This closes a stop race where Frida/logcat work could begin after explicit stop. The new test covers the exact interleaving. CI is pending; no local tests were run. Live Simpleperf remains unconnected to the production recorder and must not be described as implemented.
