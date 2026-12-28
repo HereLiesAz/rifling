@@ -106,7 +106,7 @@ class BridgeScreenTest {
         val matcher = SemanticsMatcher("has custom action '$actionLabel'") { candidate ->
             runCatching { candidate.config[SemanticsActions.CustomActions] }.getOrElse { emptyList() }.any { it.label == actionLabel }
         }
-        val actionNode = runCatching { compose.onNode(matcher).fetchSemanticsNode() }
+        val actionNode = runCatching { compose.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode() }
             .getOrElse { error("No accessibility action '$actionLabel' found for hold '$text'") }
         val action = runCatching { actionNode.config[SemanticsActions.CustomActions] }.getOrElse { emptyList() }
             .first { it.label == actionLabel }

@@ -210,3 +210,7 @@ Patterns that cost time once. Review at session start.
 
 ## Agent tool failure telemetry
 - A tool call can complete the loop with an error result. Progress and audit must distinguish a returned error from successful execution; do not label every ToolFinished event as completed.
+
+
+## Compose custom accessibility actions
+- Custom actions on HoldAction controls may live only in the unmerged semantics tree. Query the action matcher with useUnmergedTree=true; the merged tree can hide the node even though the action is available to accessibility services.
