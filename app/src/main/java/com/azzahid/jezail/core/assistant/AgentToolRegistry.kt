@@ -136,7 +136,10 @@ internal object AgentToolRegistry {
         val value = runCatching { Json.parseToJsonElement(result).jsonObject }.getOrNull()
             ?: return "Tool returned a non-structured result."
         val ok = value["ok"]?.jsonPrimitive?.booleanOrNull == true
-        if (!ok) return "Tool did not complete: " + (value["error"]?.jsonPrimitive?.contentOrNull ?: "unavailable") + "."
+        if (!ok) {
+            val reason = value["error"]?.jsonPrimitive?.contentOrNull ?: "unavailable"
+            return "Tool did not complete: " + reason.trimEnd('.') + "."
+        }
         return when (call) {
             AgentToolCall.ListDebuggableApps -> {
                 val count = (value["packages"] as? JsonArray)?.size ?: 0
