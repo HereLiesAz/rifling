@@ -185,5 +185,43 @@ class SimpleperfBackendTest {
         backend.prepare()
         assertEquals("main;root_fn 10", backend.captureFoldedProfile())
         assertTrue(fake.commandsRun.contains(SimpleperfCommands.reportSample("/bin/simpleperf", "/tmp/perf.data", "/tmp/perf.data.report")))
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.data")))
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.data.report")))
+    }
+
+    @Test fun `captureFoldedProfile cleans temporary files when capture fails`() {
+        val fake = FakeShell(
+            mapOf(
+                SimpleperfCommands.locate("/bin/simpleperf") to listOf("yes"),
+                SimpleperfCommands.readSize("/tmp/perf.data") to listOf("4096"),
+                SimpleperfCommands.readBase64("/tmp/perf.data.report") to listOf("not base64"),
+            ),
+        )
+        val backend = SimpleperfBackend(fake::run, "/bin/simpleperf", 1234, 10, "/tmp/perf.data")
+        backend.prepare()
+
+        assertEquals(null, backend.captureFoldedProfile())
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.data")))
+        assertTrue(fake.commandsRun.contains(SimpleperfCommands.cleanup("/tmp/perf.data.report")))
+        assertFalse(backend.isReady())
+    }
+
+    @Test fun `captureFoldedProfile converts shell exceptions into a failed result and still cleans up`() {
+        val fake = FakeShell(emptyMap())
+        val backend = SimpleperfBackend(
+            shell = { command ->
+                if (command == SimpleperfCommands.locate("/bin/simpleperf")) listOf("yes")
+                else if (command == SimpleperfCommands.readSize("/tmp/perf.data")) throw IllegalStateException("shell failed")
+                else emptyList()
+            },
+            binaryPath = "/bin/simpleperf",
+            pid = 1234,
+            durationSeconds = 10,
+            outputPath = "/tmp/perf.data",
+        )
+        backend.prepare()
+
+        assertEquals(null, backend.captureFoldedProfile())
+        assertTrue(fake.commandsRun.isEmpty())
     }
 }

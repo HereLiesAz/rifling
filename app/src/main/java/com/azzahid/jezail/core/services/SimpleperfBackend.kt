@@ -121,11 +121,17 @@ internal class SimpleperfBackend(
      * nothing was captured or the conversion failed. Never throws: a malformed or empty capture is reported as no
      * profile, not a crash.
      */
-    fun captureFoldedProfile(): String? {
+    fun captureFoldedProfile(): String? = try {
         if (record() <= 0L) return null
         shell(SimpleperfCommands.reportSample(binaryPath, outputPath, reportPath))
         val bytes = SimpleperfCommands.decodeBase64(shell(SimpleperfCommands.readBase64(reportPath))) ?: return null
-        if (bytes.isEmpty()) return null
-        return runCatching { SimpleperfReportSample.toFoldedText(bytes) }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (bytes.isEmpty()) null
+        else runCatching { SimpleperfReportSample.toFoldedText(bytes) }.getOrNull()?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    } finally {
+        // perf.data and the protobuf conversion may contain process-level profiling details.
+        // They are temporary transport artifacts, not retained evidence.
+        runCatching { cleanup() }
     }
 }
