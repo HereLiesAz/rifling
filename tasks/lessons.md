@@ -152,3 +152,10 @@ Patterns that cost time once. Review at session start.
 
 ## Verify every instance after callback API changes (2026-12-28)
 - Do not stop after fixing the first compiler location. Search the entire test source tree for every construction of the affected action type and inspect each lambda argument against the current callback signature. The first patch updated one `PatchActions` fixture but missed a second zero-argument callback in the same file; CI caught it at the next compile pass.
+
+## Android APK metadata and scenario adapter follow-up (2026-12-28)
+- `ApplicationInfo` does not expose every compiled manifest attribute (for example `usesCleartextTraffic` is not a Kotlin property there). Use only values actually exposed by the platform or parse the compiled manifest; do not invent defaults.
+- `Shell.isAppGrantedRoot()` is nullable in the pinned libsu API. Compare it explicitly with `true` before branching or authorizing a root operation.
+- Reuse `InstalledApkPaths.validate` for `pm path` output. Its allowlist already handles modern randomized install directories containing `=`; do not create a narrower duplicate path regex.
+- `runCatching` catches `CancellationException` in suspend code. Android scenario adapters must rethrow coroutine cancellation so `ScenarioRunner` can distinguish a step timeout from parent cancellation.
+- When a UI action is added to an existing stateful workflow, cover both its screen callback and the real Android adapter in instrumentation tests; a pure state-mapper test does not prove the control is wired.
