@@ -81,7 +81,7 @@ class RecorderRulesTest {
         assertNull(RecorderRules.captureRefusal(false, false, DiagnosticBuildKind.ORDINARY_RELEASE, false, false, captureSimpleperf = false))
     }
 
-    @Test fun `capture refusals name the missing requirement` {
+    @Test fun `capture refusals name the missing requirement`() {
         val debug = DiagnosticBuildKind.DEBUGGABLE
         assertNull(RecorderRules.captureRefusal(false, false, null, false, false))
         assertNull(RecorderRules.captureRefusal(true, true, debug, false, false))
