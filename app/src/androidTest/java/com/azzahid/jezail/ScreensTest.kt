@@ -252,7 +252,7 @@ class ScreensTest {
 
     @Test fun assistantAsksForAModelFirst() {
         val none = AssistantUiState(null, false, false, null, false, null, emptyList(), emptyList(), null, null)
-        show { AssistantScreen(none, AssistantActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})) }
+        show { AssistantScreen(none, AssistantActions({}, { _, _ -> }, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})) }
         compose.onNodeWithText("Choose a model").assertExists()
         assertEquals(emptyList<String>(), violations)
     }
