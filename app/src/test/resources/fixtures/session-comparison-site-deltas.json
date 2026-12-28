@@ -30,14 +30,14 @@
       "baseline": 2,
       "candidate": 3,
       "delta": 1,
-      "withinTolerance": true
+      "withinTolerance": false
     },
     {
       "name": "trace failures",
       "baseline": 1,
       "candidate": 2,
       "delta": 1,
-      "withinTolerance": true
+      "withinTolerance": false
     },
     {
       "name": "virtual size, last (KiB)",

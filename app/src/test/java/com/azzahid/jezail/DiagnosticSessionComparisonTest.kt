@@ -187,10 +187,10 @@ class DiagnosticSessionComparisonTest {
     @Test
     fun `hotspot share deltas match the golden JSON contract`() {
         val baseline = session("hotspot-baseline").copy(
-            foldedProfile = DiagnosticFoldedProfileReader.read("t;x 50\\nt;y 50\\n".byteInputStream())
+            foldedProfile = DiagnosticFoldedProfileReader.read("t;x 50\nt;y 50\n".byteInputStream())
         )
         val candidate = session("hotspot-candidate").copy(
-            foldedProfile = DiagnosticFoldedProfileReader.read("t;x 150\\nt;y 50\\n".byteInputStream())
+            foldedProfile = DiagnosticFoldedProfileReader.read("t;x 150\nt;y 50\n".byteInputStream())
         )
         assertGolden("hotspot-shares", DiagnosticSessionComparison.compare(baseline, candidate))
     }
