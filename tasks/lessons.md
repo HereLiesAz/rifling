@@ -139,3 +139,7 @@ Patterns that cost time once. Review at session start.
 
 ## DEX opcode name normalization follow-up (2026-12-28)
 - dexlib2 opcode names use punctuation separators (`const-string`, `const-string/jumbo`, `invoke-static/range`), not enum-style underscores. Uppercasing alone is insufficient. Normalize both hyphens and slashes to underscores before comparing; keep explicit regression coverage for compact and range encodings.
+
+
+## DEX opcode assertions in tests (2026-12-28)
+- dexlib2 `Opcode.name` is lowercase and retains hyphen/slash separators. Production validation and test assertions must use the same normalization helper; comparing raw opcode names to enum-style uppercase strings creates false failures even when the assembled instruction sequence is correct.
