@@ -325,9 +325,19 @@ private fun ManifestQuickEditorCard(
         "testOnly" to "Test-only install",
     )
     val metadataDraftValid = (metadataName.isBlank() && metadataValue.isBlank()) || (metadataName.isNotBlank() && metadataValue.isNotBlank())
-    val hasChanges = label.isNotBlank() || versionName.isNotBlank() || versionCode.isNotBlank() ||
-        addPermissions.isNotBlank() || removePermissions.isNotBlank() || minSdk.isNotBlank() || targetSdk.isNotBlank() || maxSdk.isNotBlank() ||
-        metadataName.isNotBlank() || metadataValue.isNotBlank() || removeMetadataName.isNotBlank() || overrides.isNotEmpty()
+    val changedFlags = overrides.mapNotNull { (key, _) ->
+        val value = values[key] ?: defaults?.applicationFlags?.get(key) ?: true
+        if (defaults?.applicationFlags?.get(key) != value) key to value else null
+    }.toMap()
+    val hasChanges = (label.isNotBlank() && label != defaults?.applicationLabel) ||
+        (versionName.isNotBlank() && versionName != defaults?.versionName) ||
+        (versionCode.isNotBlank() && versionCode != defaults?.versionCode) ||
+        addPermissions.isNotBlank() || removePermissions.isNotBlank() ||
+        (minSdk.isNotBlank() && minSdk != defaults?.minSdkVersion) ||
+        (targetSdk.isNotBlank() && targetSdk != defaults?.targetSdkVersion) ||
+        (maxSdk.isNotBlank() && maxSdk != defaults?.maxSdkVersion) ||
+        (metadataName.isNotBlank() && metadataValue.isNotBlank() && defaults?.metadata?.get(metadataName.trim()) != metadataValue) ||
+        removeMetadataName.isNotBlank() || changedFlags.isNotEmpty()
     RiflingCard {
         SectionHeader("Point-and-click manifest patches")
         Hint("Generate a patch set from supported manifest edits. The selected APK's exact manifest hash is attached automatically; the original APK is never changed. Text values must be printable ASCII.")
@@ -376,7 +386,7 @@ private fun ManifestQuickEditorCard(
                         applicationLabel = label.takeIf { it.isNotBlank() && it != defaults?.applicationLabel },
                         versionName = versionName.takeIf { it.isNotBlank() && it != defaults?.versionName },
                         versionCode = versionCode.takeIf { it.isNotBlank() && it != defaults?.versionCode },
-                        applicationFlags = overrides.keys.associateWith { values[it] ?: true },
+                        applicationFlags = changedFlags,
                         permissionsToAdd = addPermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
                         permissionsToRemove = removePermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
                         minSdkVersion = minSdk.takeIf { it.isNotBlank() && it != defaults?.minSdkVersion },
