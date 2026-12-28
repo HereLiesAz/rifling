@@ -671,9 +671,15 @@ The recorder now exposes machine-readable refusal codes while keeping the UI mes
 - [x] Make MCP timeline page tests use completed sessions, matching the production rule that only stopped exported reports can be paged.
 - [x] Add an Android-free recorder lifecycle state machine used by the foreground service and sampler for start admission, service promotion, stop/cancellation, natural completion, and restore success/failure; cover stale sampler tokens and every legal/illegal transition in JVM tests.
 - [x] Retain AtomicFile instrumentation coverage for checkpoint persistence, corruption preservation, and recovery across separate store instances.
+- [x] Extract production restore orchestration behind injected read/apply operations; test fake-store success, empty store, failed read/retry, overlapping restore refusal, and cancellation propagation.
 - [ ] Verify unit tests, instrumentation, lint and builds in GitHub CI.
 
 
 ### Recorder lifecycle implementation results (2026-12-28)
 
 The foreground service now reports successful promotion before the recorder can enter RECORDING. The sampler receives a generation token from the lifecycle state machine; explicit stop and service destruction invalidate it synchronously, so a cancelled sampler's finally block cannot overwrite the stopped checkpoint. Natural sampler termination is accepted only for the still-current generation. Checkpoint restore has explicit RESTORING, STOPPED/IDLE and RESTORE_FAILED transitions, including retry admission. The existing SamplingLoop JVM tests and AtomicFile instrumentation tests remain complementary coverage; new lifecycle tests pin the actual production transition authority. CI pending.
+
+
+### Fake-store restore seam results
+
+The same RecorderCheckpointRestore orchestration now runs in production and JVM tests. It applies only recovered snapshots, converts unfinished checkpoints to stopped/interrupted/unexported state, leaves corrupt storage untouched on read failure, refuses overlapping restores before touching storage, and propagates cancellation while leaving the lifecycle in a retryable failure state.

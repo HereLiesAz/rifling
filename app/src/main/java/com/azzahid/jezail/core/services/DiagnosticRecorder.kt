@@ -201,19 +201,18 @@ internal class DiagnosticRecorder private constructor(private val application: A
         if (!lifecycle.beginRestore()) return
         restoreJob = scope.launch {
             try {
-                val original = withContext(Dispatchers.IO) { store.read() }
-                if (original != null) {
-                    val recovered = original.recovered()
-                    _session.value = recovered.session
-                    _exported.value = recovered.exported
-                    if (recovered != original) queueCheckpoint()
-                }
-                lifecycle.completeRestore(original != null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                lifecycle.failRestore()
-                _restoreFailed.value = true
+                val outcome = RecorderCheckpointRestore.restore(
+                    lifecycle = lifecycle,
+                    read = { withContext(Dispatchers.IO) { store.read() } },
+                    apply = { recovered ->
+                        if (recovered != null) {
+                            _session.value = recovered.session
+                            _exported.value = recovered.exported
+                            if (recovered.session.interrupted) queueCheckpoint()
+                        }
+                    }
+                )
+                _restoreFailed.value = outcome == CheckpointRestoreOutcome.FAILED
             } finally {
                 _restoring.value = false
             }

@@ -248,3 +248,7 @@ Patterns that cost time once. Review at session start.
 - Invalidate the sampler generation synchronously on explicit stop/service destruction. Its cancellation finally block must not publish after the stop transition.
 - Natural sampler completion must transition only the matching active generation; stale completions after stop or replacement are ignored.
 - Model checkpoint restore success and failure in the same lifecycle authority so retries and start admission cannot drift from the recorder's coroutine flags.
+
+
+## Test the actual restore orchestration through an injected store boundary (2026-12-28)
+- Do not test only the pure DiagnosticCheckpoint.recovered() value transform. The production orchestration must be shared with JVM tests through injected read/apply operations so failed reads, overlapping restores, cancellation and retry behavior are pinned too.
