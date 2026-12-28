@@ -89,6 +89,7 @@ class AgentLoopTest {
                     AgentToolExecutor { "unused" })
             }
         }
+        Unit
     }
 
     private object AgentTurnText {

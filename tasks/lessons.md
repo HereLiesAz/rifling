@@ -175,3 +175,7 @@ Patterns that cost time once. Review at session start.
 
 ## Keep overloaded inference call sites type-aligned
 - When adding a role-aware overload, update the existing assistant path to call the encoded-message boundary directly. Do not pass its `List<String>` to the agent-only `List<AgentMessage>` API; compile the ordinary assistant path as well as the new agent path.
+
+
+## JUnit 4 expression-bodied coroutine tests
+- A JUnit 4 `@Test` method must return `Unit`. An expression-bodied `runBlocking { }` test whose final expression is `assertThrows` returns the thrown exception object and JUnit rejects the class at initialization. End such tests with `Unit` or use a block-bodied test method.
