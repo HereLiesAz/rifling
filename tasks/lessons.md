@@ -266,3 +266,7 @@ Patterns that cost time once. Review at session start.
 
 ## Cross-repository API integration
 - Before implementing a client for another owned repository, read its normative API spec and its production platform implementation together. Treat examples and guessed endpoint shapes as insufficient. Match the actual query parameter names, pagination envelope, package detail schema, download route and integrity field; add a regression test for the contract before wiring UI.
+
+
+## Flow combine arity on Kotlin coroutines (2026-12-28)
+- The typed `combine` overloads accept only their supported fixed arities; a six-flow call falls through to the array overload and its lambda receives an array, not six typed values. Nest two supported combines (or combine smaller typed groups) and add the new flow to `CallChoices` only after the nested result is assembled.
