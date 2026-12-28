@@ -174,3 +174,21 @@ was checked locally.
 
 Still not done, and explicitly out of scope for this module alone: instrumenting it with `PassiveTrace` (needs
 `:trace-producer` wiring), androidTests, and typed "unsupported" results — P2.7's remaining pieces.
+
+## Live capture backend (P2.5, started)
+
+`SimpleperfBackend` (internal) orchestrates a live `simpleperf record` of one target process, behind
+`DiagnosticBackend`: `prepare()` checks the binary is present and executable, `record()` runs the capture and
+reports the captured `perf.data` size, `cleanup()`/`cancel()` remove the output file. `SimpleperfCommands` builds
+every shell command as a plain, tested string (bounded pid/duration, escaped paths), so the exact command for a
+given input is checked without a shell. `SimpleperfCommandsTest`/`SimpleperfBackendTest`: 10 JVM tests, all
+passing, using a fake shell function.
+
+**Deliberately incomplete, and this is the important limitation:** this collects raw `perf.data` bytes and goes no
+further. Converting those bytes into the folded-stack format `DiagnosticFoldedProfile` already parses needs either
+simpleperf's own Python report tooling (not guaranteed present on a device) or a binary perf.data/protobuf
+decoder. Getting that conversion subtly wrong would mean showing fabricated-looking profiling data as real — a
+line this project will not cross without a genuine simpleperf binary and its real output to test the conversion
+against, which this session has no device for. Also not attempted: locating the on-device simpleperf binary path
+for the actual ABI (a fixed path was used in the tests; a real caller needs to resolve this), wiring this backend
+into `DiagnosticRecorder`, and using `libsu`'s real `Shell.cmd(...)` as the `shell` function instead of a fake.
