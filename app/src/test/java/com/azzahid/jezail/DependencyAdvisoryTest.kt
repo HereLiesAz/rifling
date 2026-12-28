@@ -8,26 +8,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [DependencyAdvisories.entries] is empty by design (see its doc), so these tests exercise [DependencyAdvisories.match]
- * against synthetic advisories passed through a small reflection-free seam: they call the matching logic's contract
- * directly by constructing [DeclaredDependency] and [DependencyAdvisory] values and checking the matcher's rules, not
- * by asserting anything about real-world CVE content (there is none bundled).
+ * [DependencyAdvisories.entries] bundles one real, OSV-sourced advisory (Gson) plus whatever is added after it;
+ * most tests here use a coordinate ([DeclaredDependency]) that advisory does not name, to exercise the matcher's
+ * own rules without depending on the bundled dataset's exact future contents. [matchesTheBundledGsonAdvisory] and
+ * [theCurrentlyPinnedGsonVersionIsNotAffected] test the real bundled entry directly.
  */
 class DependencyAdvisoryTest {
-    @Test fun emptyBundledDatasetMatchesNothing() {
+    @Test fun unrelatedCoordinatesNeverMatch() {
         val deps = listOf(DeclaredDependency("com.example", "lib", "1.0.0", DeclaredDependency.SOURCE_POM))
         assertEquals(emptyList<Any>(), DependencyAdvisories.match(deps))
     }
 
     @Test fun matchingIsByExactCoordinateAndExactVersionOnly() {
-        // DependencyAdvisories.entries is empty, so this exercises the matcher's own rules via a dependency list
-        // crafted to prove it never matches on a guess: group/name/version must all agree with a real entry, of
-        // which there are none, so every combination below must still produce no matches.
+        // A dependency list crafted so group/name/version must all agree with a real entry to match; none of
+        // these do, so every combination below must still produce no matches.
         val deps = listOf(
             DeclaredDependency("com.example", "lib", "1.0.0", DeclaredDependency.SOURCE_POM),
             DeclaredDependency(null, "lib", "1.0.0", DeclaredDependency.SOURCE_VERSION_FILE),
             DeclaredDependency("com.example", "lib", null, DeclaredDependency.SOURCE_POM),
         )
+        assertTrue(DependencyAdvisories.match(deps).isEmpty())
+    }
+
+    @Test fun matchesTheBundledGsonAdvisory() {
+        val deps = listOf(DeclaredDependency("com.google.code.gson", "gson", "2.8.8", DeclaredDependency.SOURCE_POM))
+        val matches = DependencyAdvisories.match(deps)
+        assertEquals(1, matches.size)
+        assertEquals("GHSA-4jrv-ppp4-jm57", matches.single().advisory.id)
+    }
+
+    @Test fun theCurrentlyPinnedGsonVersionIsNotAffected() {
+        // This project pins gson 2.13.1 (see gradle/libs.versions.toml), well past the advisory's 2.8.9 fix.
+        val deps = listOf(DeclaredDependency("com.google.code.gson", "gson", "2.13.1", DeclaredDependency.SOURCE_POM))
         assertTrue(DependencyAdvisories.match(deps).isEmpty())
     }
 
