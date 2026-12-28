@@ -40,6 +40,6 @@ class PassiveTraceFixtureTest {
         assertTrue(event.has("durationNanos"))
         assertTrue(!event.has("argumentDigests"))
         assertTrue(!event.has("returnDigest"))
-        assertTrue(!event.has("fixture-result"))
+        assertTrue(!report.toString().contains("fixture-result"))
     }
 }
