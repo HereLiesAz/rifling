@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.services
 import android.content.Context
 import android.content.Intent
 import com.azzahid.jezail.features.managers.MyPackageManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -23,7 +24,7 @@ internal class AndroidScenarioEnvironment(
 
     override suspend fun perform(operation: ScenarioOperation): StepOutcome {
         if (!active()) return StepOutcome.FAILED
-        return runCatching {
+        return try {
             when (operation) {
                 ScenarioOperation.Launch -> {
                     val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -48,7 +49,11 @@ internal class AndroidScenarioEnvironment(
                 }
                 is ScenarioOperation.Wait -> StepOutcome.FAILED
             }
-        }.getOrDefault(StepOutcome.FAILED)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            StepOutcome.FAILED
+        }
     }
 
     override suspend fun pause(millis: Long) {
