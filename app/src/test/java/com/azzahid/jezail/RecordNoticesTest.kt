@@ -34,12 +34,12 @@ class RecordNoticesTest {
     @Test fun `the recorder's UI event and logcat refusals are the ones the rules produce`() {
         // Built from the rules themselves, so a reworded refusal cannot silently lose its action.
         val ui = RecorderRules.captureRefusal(true, false, DiagnosticBuildKind.DEBUGGABLE, false, true)!!
-        val uiNotice = RecordNotices.fromRecorderMessage(ui)
-        assertEquals(ui, uiNotice.text)
+        val uiNotice = RecordNotices.fromRecorderMessage(ui.message)
+        assertEquals(ui.message, uiNotice.text)
         assertEquals(NoticeAction.OpenAccessibilitySettings, uiNotice.action)
         val log = RecorderRules.captureRefusal(false, true, DiagnosticBuildKind.DEBUGGABLE, true, false)!!
-        val logNotice = RecordNotices.fromRecorderMessage(log)
-        assertEquals(log, logNotice.text)
+        val logNotice = RecordNotices.fromRecorderMessage(log.message)
+        assertEquals(log.message, logNotice.text)
         assertEquals(UiMessage.Kind.Attention, logNotice.kind)
         assertNull("root has no settings page to open", logNotice.action)
     }
