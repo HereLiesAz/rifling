@@ -19,6 +19,8 @@ import com.azzahid.jezail.ui.model.FilterRowUi
 import com.azzahid.jezail.ui.model.NativeLookupUi
 import com.azzahid.jezail.ui.model.RevealUi
 import com.azzahid.jezail.ui.model.PatchUiState
+import com.azzahid.jezail.ui.model.ManifestDefaults
+import com.azzahid.jezail.ui.model.InstalledAppUi
 import com.azzahid.jezail.ui.model.PickedFile
 import com.azzahid.jezail.ui.model.RecordOptionsUi
 import com.azzahid.jezail.ui.model.RecordPhase
@@ -148,6 +150,62 @@ class ScreensTest {
         // projects section render above it; scroll to it before asserting.
         scrollTo("Keystore passphrase")
         compose.onNodeWithText("Keystore passphrase").assertExists()
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun patchManifestFieldsStartWithTheSelectedApkValues() {
+        val defaults = ManifestDefaults(
+            applicationLabel = "Example App",
+            versionName = "1.2.3",
+            versionCode = "42",
+            minSdkVersion = "24",
+            targetSdkVersion = "35",
+            applicationFlags = mapOf("debuggable" to true, "allowBackup" to false, "extractNativeLibs" to true, "testOnly" to false),
+        )
+        val state = PatchUiState(
+            apk = PickedFile("example.apk"),
+            patchSet = null,
+            patchSetError = null,
+            keystore = null,
+            working = false,
+            error = null,
+            result = null,
+            canSave = false,
+            manifestDefaults = defaults,
+        )
+        show { PatchScreen(state, PatchActions({}, {}, {}, { _, _, _, _ -> }, {}, {}, {})) }
+        scrollTo("Application label")
+        compose.onNodeWithText("Example App").assertExists()
+        compose.onNodeWithText("1.2.3").assertExists()
+        compose.onNodeWithText("42").assertExists()
+        scrollTo("Target SDK version")
+        compose.onNodeWithText("24").assertExists()
+        compose.onNodeWithText("35").assertExists()
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun rootedPatchWorkspaceOffersInstalledAppsAndUsesTheSelectedPackage() {
+        var selected: String? = null
+        val state = PatchUiState(
+            apk = null,
+            patchSet = null,
+            patchSetError = null,
+            keystore = null,
+            working = false,
+            error = null,
+            result = null,
+            canSave = false,
+            rootGranted = true,
+            installedApps = listOf(InstalledAppUi("com.example.app", "Example App")),
+        )
+        val actions = PatchActions(
+            {}, {}, {}, { _, _, _, _ -> }, {}, {}, {},
+            onChooseInstalledApp = { selected = it },
+        )
+        show { PatchScreen(state, actions) }
+        compose.onNodeWithText("Choose installed app").performClick()
+        compose.onNodeWithText("Example App · com.example.app").performClick()
+        compose.runOnIdle { assertEquals("com.example.app", selected) }
         assertEquals(emptyList<String>(), violations)
     }
 
