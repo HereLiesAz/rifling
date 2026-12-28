@@ -134,7 +134,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                 )
             }
         }
-        item { ManifestQuickEditorCard(state.apk?.name, actions.onGenerateManifestPatch) }
+        item { ManifestQuickEditorCard(state.apk?.selectionId, state.manifestDefaults, actions.onGenerateManifestPatch) }
         item { ManifestComponentQuickEditorCard(state.apk?.name, state.apk?.selectionId, state.manifestComponents, actions.onGenerateComponentPatch) }
         item { ManifestActivityAliasQuickEditorCard(state.apk?.selectionId, state.manifestActivityAliasTargets, actions.onGenerateActivityAlias) }
         item { ManifestIntentFilterQuickEditorCard(state.apk?.selectionId, state.manifestIntentFilterComponents, actions.onGenerateIntentFilter) }
@@ -278,25 +278,29 @@ private fun PatchTaskUi?.words(fallback: String = "Working"): String = if (this 
 
 
 @Composable
-private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatchDraft) -> Unit) {
-    val enabled = apkName != null
-    var label by remember { mutableStateOf("") }
-    var versionName by remember { mutableStateOf("") }
-    var versionCode by remember { mutableStateOf("") }
+private fun ManifestQuickEditorCard(
+    selectionId: String?,
+    defaults: com.azzahid.jezail.ui.model.ManifestDefaults?,
+    onGenerate: (ManifestPatchDraft) -> Unit,
+) {
+    val enabled = selectionId != null
+    var label by remember(selectionId) { mutableStateOf(defaults?.applicationLabel.orEmpty()) }
+    var versionName by remember(selectionId) { mutableStateOf(defaults?.versionName.orEmpty()) }
+    var versionCode by remember(selectionId) { mutableStateOf(defaults?.versionCode.orEmpty()) }
     var addPermissions by remember { mutableStateOf("") }
     var removePermissions by remember { mutableStateOf("") }
-    var minSdk by remember { mutableStateOf("") }
-    var targetSdk by remember { mutableStateOf("") }
-    var maxSdk by remember { mutableStateOf("") }
-    var metadataName by remember { mutableStateOf("") }
-    var metadataValue by remember { mutableStateOf("") }
+    var minSdk by remember(selectionId) { mutableStateOf(defaults?.minSdkVersion.orEmpty()) }
+    var targetSdk by remember(selectionId) { mutableStateOf(defaults?.targetSdkVersion.orEmpty()) }
+    var maxSdk by remember(selectionId) { mutableStateOf(defaults?.maxSdkVersion.orEmpty()) }
+    var metadataName by remember(selectionId) { mutableStateOf(defaults?.metadata?.entries?.singleOrNull()?.key.orEmpty()) }
+    var metadataValue by remember(selectionId) { mutableStateOf(defaults?.metadata?.entries?.singleOrNull()?.value.orEmpty()) }
     var removeMetadataName by remember { mutableStateOf("") }
     var overrides by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     var values by remember { mutableStateOf(emptyMap<String, Boolean>()) }
-    LaunchedEffect(apkName) {
-        label = ""
-        versionName = ""
-        versionCode = ""
+    LaunchedEffect(selectionId) {
+        label = defaults?.applicationLabel.orEmpty()
+        versionName = defaults?.versionName.orEmpty()
+        versionCode = defaults?.versionCode.orEmpty()
         addPermissions = ""
         removePermissions = ""
         minSdk = ""
@@ -305,6 +309,11 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
         metadataName = ""
         metadataValue = ""
         removeMetadataName = ""
+        minSdk = defaults?.minSdkVersion.orEmpty()
+        targetSdk = defaults?.targetSdkVersion.orEmpty()
+        maxSdk = defaults?.maxSdkVersion.orEmpty()
+        metadataName = defaults?.metadata?.entries?.singleOrNull()?.key.orEmpty()
+        metadataValue = defaults?.metadata?.entries?.singleOrNull()?.value.orEmpty()
         overrides = emptyMap()
         values = emptyMap()
     }
@@ -336,9 +345,9 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
             }
             if (active) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    RadioButton(selected = values[key] != false, onClick = { values = values + (key to true) })
+                    RadioButton(selected = values[key] ?: defaults?.applicationFlags?.get(key) ?: true, onClick = { values = values + (key to true) })
                     Text("On", style = RiflingType.Body)
-                    RadioButton(selected = values[key] == false, onClick = { values = values + (key to false) })
+                    RadioButton(selected = (values[key] ?: defaults?.applicationFlags?.get(key)) == false, onClick = { values = values + (key to false) })
                     Text("Off", style = RiflingType.Body)
                 }
             }
@@ -353,6 +362,9 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
         ConveyField(value = metadataValue, onValueChange = { metadataValue = it }, label = "Metadata string value")
         ConveyField(value = removeMetadataName, onValueChange = { removeMetadataName = it }, label = "Metadata name to remove")
         SectionHeader("Permissions")
+        if (!defaults?.permissions.isNullOrEmpty()) {
+            Hint("Currently declared: " + defaults!!.permissions.joinToString(", "))
+        }
         ConveyField(value = addPermissions, onValueChange = { addPermissions = it }, label = "Add permissions (comma or newline separated)")
         ConveyField(value = removePermissions, onValueChange = { removePermissions = it }, label = "Remove permissions (comma or newline separated)")
         RiflingOffer(
@@ -361,16 +373,17 @@ private fun ManifestQuickEditorCard(apkName: String?, onGenerate: (ManifestPatch
             onInvoke = {
                 onGenerate(
                     ManifestPatchDraft(
-                        applicationLabel = label.takeIf { it.isNotBlank() },
-                        versionName = versionName.takeIf { it.isNotBlank() },
-                        versionCode = versionCode.takeIf { it.isNotBlank() },
+                        applicationLabel = label.takeIf { it.isNotBlank() && it != defaults?.applicationLabel },
+                        versionName = versionName.takeIf { it.isNotBlank() && it != defaults?.versionName },
+                        versionCode = versionCode.takeIf { it.isNotBlank() && it != defaults?.versionCode },
                         applicationFlags = overrides.keys.associateWith { values[it] ?: true },
                         permissionsToAdd = addPermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
                         permissionsToRemove = removePermissions.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
-                        minSdkVersion = minSdk.takeIf { it.isNotBlank() },
-                        targetSdkVersion = targetSdk.takeIf { it.isNotBlank() },
-                        maxSdkVersion = maxSdk.takeIf { it.isNotBlank() },
-                        metadataToSet = if (metadataName.isNotBlank() && metadataValue.isNotBlank()) {
+                        minSdkVersion = minSdk.takeIf { it.isNotBlank() && it != defaults?.minSdkVersion },
+                        targetSdkVersion = targetSdk.takeIf { it.isNotBlank() && it != defaults?.targetSdkVersion },
+                        maxSdkVersion = maxSdk.takeIf { it.isNotBlank() && it != defaults?.maxSdkVersion },
+                        metadataToSet = if (metadataName.isNotBlank() && metadataValue.isNotBlank() &&
+                            defaults?.metadata?.get(metadataName.trim()) != metadataValue) {
                             mapOf(metadataName.trim() to metadataValue)
                         } else emptyMap(),
                         metadataToRemove = removeMetadataName.split(',', '\n').map(String::trim).filter(String::isNotEmpty),
