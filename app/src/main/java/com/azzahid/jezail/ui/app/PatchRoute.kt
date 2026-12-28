@@ -82,6 +82,8 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
     }
 
     // The view model keeps a message until it has been shown, so one raised while this screen was away appears when it returns.
+    LaunchedEffect(Unit) { model.refreshInstalledApps() }
+
     LaunchedEffect(state.notice) {
         state.notice?.let { notice ->
             report(UiMessage(notice.kind, notice.text))
@@ -94,6 +96,8 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
         state = ui,
         actions = PatchActions(
             onChooseApk = { apkPicker.launch(ApkTypes) },
+            onRefreshInstalledApps = model::refreshInstalledApps,
+            onChooseInstalledApp = { packageName -> started(model.chooseInstalledApp(packageName)) },
             onChoosePatchSet = { bundlePicker.launch(AnyType) },
             onChooseKeystore = { keystorePicker.launch(AnyType) },
             onApplyPatchSet = { text -> started(model.applyPatchSetText(text)) },
