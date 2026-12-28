@@ -220,3 +220,8 @@ Patterns that cost time once. Review at session start.
 - Exercise security-sensitive Frida actions through the production Ktor route tree and `AuthPlugin`, not a copied route or a manager-only unit test.
 - For integrity regressions, assert both the HTTP refusal and the absence of every process-launch command; a status code alone does not prove the binary was never executed.
 - Keep server-shutdown Frida termination on a worker thread and test the exact helper called by both explicit stop and service destruction.
+
+
+## UI and build-variant instrumentation follow-up (2026-12-28)
+- Pure tests do not prove a Compose control is wired to its production callback or that a drawn visualization actually renders. Add focused instrumentation tests through the real screen with strict theme mode, and drive real domain fixtures into the composable.
+- When one androidTest source set is shared by multiple fixture build types, explicitly gate tests that are valid only for debug (such as executing PassiveTrace) and use separate tests to assert each installed variant's actual PackageManager flags. Run release/profileable/obfuscated instrumentation on at least one API level that exposes the relevant platform property.
