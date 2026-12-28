@@ -126,6 +126,18 @@ class SamplingLoopTest {
         assertFalse(env.messages.isNotEmpty())
     }
 
+    @Test fun `optional per-sample work is skipped when stop races with sample publication`() = runBlocking {
+        val env = Fake(activeFor = 100)
+        var checks = 0
+        val wrapper = object : SamplingEnvironment by env {
+            override fun active() = checks++ < 2 // active at loop head and after query; stopped after record()
+        }
+        assertEquals(SamplingEnd.SESSION_ENDED, SamplingLoop("example.app", 1000, wrapper).run())
+        assertEquals(1, env.samples.size)
+        assertTrue(env.afterCalls.isEmpty())
+        assertTrue(env.pauses.isEmpty())
+    }
+
     @Test fun `the pause is skipped once the session has ended`() = runBlocking {
         val env = Fake(activeFor = 100)
         var n = 0
