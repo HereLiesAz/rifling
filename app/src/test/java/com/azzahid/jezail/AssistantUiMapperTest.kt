@@ -15,6 +15,7 @@ import com.azzahid.jezail.ui.model.EvidenceUi
 import com.azzahid.jezail.ui.model.FindingUi
 import com.azzahid.jezail.ui.model.ModelSource
 import com.azzahid.jezail.ui.model.ModelUi
+import com.azzahid.jezail.ui.model.ModelPackageUi
 import com.azzahid.jezail.ui.model.TokenRequirement
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -439,8 +440,11 @@ class AssistantUiMapperTest {
     }
 
     @Test
-    fun `the missing store message says Azphalt Store is not installed`() {
-        assertTrue(AssistantFailureText.STORE_MISSING.startsWith("Azphalt Store is not installed"))
+    fun `native Azphalt catalog choices and loading state reach the screen`() {
+        val choices = listOf(ModelPackageUi("lfm3", "LFM3-1.7B Abliterated", "1.0.0", "Free model"))
+        val ui = map(facts().copy(modelPackages = choices, loadingCatalog = true))
+        assertEquals(choices, ui.modelPackages)
+        assertTrue(ui.loadingCatalog)
     }
 
     // --- secrets
