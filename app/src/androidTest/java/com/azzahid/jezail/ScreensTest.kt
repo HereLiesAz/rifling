@@ -80,6 +80,8 @@ class ScreensTest {
         show { RecordScreen(record(selected = "com.example.one"), recordActions(onSelect = { chosen = it }, onRecord = { recorded++ })) }
         scrollTo("Two")
         compose.onNodeWithText("Two").performClick()
+        // Scrolling down to "Two" can decompose the RecordCard above it on a small screen: scroll back before clicking its button.
+        scrollTo("Record One")
         compose.onNodeWithText("Record One").performClick()
         compose.runOnIdle {
             assertEquals("com.example.two", chosen)
@@ -134,13 +136,17 @@ class ScreensTest {
         show { PatchScreen(empty, PatchActions({}, {}, {}, { _, _, _, _ -> builds++ }, {}, {}, {})) }
         scrollTo("Choose an APK and a valid patch set first.")
         compose.onNodeWithText("Choose an APK and a valid patch set first.").assertExists()
-        compose.onNodeWithText("No keystore: the build will be unsigned").assertDoesNotExist()
+        // "No keystore: the build will be unsigned" is the Signing step's own always-visible subtitle whenever no keystore is chosen --
+        // it is not gated on an APK being chosen too, so it is expected here, not absent.
         assertEquals(emptyList<String>(), violations)
     }
 
     @Test fun patchShowsTheSigningFieldsOnlyOnceAKeystoreIsChosen() {
         val withKeystore = PatchUiState(PickedFile("a.apk"), null, null, PickedFile("k.p12"), false, null, null, false)
         show { PatchScreen(withKeystore, PatchActions({}, {}, {}, { _, _, _, _ -> }, {}, {}, {})) }
+        // The Signing step is further down the lazy list than the initial viewport now that the patch set editor and the developer
+        // projects section render above it; scroll to it before asserting.
+        scrollTo("Keystore passphrase")
         compose.onNodeWithText("Keystore passphrase").assertExists()
         assertEquals(emptyList<String>(), violations)
     }

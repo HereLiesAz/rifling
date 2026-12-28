@@ -4,10 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -90,17 +93,24 @@ class BridgeScreenTest {
     }
 
     /**
+     * `HoldAction` (Convey's `ConveyHold`) clears its subtree's semantics and exposes its label only as a `contentDescription`, not as
+     * matchable `Text` -- so every lookup of a hold's label, here and in [reveal], matches either. A `SectionHeader`'s label is rendered
+     * upper-cased, so this also matches case-insensitively; nothing else in this screen collides on that.
+     */
+    private fun node(text: String) = compose.onNode(hasText(text, ignoreCase = true) or hasContentDescription(text))
+
+    /**
      * A hold is not a tap: a plain click must do nothing (see the regenerate test), and the confirmation is the control's accessibility
      * action, which is how a screen-reader user, and this test, confirm it.
      */
     private fun confirmHold(text: String, actionLabel: String) {
-        val actions = compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val actions = node(text).fetchSemanticsNode().config[SemanticsActions.CustomActions]
         val action = actions.first { it.label == actionLabel }
         compose.runOnUiThread { action.action() }
     }
 
     /** The screen is a lazy list: bring a control into composition before asserting on it. */
-    private fun reveal(text: String): Unit = reveal(hasText(text))
+    private fun reveal(text: String): Unit = reveal(hasText(text, ignoreCase = true) or hasContentDescription(text))
 
     private fun reveal(matcher: SemanticsMatcher) {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
@@ -168,7 +178,9 @@ class BridgeScreenTest {
         val calls = Calls()
         show { BridgeScreen(state(root = RootState.Missing, exposed = true), calls.actions()) }
         reveal("Start ADB")
-        compose.onNodeWithText("Root is needed.").assertExists()
+        // "Root is needed." is shown twice now: the ADB section and Debuggable-mode section both block on missing root for the same
+        // reason. Both are correct; this test only needs the ADB one, which composes first (AdbSection precedes DebugModeSection).
+        compose.onAllNodesWithText("Root is needed.").assertCountEquals(2)
         compose.onNodeWithText("Start ADB").performClick()
         compose.runOnIdle { assertEquals(0, calls.adbStarts) }
     }
@@ -201,7 +213,7 @@ class BridgeScreenTest {
         show { BridgeScreen(state(), calls.actions()) }
         reveal("Hold to regenerate")
         compose.onNodeWithText("Revokes every paired computer and stops the Frida server. Hold to confirm.").assertExists()
-        compose.onNodeWithText("Hold to regenerate").performClick()
+        node("Hold to regenerate").performClick()
         compose.runOnIdle { assertEquals(0, calls.regenerations) }
     }
 
@@ -210,7 +222,7 @@ class BridgeScreenTest {
         show { BridgeScreen(state(exposed = false), calls.actions()) }
         reveal("Reachable from other devices")
         reveal("Hold to allow other devices")
-        compose.onNodeWithText("Hold to allow other devices").performClick() // a tap is not a hold
+        node("Hold to allow other devices").performClick() // a tap is not a hold
         compose.runOnIdle { assertEquals(emptyList<Boolean>(), calls.exposure) }
         confirmHold("Hold to allow other devices", "Allow other devices to reach the bridge")
         compose.runOnIdle { assertEquals(listOf(true), calls.exposure) }
@@ -229,7 +241,9 @@ class BridgeScreenTest {
         val calls = Calls()
         show { BridgeScreen(state(server = ServerPhase.Running, address = "http://127.0.0.1:8080"), calls.actions()) }
         reveal("Restart bridge")
-        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        // The bridge's own port editor is gone while running, but the ADB port editor (independent of the bridge's state) still has
+        // one: exactly one settable field remains, not zero.
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(1)
         compose.onNodeWithText("Restart bridge").performClick()
         compose.runOnIdle { assertEquals(1, calls.restarts) }
     }
@@ -237,12 +251,14 @@ class BridgeScreenTest {
     @Test fun anInvalidPortCannotBeSavedAndAValidOneCan() {
         val calls = Calls()
         show { BridgeScreen(state(), calls.actions()) }
+        // Two settable fields exist while stopped (the bridge's own port, and the independent ADB port); the bridge's own composes
+        // first, inside NetworkSection, which precedes AdbSection, so index 0 is stable across both edits below.
         reveal(hasSetTextAction())
-        compose.onNode(hasSetTextAction()).performTextReplacement("1023")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("1023")
         compose.onNodeWithText("Enter a whole number from 1024 to 65535.").assertExists()
         compose.onNodeWithText("Save port").performClick()
         compose.runOnIdle { assertEquals(emptyList<Int>(), calls.ports) }
-        compose.onNode(hasSetTextAction()).performTextReplacement("9090")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("9090")
         compose.onNodeWithText("Save port").performClick()
         compose.runOnIdle { assertEquals(listOf(9090), calls.ports) }
         assertEquals(emptyList<String>(), violations)
@@ -252,6 +268,7 @@ class BridgeScreenTest {
         val calls = Calls()
         show { BridgeScreen(state(), calls.actions()) }
         reveal("Hold to turn on")
+        // "Off" is the debug-phase label (DebugModeSection's own Text), distinct from "Off" on any other control nearby.
         compose.onNodeWithText("Off").assertExists()
         confirmHold("Hold to turn on", "Turn on debuggable mode")
         compose.runOnIdle { assertEquals(1, calls.debugOn) }
@@ -268,7 +285,9 @@ class BridgeScreenTest {
     @Test fun anActiveDebuggableModeIsTurnedOffWithOneTap() {
         val calls = Calls()
         show { BridgeScreen(state(debug = DebugModeUi(DebugPhase.Active)), calls.actions()) }
-        reveal("Turn off debuggable mode")
+        // "Turn off debuggable mode" is this offer's purpose (its accessible act name), not its visible label -- "Turn off" is what is
+        // actually drawn and what reveal()/onNodeWithText match.
+        reveal("Turn off")
         compose.onNodeWithText("On: every app is debuggable").assertExists()
         compose.onNodeWithText("Turn off").performClick()
         compose.runOnIdle { assertEquals(1, calls.debugOff) }
