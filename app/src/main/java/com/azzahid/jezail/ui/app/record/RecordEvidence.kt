@@ -532,7 +532,7 @@ object RecordEvidence {
         val lines = FlameGraphText.lines(tree)
         return EvidenceSectionUi(
             "profile-flame", "Flame graph", "The heaviest frames, drawn and as an outline. Width and weight are the import's units, not time.", lines,
-            reveal = RevealUi("Show flame-graph outline", "Hide flame-graph outline"),
+            reveal = RevealUi("Show flame graph", "Hide flame graph"),
             flameGraph = tree,
         )
     }
@@ -587,7 +587,7 @@ object RecordEvidence {
         val rows = analysis.correlationGroups.map { g ->
             val text = "group ${g.correlationId} — ${RecordFormat.count(g.eventIndexes.size, "event")} · " +
                 "${g.categories.joinToString(", ") { category(it) }} · span ${nanos(g.spanNanos)}"
-            FilterRowUi(text, haystack = g.categories.joinToString(" ") { category(it) } + " " + g.correlationId)
+            FilterRowUi(text, haystack = g.categories.joinToString(" ") { "${it.name} ${category(it)}" } + " " + g.correlationId)
         }
         return section(
             "trace-correlations", "Related events",

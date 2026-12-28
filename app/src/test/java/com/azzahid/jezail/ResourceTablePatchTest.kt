@@ -17,15 +17,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResourceTablePatchTest {
+    /** ARSCLib 1.4.0 needs the table and nested package chunks refreshed before serialization. */
+    private fun serializedTable(table: TableBlock): ByteArray {
+        table.refreshFull()
+        val bytes = table.getBytes()
+        require(bytes.size >= 12) { "The ARSCLib fixture did not serialize a resource table" }
+        val parsed = TableBlock.load(ByteArrayInputStream(bytes))
+        require(parsed.getPackages().hasNext()) { "The serialized fixture has no resource package" }
+        return bytes
+    }
     private fun apk(): java.io.File {
         val table = TableBlock.createEmpty()
-        val pkg = table.getOrCreatePackage(0x7f, "example.app")
+        val pkg = table.newPackage(0x7f, "example.app")
         pkg.getOrCreate("", "string", "welcome").setValueAsString("Hello")
         pkg.getOrCreate("", "color", "accent").setValueAsRaw(ValueType.COLOR_ARGB8, 0xff123456.toInt())
         val file = Files.createTempFile("resource-table", ".apk").toFile()
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("resources.arsc"))
-            zip.write(table.getBytes())
+            zip.write(serializedTable(table))
             zip.closeEntry()
         }
         return file
@@ -33,7 +42,7 @@ class ResourceTablePatchTest {
 
     @Test fun `vector adaptive icon layers can be replaced by a registered five-density raster family`() {
         val table = TableBlock.createEmpty()
-        val pkg = table.getOrCreatePackage(0x7f, "example.app")
+        val pkg = table.newPackage(0x7f, "example.app")
         pkg.getOrCreate("", "drawable", "vector_layer").setValueAsString("res/drawable/vector_layer.xml")
         val vectorId = pkg.getResource("drawable", "vector_layer").resourceId
         val file = Files.createTempFile("adaptive-vector", ".apk").toFile()
@@ -42,7 +51,7 @@ class ResourceTablePatchTest {
                 fun put(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
-                put("resources.arsc", table.getBytes())
+                put("resources.arsc", serializedTable(table))
                 put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(vectorId, vectorId))
                 put("res/drawable/vector_layer.xml", AxmlFixtures.vectorDrawable())
             }
@@ -71,7 +80,7 @@ class ResourceTablePatchTest {
 
     @Test fun `adaptive icon raster layers resolve resource IDs to their density families`() {
         val table = TableBlock.createEmpty()
-        val pkg = table.getOrCreatePackage(0x7f, "example.app")
+        val pkg = table.newPackage(0x7f, "example.app")
         pkg.getOrCreate("", "mipmap", "icon_bg").setValueAsString("resource")
         pkg.getOrCreate("", "mipmap", "icon_fg").setValueAsString("resource")
         val backgroundId = pkg.getResource("mipmap", "icon_bg").resourceId
@@ -82,7 +91,7 @@ class ResourceTablePatchTest {
                 fun put(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
-                put("resources.arsc", table.getBytes())
+                put("resources.arsc", serializedTable(table))
                 put("res/mipmap-anydpi-v26/ic_launcher.xml", AxmlFixtures.adaptiveIconWithLayers(backgroundId, foregroundId))
                 listOf("mdpi", "xhdpi").forEach { density ->
                     put("res/mipmap-$density/icon_bg.png", byteArrayOf(1, 2, 3))

@@ -530,7 +530,7 @@ The two generator findings are covered by regression tests. The remaining Compos
 
 - [x] Allow valid package-relative activity-alias names in both AXML editing and patch-set validation.
 - [x] Correct UTF-8 binary-manifest fixture lengths so Unicode component names are encoded correctly.
-- [x] Serialize ARSCLib 1.4.0 resource-table fixtures with `TableBlock.getBytes()`.
+- [x] Use `TableBlock.getBytes()` instead of the mutable bytes view when serializing ARSCLib fixtures.
 - [x] Remove the activity-alias false positive from the UI-state sensitive-field scanner.
 - [x] Mark the related-events test fixture as trace schema v5 before assigning correlation IDs.
 - [x] Align flame-outline toggle labels with the documented UI wording.
@@ -541,3 +541,19 @@ The two generator findings are covered by regression tests. The remaining Compos
 ### Results review
 
 The first repair pass addresses the deterministic fixture and validation defects identified in run 52175552583. The two lifecycle-injection failures remain open pending a focused diagnosis; no assertion has been weakened. CI verification is pending.
+
+
+## Post-merge Android regression follow-up (2026-12-27)
+- [ ] Fix binary XML string-pool encoding for labels containing spaces while retaining strict attribute-name validation.
+- [ ] Build valid ARSCLib resource-table fixtures with explicit packages and verify serialized `resources.arsc` size before ZIP insertion.
+- [ ] Preserve stable trace-category identifiers in related-event filter haystacks.
+- [ ] Resolve the remaining Frida lifecycle-injection assertions from the latest merged-main CI report.
+- [ ] Run full unit tests, lint, release build, and emulator checks where enabled; record exact run evidence.
+
+
+## Regression follow-up corrections (2026-12-27)
+- [ ] Refresh ARSCLib table/package chunks before serializing resource fixtures; load the resulting bytes and assert package presence.
+- [ ] Keep strict attribute-name validation separate from string-pool value encoding.
+- [ ] Match the flame graph toggle labels to the established UI/test contract.
+- [ ] Add post-assembly lifecycle-hook invariants and resolve the exact emitted-opcode mismatch in CI.
+- [ ] Run all JVM tests, lint, release build, and emulator checks where enabled.

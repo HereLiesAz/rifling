@@ -94,6 +94,9 @@ internal object AxmlEditor {
 
         /** The pool index of an attribute name, adding it (and its resource id) and renumbering what follows when absent. */
         fun ensureAttributeName(resourceId: Int, attribute: String): Int {
+            require(attribute.length in 1..127 && attribute.matches(Regex("[A-Za-z_][A-Za-z0-9_.:-]*"))) {
+                "Unsupported attribute name"
+            }
             nameIndexOf(resourceId, attribute)?.let { return it }
             require(mapChunk != null) { "The manifest has no resource map; refusing to add an attribute name" }
             require(pool.strings.size < MAX_STRINGS) { "String pool too large" }
@@ -1036,7 +1039,7 @@ internal object AxmlEditor {
     }
 
     private fun encode(name: String, utf8: Boolean): ByteArray {
-        require(name.length in 1..127 && name.all { it.code in 33..126 }) { "Unsupported attribute name" }
+        require(name.length in 1..127 && name.all { it.code in 32..126 }) { "Unsupported string-pool value" }
         val out = ByteArrayOutputStream()
         if (utf8) {
             out.write(name.length); out.write(name.length); out.write(name.toByteArray(Charsets.US_ASCII)); out.write(0)
