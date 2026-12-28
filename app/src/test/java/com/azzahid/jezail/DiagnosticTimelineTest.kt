@@ -111,7 +111,7 @@ class DiagnosticTimelineTest {
         val exported = session.copy(stopped = true)
         val aligned = page(exported, "timeline")
         assertEquals(7, aligned["total"]!!.jsonPrimitive.int)
-        assertEquals(0, page(session, "timeline_unaligned")["total"]!!.jsonPrimitive.int)
+        assertEquals(0, page(session.copy(stopped = true), "timeline_unaligned")["total"]!!.jsonPrimitive.int)
         val noClaim = session.copy(traceReport = report.copy(startedAtElapsedRealtimeMillis = null))
         assertEquals(5, page(noClaim.copy(stopped = true), "timeline_unaligned")["total"]!!.jsonPrimitive.int)
         assertEquals(2, page(noClaim.copy(stopped = true), "timeline")["items"]!!.jsonArray.size)

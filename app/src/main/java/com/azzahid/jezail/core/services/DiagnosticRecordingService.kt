@@ -39,7 +39,7 @@ class DiagnosticRecordingService : Service() {
                     ensureChannel(this)
                     startForeground(ID, notification())
                     promoted = true
-                    if (!recorder.beginRequested()) {
+                    if (!recorder.servicePromoted() || !recorder.beginRequested()) {
                         stopSelf(startId)
                         return START_NOT_STICKY
                     }

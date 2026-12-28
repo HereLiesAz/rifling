@@ -113,7 +113,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     val importFailure = _importFailure.asStateFlow()
     private var recording: Job? = null
     private var scenarioJob: Job? = null
-    private var generation = 0L
+    private val lifecycle = RecorderLifecycle()
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
     private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
     private data class StartRequest(
@@ -198,6 +198,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         if (restoreJob?.isActive == true || (!_restoring.value && !_restoreFailed.value)) return
         _restoring.value = true
         _restoreFailed.value = false
+        if (!lifecycle.beginRestore()) return
         restoreJob = scope.launch {
             try {
                 val original = withContext(Dispatchers.IO) { store.read() }
@@ -207,9 +208,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     _exported.value = recovered.exported
                     if (recovered != original) queueCheckpoint()
                 }
+                lifecycle.completeRestore(original != null)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                lifecycle.failRestore()
                 _restoreFailed.value = true
             } finally {
                 _restoring.value = false
@@ -408,6 +411,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
         RecorderRules.captureRefusal(
             captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true, captureCalls
         )?.let { _message.value = it.message; return }
+        if (!lifecycle.requestStart()) {
+            _message.value = "The recorder lifecycle is not ready for a new session."
+            return
+        }
         pendingStart = StartRequest(packageName, target, captureUi, captureLogcat, captureCalls)
         _serviceActive.value = true
         _starting.value = true
@@ -420,9 +427,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /** Called only after startForeground succeeds; no session starts merely because a service exists. */
+    fun servicePromoted(): Boolean = lifecycle.servicePromoted()
+
     /** Called after foreground promotion; no session starts merely because a service exists. */
     fun beginRequested(): Boolean {
-        val request = pendingStart ?: return false
+        val request = pendingStart ?: run { lifecycle.cancelStart(); return false }
         pendingStart = null
         _starting.value = false
         val packageName = request.packageName
@@ -430,12 +440,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val uid = target.uid
         if (installedTarget(packageName) != target || !DiagnosticRecordingService.notificationAvailable(application) ||
             (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE))) {
+            lifecycle.cancelStart()
             _message.value = RecorderMessages.PREREQUISITES_CHANGED
             return false
         }
+        val currentGeneration = lifecycle.beginRecording() ?: return false
         _serviceActive.value = true
         activeTarget = target
-        val currentGeneration = ++generation
         val started = SystemClock.elapsedRealtime()
         val startedEpoch = System.currentTimeMillis()
         val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
@@ -467,7 +478,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         _importFailure.value = null
         _message.value = ""
         val environment = object : SamplingEnvironment {
-            override fun active() = generation == currentGeneration && _session.value?.stopped == false
+            override fun active() = lifecycle.isRecording(currentGeneration) && _session.value?.stopped == false
             override fun notificationAvailable() = DiagnosticRecordingService.notificationAvailable(application)
             override fun uiObservationLost() = request.captureUi && !_accessibilityConnected.value
             override fun targetChanged() = installedTarget(packageName) != target
@@ -498,7 +509,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     val (entries, truncated, dropped) = capture.collected()
                     val current = _session.value
                     val next = current?.withCalls(entries, truncated, dropped, callNotes(capture))
-                    if (next != null && next !== current && generation == currentGeneration) publish(next)
+                    if (next != null && next !== current && lifecycle.isRecording(currentGeneration)) publish(next)
                 }
                 if (logcatCollector == null) return
                 val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
@@ -516,7 +527,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
             try {
                 SamplingLoop(packageName, started, environment).run()
             } finally {
-                if (generation == currentGeneration) {
+                if (lifecycle.samplingFinished(currentGeneration)) {
                     // The sampling limit stops the session itself: the capture must still be ended and its last calls kept.
                     _session.value?.let { s ->
                         val finished = finishCalls(s)
@@ -545,9 +556,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
             _message.value = "A scenario is already running."
             return
         }
-        val runGeneration = generation
+        val runGeneration = lifecycle.generation
         val environment = AndroidScenarioEnvironment(application, current.packageName, target.uid) {
-            generation == runGeneration &&
+            lifecycle.isRecording(runGeneration) &&
                 _session.value?.let { !it.stopped && it.packageName == current.packageName } == true &&
                 installedTarget(current.packageName) == target
         }
@@ -562,7 +573,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         _message.value = "Running launch smoke check."
         scenarioJob = scope.launch {
             val result = ScenarioRunner(environment).run(scenario)
-            if (generation != runGeneration) return@launch
+            if (!lifecycle.isRecording(runGeneration)) return@launch
             _message.value = when {
                 result.end == ScenarioEnd.CANCELLED -> "Scenario cancelled because recording ended."
                 result.passed -> "Launch smoke check passed: the target process was visible."
@@ -588,6 +599,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     /** Cancel a start request without creating an empty session. */
     fun cancelStart(reason: String? = null) {
         pendingStart = null
+        lifecycle.cancelStart()
         _starting.value = false
         if (reason != null) _message.value = reason
     }
@@ -606,6 +618,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     fun serviceDestroyed() {
         backend.cleanup()
+        lifecycle.serviceDestroyed()
         activeTarget = null
         _serviceActive.value = false
     }
@@ -634,9 +647,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Stop without launching or modifying the target application. */
     fun stop() {
-        cancelStart()
+        val stoppedRecording = lifecycle.stop()
+        if (!stoppedRecording) {
+            cancelStart()
+            return
+        }
+        pendingStart = null
+        _starting.value = false
         val active = _session.value?.takeUnless { it.stopped } ?: return
-        generation++
         recording?.cancel()
         recording = null
         publish(finishCalls(active).copy(stopped = true))

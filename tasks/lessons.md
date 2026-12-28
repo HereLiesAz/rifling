@@ -241,3 +241,10 @@ Patterns that cost time once. Review at session start.
 - Folded-profile fixtures must contain one real newline per stack row; double-escaped Kotlin strings silently produce a single malformed row.
 - Click custom Compose input fields before calling text-input actions when their semantics node does not expose RequestFocus.
 - MCP report page tests must provide a stopped session because the production protocol deliberately hides active recordings.
+
+
+## Foreground recorder lifecycle transitions (2026-12-28)
+- Make service promotion an explicit prerequisite before a pending recording can enter RECORDING. A service existing or receiving START is not proof that foreground promotion succeeded.
+- Invalidate the sampler generation synchronously on explicit stop/service destruction. Its cancellation finally block must not publish after the stop transition.
+- Natural sampler completion must transition only the matching active generation; stale completions after stop or replacement are ignored.
+- Model checkpoint restore success and failure in the same lifecycle authority so retries and start admission cannot drift from the recorder's coroutine flags.
