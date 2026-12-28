@@ -547,7 +547,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
         val runGeneration = generation
         val environment = AndroidScenarioEnvironment(application, current.packageName, target.uid) {
-            generation == runGeneration && _session.value?.let { !it.stopped && it.packageName == current.packageName } == true
+            generation == runGeneration &&
+                _session.value?.let { !it.stopped && it.packageName == current.packageName } == true &&
+                installedTarget(current.packageName) == target
         }
         val scenario = Scenario(
             "Launch smoke check",
