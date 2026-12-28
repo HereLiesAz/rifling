@@ -254,7 +254,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
 
     fun setSimpleperf(on: Boolean) {
         refreshRoot()
-        when (val plan = RecordCommands.planCalls(on, rootNow())) {
+        when (val plan = RecordCommands.planSimpleperf(on, rootNow())) {
             is TogglePlan.Apply -> { local.value = null; saved[KEY_SIMPLEPERF] = plan.value }
             is TogglePlan.Refuse -> local.value = plan.notice
         }

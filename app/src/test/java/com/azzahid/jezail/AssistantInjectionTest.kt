@@ -100,13 +100,14 @@ class AssistantInjectionTest {
     }
 
     @Test
-    fun `the system prompt names unsupported capabilities so the model says so instead of improvising`() {
+    fun `the system prompt distinguishes live Simpleperf from unavailable profiling capabilities`() {
         val system = messages(AssistantChatClient.body(model, "Can you start a live Simpleperf capture?", null))[0].second
         assertEquals(AssistantChatClient.SYSTEM_PROMPT, system)
-        for (unsupported in listOf("live Simpleperf or Perfetto capture", "allocation, lock-contention or ANR profiling", "automatic call graphs")) {
+        assertTrue(system.contains("explicit, root-gated 10-second capture"))
+        for (unsupported in listOf("live Perfetto capture", "allocation, lock-contention or ANR profiling", "automatic call graphs")) {
             assertTrue(unsupported, system.contains(unsupported))
         }
-        assertTrue(system.contains("say it is not available"))
+        assertTrue(system.contains("say so"))
         assertTrue(system.length < 2000)
     }
 }

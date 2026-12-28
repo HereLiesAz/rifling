@@ -77,6 +77,12 @@ class RecordCommandsTest {
 
     // ---- Opt-ins --------------------------------------------------------------------------------------------------------------
 
+    @Test fun `Simpleperf opt-in has its own root refusal and off always works`() {
+        assertEquals(TogglePlan.Apply(false), RecordCommands.planSimpleperf(false, rootGranted = false))
+        assertTrue((RecordCommands.planSimpleperf(true, rootGranted = false) as TogglePlan.Refuse).notice.text.contains("Simpleperf"))
+        assertEquals(TogglePlan.Apply(true), RecordCommands.planSimpleperf(true, rootGranted = true))
+    }
+
     @Test fun `turning an option off always works`() {
         assertEquals(TogglePlan.Apply(false), RecordCommands.planLogcat(false, rootGranted = false))
         assertEquals(TogglePlan.Apply(false), RecordCommands.planUiEvents(false, null, accessibilityConnected = false))

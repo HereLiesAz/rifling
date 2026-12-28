@@ -93,6 +93,12 @@ object RecordCommands {
     fun callConfig(targets: String, network: Boolean): CaptureConfig =
         CaptureConfig(javaMethods = targets.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct(), network = network)
 
+    fun planSimpleperf(on: Boolean, rootGranted: Boolean): TogglePlan = when {
+        !on -> TogglePlan.Apply(false)
+        !rootGranted -> TogglePlan.Refuse(attention("Live Simpleperf profiling needs root, and root is not available. Grant root to Rifling, then switch this on."))
+        else -> TogglePlan.Apply(true)
+    }
+
     fun planCalls(on: Boolean, rootGranted: Boolean): TogglePlan = when {
         !on -> TogglePlan.Apply(false)
         !rootGranted -> TogglePlan.Refuse(attention("Call capture needs root, and root is not available. Grant root to Rifling, then switch this on."))
