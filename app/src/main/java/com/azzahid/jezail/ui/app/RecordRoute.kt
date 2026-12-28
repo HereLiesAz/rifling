@@ -76,6 +76,7 @@ fun RecordRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         onOpenAccessibilitySettings = { openAccessibilitySettings(context, model) },
         onRecord = model::record,
         onStop = model::stop,
+        onRunLaunchSmokeScenario = model::runLaunchSmokeScenario,
         onAddBookmark = model::addBookmark,
         onImport = { id ->
             RecordImports.kindOf(id)?.let { kind ->
