@@ -616,3 +616,21 @@ The lifecycle unit tests now compile and pass in the supplied run. The build pro
 ### Results review
 
 The first follow-up changed the blocked-build fixture but missed the signing-fields fixture. Main CI identified the remaining zero-argument callback at `ScreensTest.kt:143`. Both `PatchActions` fixtures now accept the four callback parameters. Verification is pending.
+
+## On-device LFM3 agent foundation (2026-12-28)
+
+Decision: retain Liquid AI LFM3-1.7B and select an **abliterated** checkpoint. The initial quantization candidate is the mradermacher importance-matrix Q4_K_M build derived from FrostWolfAI's Heretic-v2/ARA abliterated checkpoint. Do not silently substitute the standard model or another family. Keep the model asset signed, checksum-pinned, privately stored and verified before every load.
+
+Implementation sequence:
+- [x] Record the agent architecture and trust boundaries; define the first bounded tool catalog and strict LFM3 tool-call parser.
+- [ ] Make native inference accept role-aware multi-turn conversations and format LFM3 tool catalogs and tool responses correctly.
+- [ ] Add a bounded agent loop with cancellation, step and output budgets; tool results must come from Kotlin handlers, never model claims.
+- [ ] Connect read-only APK and diagnostic tools first; keep device-changing actions as approval proposals using existing one-shot ActionApprovals.
+- [ ] Add UI progress, tool-call/result visibility, cancellation and audit events without persisting prompts, credentials or conversation content.
+- [ ] Add regression coverage for parser attacks, unknown tools, loop budgets, cancellation and tool-result provenance.
+- [ ] Verify full JVM tests, lint, debug/release builds and instrumentation compilation through GitHub CI.
+- [ ] Benchmark abliterated Q4_K_M candidates on physical Android devices for tool-call accuracy, task completion, latency, peak memory, thermal behavior and refusal behavior before declaring a production default.
+
+### Results review
+
+The first foundation change defines four allowlisted tools: list debuggable targets, read an exported report summary, and create approval-gated proposals for recording or installed-APK analysis. It does not grant shell, arbitrary root, network, file-write or direct destructive operations. Parser tests and CI verification are pending. The model candidate is a research selection, not yet device-validated.
