@@ -1,0 +1,71 @@
+{
+  "baselineSessionId": "hotspot-baseline",
+  "candidateSessionId": "hotspot-candidate",
+  "samePackage": true,
+  "coverageDifferences": [],
+  "metrics": [
+    {
+      "name": "process samples",
+      "baseline": 10,
+      "candidate": 10,
+      "delta": 0,
+      "withinTolerance": true
+    },
+    {
+      "name": "duration (ms, last sample)",
+      "baseline": 9000,
+      "candidate": 9000,
+      "delta": 0,
+      "withinTolerance": true
+    },
+    {
+      "name": "ui events",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace events",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace failures",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, last (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, max (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    }
+  ],
+  "siteDeltas": [],
+  "hotspotShareDeltas": [
+    {
+      "label": "x",
+      "baselineShare": 0.5,
+      "candidateShare": 0.75
+    },
+    {
+      "label": "y",
+      "baselineShare": 0.5,
+      "candidateShare": 0.25
+    }
+  ],
+  "notes": []
+}

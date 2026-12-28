@@ -1,0 +1,68 @@
+{
+  "baselineSessionId": "coverage-baseline",
+  "candidateSessionId": "coverage-candidate",
+  "samePackage": true,
+  "coverageDifferences": [
+    {
+      "source": "UI_EVENTS",
+      "baseline": "COLLECTED",
+      "candidate": "UNAVAILABLE"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "process samples",
+      "baseline": 10,
+      "candidate": 10,
+      "delta": 0,
+      "withinTolerance": true
+    },
+    {
+      "name": "duration (ms, last sample)",
+      "baseline": 9000,
+      "candidate": 9000,
+      "delta": 0,
+      "withinTolerance": true
+    },
+    {
+      "name": "ui events",
+      "baseline": 3,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace events",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace failures",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, last (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, max (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    }
+  ],
+  "siteDeltas": [],
+  "hotspotShareDeltas": [],
+  "notes": [
+    "Evidence coverage differs; metrics from a source missing on one side show no delta."
+  ]
+}

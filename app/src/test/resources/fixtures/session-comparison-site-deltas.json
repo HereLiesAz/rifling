@@ -1,0 +1,71 @@
+{
+  "baselineSessionId": "site-baseline",
+  "candidateSessionId": "site-candidate",
+  "samePackage": true,
+  "coverageDifferences": [],
+  "metrics": [
+    {
+      "name": "process samples",
+      "baseline": 10,
+      "candidate": 10,
+      "delta": 0,
+      "withinTolerance": true
+    },
+    {
+      "name": "duration (ms, last sample)",
+      "baseline": 9000,
+      "candidate": 9000,
+      "delta": 0,
+      "withinTolerance": true
+    },
+    {
+      "name": "ui events",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace events",
+      "baseline": 2,
+      "candidate": 3,
+      "delta": 1,
+      "withinTolerance": true
+    },
+    {
+      "name": "trace failures",
+      "baseline": 1,
+      "candidate": 2,
+      "delta": 1,
+      "withinTolerance": true
+    },
+    {
+      "name": "virtual size, last (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, max (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    }
+  ],
+  "siteDeltas": [
+    {
+      "site": {
+        "category": "JAVA_KOTLIN",
+        "siteId": 1
+      },
+      "baselineOccurrences": 2,
+      "candidateOccurrences": 3,
+      "baselineFailures": 1,
+      "candidateFailures": 2
+    }
+  ],
+  "hotspotShareDeltas": [],
+  "notes": []
+}

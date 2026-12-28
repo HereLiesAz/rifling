@@ -140,21 +140,59 @@ class DiagnosticSessionComparisonTest {
         assertThrows(IllegalArgumentException::class.java) { Tolerance(absolute = -1) }
     }
 
-    @Test
-    fun `identical session comparison matches the golden JSON contract`() {
-        val baseline = session("golden-baseline")
-        val candidate = session("golden-candidate")
-        val comparison = DiagnosticSessionComparison.compare(baseline, candidate)
-        val expected = javaClass.getResourceAsStream("/fixtures/session-comparison-identical.json")
+    private fun assertGolden(name: String, comparison: com.azzahid.jezail.core.data.models.SessionComparison) {
+        val expected = javaClass.getResourceAsStream("/fixtures/session-comparison-$name.json")
             ?.bufferedReader()
             ?.use { it.readText() }
-            ?: error("Missing session comparison golden fixture")
+            ?: error("Missing session comparison golden fixture: $name")
         val gson = com.google.gson.GsonBuilder().serializeNulls().create()
+        assertEquals(com.google.gson.JsonParser.parseString(expected), gson.toJsonTree(comparison))
+    }
 
-        assertEquals(
-            com.google.gson.JsonParser.parseString(expected),
-            gson.toJsonTree(comparison)
+    @Test
+    fun `identical session comparison matches the golden JSON contract`() {
+        assertGolden(
+            "identical",
+            DiagnosticSessionComparison.compare(session("golden-baseline"), session("golden-candidate"))
         )
+    }
+
+    @Test
+    fun `coverage change and unavailable evidence match the golden JSON contract`() {
+        assertGolden(
+            "coverage-change",
+            DiagnosticSessionComparison.compare(session("coverage-baseline", ui = 3), session("coverage-candidate"))
+        )
+    }
+
+    @Test
+    fun `cross-package refusal matches the golden JSON contract`() {
+        assertGolden(
+            "different-packages",
+            DiagnosticSessionComparison.compare(session("package-baseline"), session("package-candidate", pkg = "other.app"))
+        )
+    }
+
+    @Test
+    fun `trace site deltas match the golden JSON contract`() {
+        assertGolden(
+            "site-deltas",
+            DiagnosticSessionComparison.compare(
+                session("site-baseline", trace = trace(1, 2)),
+                session("site-candidate", trace = trace(2, 3))
+            )
+        )
+    }
+
+    @Test
+    fun `hotspot share deltas match the golden JSON contract`() {
+        val baseline = session("hotspot-baseline").copy(
+            foldedProfile = DiagnosticFoldedProfileReader.read("t;x 50\\nt;y 50\\n".byteInputStream())
+        )
+        val candidate = session("hotspot-candidate").copy(
+            foldedProfile = DiagnosticFoldedProfileReader.read("t;x 150\\nt;y 50\\n".byteInputStream())
+        )
+        assertGolden("hotspot-shares", DiagnosticSessionComparison.compare(baseline, candidate))
     }
 
     @Test

@@ -1,0 +1,62 @@
+{
+  "baselineSessionId": "package-baseline",
+  "candidateSessionId": "package-candidate",
+  "samePackage": false,
+  "coverageDifferences": [],
+  "metrics": [
+    {
+      "name": "process samples",
+      "baseline": 10,
+      "candidate": 10,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "duration (ms, last sample)",
+      "baseline": 9000,
+      "candidate": 9000,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "ui events",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace events",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "trace failures",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, last (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    },
+    {
+      "name": "virtual size, max (KiB)",
+      "baseline": null,
+      "candidate": null,
+      "delta": null,
+      "withinTolerance": null
+    }
+  ],
+  "siteDeltas": [],
+  "hotspotShareDeltas": [],
+  "notes": [
+    "Different packages: example.app and other.app; metrics are not comparable."
+  ]
+}
