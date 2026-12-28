@@ -724,3 +724,14 @@ The previously isolated Simpleperf backend is now called by the production recor
 ### Results review
 
 The Assistant now queries Azphalt's public Repository API directly with Rifling's host app ID, mediaDomains=model, and the asset,llm package kinds. It excludes paid packages, filters to the requested LFM3-1.7B abliterated family, follows API pagination, downloads the selected .azp, checks its published fileDigest, and then applies the existing pinned-signature and manifest validation. The Assistant UI renders catalog choices in-app; no Azphalt Store activity is launched. The model weights remain separately downloaded from the signed asset URL by the existing private-storage installer. CI and physical-device validation are still pending.
+
+## Recorder CI compilation repair (2026-12-28)
+- [x] Update call-capture tests to assert typed refusal messages and preserve the invalid-configuration assertion.
+- [x] Pass typed refusal messages to the notice mapper while retaining the existing notice text/action assertions.
+- [x] Restore the missing parameter list on the backtick-named capture-refusal test.
+- [x] Make the AtomicFile integration fixture accept suspend test bodies so production restore orchestration can run inside `runBlocking`.
+- [ ] Verify the full GitHub Actions run on the resulting `main` commits. No local tests were run.
+
+### Results review
+
+Run `52378238707` exposed stale tests after `RecorderRules.captureRefusal` changed from `String?` to `CaptureRefusal?`, a missing `()` in a backtick-named test declaration, and a non-suspend AtomicFile fixture invoking suspend restore orchestration. The four source repairs are committed directly to `main`; CI verification is pending.
