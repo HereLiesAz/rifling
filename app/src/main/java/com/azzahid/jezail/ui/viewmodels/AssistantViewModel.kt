@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.assistant.ActionApprovals
 import com.azzahid.jezail.core.assistant.ActionProposals
+import com.azzahid.jezail.core.assistant.AgentApkSummary
+import com.azzahid.jezail.core.assistant.AgentPatchCatalogSummary
 import com.azzahid.jezail.core.assistant.AgentLoop
 import com.azzahid.jezail.core.assistant.AgentMessage
 import com.azzahid.jezail.core.assistant.AgentModel
@@ -26,6 +28,7 @@ import com.azzahid.jezail.core.assistant.AzphaltModel
 import com.azzahid.jezail.core.assistant.AzphaltModelReader
 import com.azzahid.jezail.core.assistant.LocalModelStore
 import com.azzahid.jezail.core.assistant.LocalInference
+import com.azzahid.jezail.features.managers.MyPackageManager
 import com.azzahid.jezail.core.services.DiagnosticRecorder
 import com.azzahid.jezail.core.services.RecorderFlags
 import com.azzahid.jezail.core.services.RecorderRules
@@ -73,6 +76,7 @@ internal data class AssistantState(
     /** The next message for the notice slot, until the route reports it shown. Holds no credential or address. */
     val notice: AssistantNotice? = null,
     val agentStatus: String? = null,
+    val agentSteps: List<String> = emptyList(),
 )
 
 /** Native assistant with explicit store selection and one user-initiated text request at a time. */
@@ -277,7 +281,8 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
             _state.value = current.copy(error = "Enter a prompt of 1 to 8192 characters.")
             return
         }
-        _state.value = current.copy(busy = true, reply = null, error = null, agentStatus = "Preparing the local agent…")
+        _state.value = current.copy(busy = true, reply = null, error = null, agentStatus = "Preparing the local agent…", agentSteps = emptyList())
+        Audit.record("assistant.agent", "started")
         operation = viewModelScope.launch {
             try {
                 val recorder = DiagnosticRecorder.get(getApplication())
@@ -290,6 +295,47 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                             put("ok", true)
                             put("packages", JsonArray(debuggablePackages.sorted().take(100).map { JsonPrimitive(it) }))
                         }.toString()
+                        is AgentToolCall.SearchPatchCatalog -> AgentPatchCatalogSummary.search(call.query).toString()
+                        AgentToolCall.GetRecordingStatus -> {
+                            val session = recorder.session.value
+                            val state = when {
+                                recorder.restoring.value -> "restoring"
+                                recorder.starting.value -> "starting"
+                                session != null && !session.stopped -> "recording"
+                                session?.stopped == true -> "stopped"
+                                else -> "idle"
+                            }
+                            buildJsonObject {
+                                put("ok", true)
+                                put("recording", buildJsonObject {
+                                    put("state", state)
+                                    session?.let {
+                                        put("package_name", it.packageName)
+                                        put("samples", it.samples.size)
+                                        put("duration_ms", it.samples.lastOrNull()?.elapsedMillis ?: 0L)
+                                        put("has_trace", it.traceReport != null)
+                                        put("has_static_artifact", it.staticArtifact != null || it.staticArtifactSet != null)
+                                        put("has_logcat", it.logcat != null)
+                                        put("has_call_capture", it.calls != null)
+                                    }
+                                    put("exported", recorder.exported.value)
+                                    put("exporting", recorder.exporting.value)
+                                    put("importing", recorder.importing.value)
+                                    put("saving", recorder.saving.value)
+                                    put("checkpoint_failed", recorder.checkpointFailed.value)
+                                })
+                            }.toString()
+                        }
+                        is AgentToolCall.InspectDebuggableApk -> {
+                            require(call.packageName in debuggablePackages) { "Only installed debuggable apps are eligible." }
+                            val raw = withContext(Dispatchers.IO) {
+                                MyPackageManager.getAppDetails(call.packageName, getApplication())
+                            }
+                            buildJsonObject {
+                                put("ok", true)
+                                put("apk", AgentApkSummary.fromPackageInfo(call.packageName, raw))
+                            }.toString()
+                        }
                         AgentToolCall.GetExportedReportSummary -> {
                             val snapshot = evidenceSession
                             if (snapshot == null) {
@@ -354,11 +400,19 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                             is AgentProgress.ModelTurn -> Unit
                         }
                         _state.update { state ->
-                            state.copy(agentStatus = when (progress) {
-                                is AgentProgress.ModelTurn -> "Thinking (step ${progress.number} of ${AgentLoop.MAX_MODEL_TURNS})"
-                                is AgentProgress.ToolStarted -> "Running ${progress.call.agentLabel()}"
-                                is AgentProgress.ToolFinished -> "Completed ${progress.call.agentLabel()}"
-                            })
+                            val step = when (progress) {
+                                is AgentProgress.ModelTurn -> null
+                                is AgentProgress.ToolStarted -> "Calling: ${progress.call.agentLabel()}."
+                                is AgentProgress.ToolFinished -> "Result: ${progress.resultSummary}"
+                            }
+                            state.copy(
+                                agentStatus = when (progress) {
+                                    is AgentProgress.ModelTurn -> "Thinking (step ${progress.number} of ${AgentLoop.MAX_MODEL_TURNS})"
+                                    is AgentProgress.ToolStarted -> "Running ${progress.call.agentLabel()}"
+                                    is AgentProgress.ToolFinished -> "Completed ${progress.call.agentLabel()}"
+                                },
+                                agentSteps = if (step == null) state.agentSteps else (state.agentSteps + step).takeLast(12),
+                            )
                         }
                     },
                 )
@@ -368,8 +422,10 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                     agentStatus = null, actionResult = null,
                 )
             } catch (e: CancellationException) {
+                Audit.record("assistant.agent", "cancelled")
                 throw e
             } catch (e: Exception) {
+                Audit.record("assistant.agent", "failed")
                 val text = AssistantFailureText.send(e, local = true)
                 _state.value = _state.value.copy(error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
@@ -381,6 +437,9 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
     private fun AgentToolCall.agentLabel(): String = when (this) {
         AgentToolCall.ListDebuggableApps -> "installed debuggable apps"
         AgentToolCall.GetExportedReportSummary -> "exported report summary"
+        is AgentToolCall.SearchPatchCatalog -> "patch catalog search"
+        AgentToolCall.GetRecordingStatus -> "recording status"
+        is AgentToolCall.InspectDebuggableApk -> "installed APK metadata"
         is AgentToolCall.ProposeStartRecording -> "recording proposal"
         is AgentToolCall.ProposeAnalyzeInstalledApks -> "installed APK analysis proposal"
     }

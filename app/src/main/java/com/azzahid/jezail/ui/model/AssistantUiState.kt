@@ -53,4 +53,5 @@ data class AssistantUiState(
     /** How far the weights download has got, 0 to 1, while [installing]; null when unknown. */
     val installProgress: Float? = null,
     val agentStatus: String? = null,
+    val agentSteps: List<String> = emptyList(),
 )

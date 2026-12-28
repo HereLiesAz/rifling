@@ -29,15 +29,20 @@ LFM3 tool calling uses `<tool_call>`, `<function=...>` and `<parameter=...>` mar
 ## Initial allowlist
 
 1. `list_debuggable_apps`: read-only list of installed debuggable packages.
-2. `get_exported_report_summary`: read-only summary of the currently eligible exported diagnostic report.
-3. `propose_start_recording`: create an approval proposal for a debuggable package. It does not start recording.
-4. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
+2. `search_patch_catalog`: read-only search of native patch editors, patch-set-only features, planned capabilities and explicit exclusions. It cannot prepare or apply a patch.
+3. `inspect_debuggable_apk`: bounded PackageManager inventory for one installed debuggable package: version, SDK levels, requested permissions and declared activities/services/receivers/providers. Paths, metadata values and file contents are excluded.
+4. `get_recording_status`: read-only state of the current recorder, evidence counts and capture availability.
+5. `get_exported_report_summary`: read-only summary of the currently attached exported diagnostic report.
+6. `propose_start_recording`: create an approval proposal for a debuggable package. It does not start recording.
+7. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
+
+Tool activity is visible in the session UI as bounded call/result summaries. Raw report content, prompts, credentials and tool payloads are not written to the audit log. Agent start, completion, failure, cancellation, and tool start/completion are audited.
 
 No shell, arbitrary root, arbitrary filesystem access, network requests, APK installation, silent patching or direct destructive actions are exposed to the model. Additional tools require a typed handler, tests, policy review and UI disclosure.
 
 ## Execution budgets
 
-The agent loop will have a hard maximum number of model turns and tool calls, bounded tool output, an overall timeout, cancellation propagation and no retry loop on malformed calls. Tool errors are returned as bounded data; they do not expand permissions. Conversation state and credentials remain in memory only. Each attempted tool call, approval and execution outcome is audited without recording prompts, tokens or report contents.
+The agent loop has a hard maximum number of model turns and tool calls, bounded tool output, an overall timeout, cancellation propagation and no retry loop on malformed calls. Each tool completion produces a content-light progress summary for the UI; the model receives the real bounded handler result. Tool errors are returned as bounded data; they do not expand permissions. Conversation state and credentials remain in memory only. Each attempted tool call, approval and execution outcome is audited without recording prompts, tokens or report contents.
 
 ## Runtime tuning
 

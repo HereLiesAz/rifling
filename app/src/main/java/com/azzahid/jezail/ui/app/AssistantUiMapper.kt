@@ -80,6 +80,7 @@ internal data class AssistantFacts(
     val error: String?,
     val installProgress: Float? = null,
     val agentStatus: String? = null,
+    val agentSteps: List<String> = emptyList(),
 )
 
 internal object AssistantUiMapper {
@@ -102,6 +103,7 @@ internal object AssistantUiMapper {
             actionResult = f.actionResult,
             error = f.error,
             agentStatus = f.agentStatus,
+            agentSteps = f.agentSteps,
         )
     }
 

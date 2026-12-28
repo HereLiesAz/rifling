@@ -89,6 +89,15 @@ fun AssistantScreen(state: AssistantUiState, actions: AssistantActions, modifier
         if (ready) {
             item { AskCard(state, actions, prompt, { prompt = it }, endpoint, destinationOk, model) }
         }
+        if (state.agentSteps.isNotEmpty()) {
+            item {
+                RiflingCard {
+                    SectionHeader("Agent activity")
+                    state.agentSteps.forEach { Hint(it) }
+                    state.agentStatus?.let { Hint(it) }
+                }
+            }
+        }
         state.error?.let { item { Text(it, style = RiflingType.Body, color = RiflingPalette.Danger) } }
         state.reply?.let { reply ->
             item {

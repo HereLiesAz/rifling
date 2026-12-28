@@ -55,6 +55,32 @@ class AgentLoopTest {
         assertEquals(6, calls)
     }
 
+    @Test fun reportsBoundedToolResultSummariesToProgress() = runBlocking {
+        val progress = mutableListOf<AgentProgress>()
+        val outputs = ArrayDeque(listOf(
+            "<tool_call><function=list_debuggable_apps></function></tool_call>",
+            "Done.",
+        ))
+        AgentLoop.run("system", "request", AgentModel { outputs.removeFirst() },
+            AgentToolExecutor { """{"ok":true,"packages":["com.example.one","com.example.two"]}""" },
+            onProgress = progress::add)
+        val finished = progress.filterIsInstance<AgentProgress.ToolFinished>().single()
+        assertEquals("Returned 2 installed debuggable apps.", finished.resultSummary)
+    }
+
+    @Test fun reportsPatchCatalogSearchSummaryWithoutExposingRawPayload() = runBlocking {
+        val progress = mutableListOf<AgentProgress>()
+        val outputs = ArrayDeque(listOf(
+            "<tool_call><function=search_patch_catalog><parameter=query>manifest</parameter></function></tool_call>",
+            "Found the manifest editor.",
+        ))
+        AgentLoop.run("system", "find manifest editors", AgentModel { outputs.removeFirst() },
+            AgentToolExecutor { """{"ok":true,"capabilities":[{"id":"manifest.flags"},{"id":"manifest.sdk"}],"total_matches":2}""" },
+            onProgress = progress::add)
+        val finished = progress.filterIsInstance<AgentProgress.ToolFinished>().single()
+        assertEquals("Found 2 patch catalog capabilities.", finished.resultSummary)
+    }
+
     @Test fun toolFailuresAreReturnedAsDataNotMistakenForSuccess() = runBlocking {
         val outputs = ArrayDeque(listOf(
             "<tool_call><function=list_debuggable_apps></function></tool_call>",

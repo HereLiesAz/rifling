@@ -16,7 +16,7 @@ internal fun interface AgentToolExecutor {
 internal sealed interface AgentProgress {
     data class ModelTurn(val number: Int) : AgentProgress
     data class ToolStarted(val number: Int, val call: AgentToolCall) : AgentProgress
-    data class ToolFinished(val number: Int, val call: AgentToolCall) : AgentProgress
+    data class ToolFinished(val number: Int, val call: AgentToolCall, val resultSummary: String) : AgentProgress
 }
 
 /**
@@ -73,7 +73,7 @@ internal object AgentLoop {
                         require(messages.sumOf { it.role.length + it.content.length } <= MAX_TRANSCRIPT_CHARS) {
                             "Agent transcript exceeds limit"
                         }
-                        onProgress(AgentProgress.ToolFinished(toolCount, call))
+                        onProgress(AgentProgress.ToolFinished(toolCount, call, AgentToolRegistry.progressSummary(call, bounded)))
                     }
                 }
             }

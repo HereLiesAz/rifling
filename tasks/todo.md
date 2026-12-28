@@ -623,14 +623,29 @@ Decision: retain Liquid AI LFM3-1.7B and select an **abliterated** checkpoint. T
 
 Implementation sequence:
 - [x] Record the agent architecture and trust boundaries; define the first bounded tool catalog and strict LFM3 tool-call parser.
-- [ ] Make native inference accept role-aware multi-turn conversations and format LFM3 tool catalogs and tool responses correctly.
+- [x] Make native inference accept role-aware multi-turn conversations and format LFM3 tool catalogs and tool responses correctly. Kotlin preserves system/user/assistant/tool roles; JNI emits LFM3 `<tool_response>` blocks and escapes untrusted content.
 - [x] Add a bounded agent loop with cancellation, step and output budgets; tool results must come from Kotlin handlers, never model claims.
-- [ ] Connect read-only APK and diagnostic tools first; keep device-changing actions as approval proposals using existing one-shot ActionApprovals.
-- [ ] Add UI progress, tool-call/result visibility, cancellation and audit events without persisting prompts, credentials or conversation content.
-- [ ] Add regression coverage for parser attacks, unknown tools, loop budgets, cancellation and tool-result provenance.
+- [x] Connect read-only APK and diagnostic tools: bounded installed debuggable APK metadata inventory, current recording status, patch catalog search and attached exported-report summary. Device-changing actions remain approval proposals using existing one-shot ActionApprovals.
+- [x] Add UI progress, bounded tool-call/result summaries, cancellation and audit events without persisting prompts, credentials or conversation content.
+- [x] Add regression coverage for parser attacks, unknown tools, loop budgets, cancellation, tool-result provenance and safe APK metadata projection.
 - [ ] Verify full JVM tests, lint, debug/release builds and instrumentation compilation through GitHub CI.
 - [ ] Benchmark abliterated Q4_K_M candidates on physical Android devices for tool-call accuracy, task completion, latency, peak memory, thermal behavior and refusal behavior before declaring a production default.
 
 ### Results review
 
 The first foundation change defines four allowlisted tools: list debuggable targets, read an explicitly attached report summary, and create approval-gated proposals for recording or installed-APK analysis. It does not grant shell, arbitrary root, network, file-write or direct destructive operations. CI caught and drove fixes for the parser-test JSON import, role-aware assistant callsite, the required UI callback, and a JUnit 4 coroutine test returning a non-Unit value. Full CI verification remains pending. Android test compilation caught the new required agent callback missing from the direct AssistantActions constructor in ScreensTest; that callsite is updated. The JUnit 4 coroutine test returning a non-Unit value is also corrected. API 24/34 instrumentation exposed a BridgeScreenTest helper assuming a matched text node always owns the custom accessibility action; the helper now locates the node by action label. The model candidate is a research selection, not yet device-validated.
+
+
+## On-device agent read-only tool expansion (2026-12-28)
+
+- [x] Add bounded installed-debuggable-APK inspection: version, SDK levels, requested permissions and declared components only; no paths, arbitrary files or non-debuggable packages.
+- [x] Add current recording/evidence status as a read-only tool.
+- [x] Show bounded tool call/result summaries in the assistant UI while keeping raw tool payloads out of the audit log.
+- [x] Audit agent start, completion, failure, cancellation and per-tool start/completion without storing prompts, credentials or report content.
+- [x] Add parser, progress-summary and APK-projection regression tests.
+- [ ] Verify JVM tests, lint, debug/release builds and instrumentation compilation through GitHub CI.
+- [ ] Validate the new PackageManager inventory and agent UX on physical Android devices.
+
+### Results review
+
+The agent can now inspect a selected installed debuggable APK's package metadata and declared components, read the current recording state, and consume an explicitly attached exported report. Read-only APK output is projected to a fixed schema and capped per collection; it never exposes source paths or arbitrary metadata. Tool progress shows which operation ran and a content-light result summary. Audit records contain operation labels/status only, not prompts or payloads. CI and device validation remain pending.

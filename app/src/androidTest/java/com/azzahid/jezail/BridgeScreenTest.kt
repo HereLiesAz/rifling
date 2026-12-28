@@ -105,11 +105,11 @@ class BridgeScreenTest {
      */
     private fun confirmHold(text: String, actionLabel: String) {
         val matcher = SemanticsMatcher("has custom action '$actionLabel'") { candidate ->
-            candidate.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == actionLabel }
+            runCatching { candidate.config[SemanticsActions.CustomActions] }.getOrElse { emptyList() }.any { it.label == actionLabel }
         }
         val actionNode = compose.onAllNodes(matcher).fetchSemanticsNodes().firstOrNull()
             ?: error("No accessibility action '$actionLabel' found for hold '$text'")
-        val action = actionNode.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        val action = runCatching { actionNode.config[SemanticsActions.CustomActions] }.getOrElse { emptyList() }
             .first { it.label == actionLabel }
         compose.runOnUiThread { action.action() }
     }

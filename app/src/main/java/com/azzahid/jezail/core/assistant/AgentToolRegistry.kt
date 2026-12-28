@@ -6,6 +6,9 @@ import kotlinx.serialization.json.*
 internal sealed interface AgentToolCall {
     data object ListDebuggableApps : AgentToolCall
     data object GetExportedReportSummary : AgentToolCall
+    data class SearchPatchCatalog(val query: String) : AgentToolCall
+    data object GetRecordingStatus : AgentToolCall
+    data class InspectDebuggableApk(val packageName: String) : AgentToolCall
     data class ProposeStartRecording(val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean) : AgentToolCall
     data class ProposeAnalyzeInstalledApks(val packageName: String) : AgentToolCall
 }
@@ -30,6 +33,9 @@ internal object AgentToolRegistry {
     private val definitions = listOf(
         definition("list_debuggable_apps", "List installed debuggable applications.", emptyMap()),
         definition("get_exported_report_summary", "Read the exported diagnostic report summary only when the operator has attached that evidence.", emptyMap()),
+        definition("search_patch_catalog", "Search the Rifling patch catalog and return implemented native editors, patch-set-only operations, planned features and explicit exclusions. This tool only reads the catalog; it does not prepare or apply patches.", mapOf("query" to stringProperty(120)), listOf("query")),
+        definition("get_recording_status", "Read the current Rifling recording and evidence status.", emptyMap()),
+        definition("inspect_debuggable_apk", "Read installed APK package metadata, requested permissions and declared components for an installed debuggable app.", mapOf("package_name" to stringProperty()), listOf("package_name")),
         definition("propose_start_recording", "Propose recording a debuggable package. User approval is required; this does not start recording.",
             mapOf("package_name" to stringProperty(), "capture_ui" to booleanProperty(), "capture_logcat" to booleanProperty()),
             listOf("package_name", "capture_ui", "capture_logcat")),
@@ -45,7 +51,7 @@ internal object AgentToolRegistry {
 
     fun systemPrompt(): String =
         "You are Rifling's on-device Android diagnostic agent. Use the listed tools to inspect installed debuggable apps " +
-            "and an exported diagnostic report only if the operator attached it. Use only tool results as facts. Never claim a tool succeeded without its result. " +
+            "and an exported diagnostic report only if the operator attached it. Read current recording status, inspect APK metadata only for installed debuggable apps, and search patch capabilities without preparing or applying changes. Search the patch catalog to distinguish available editors from planned or restricted features; catalog search never applies a patch. Use only tool results as facts. Never claim a tool succeeded without its result. " +
             "Device-changing actions are proposals only and always require explicit operator approval. If a tool is unavailable or " +
             "returns an error, explain that limitation. Do not invent package names, evidence or results.\n\n" + promptBlock()
 
@@ -92,6 +98,9 @@ internal object AgentToolRegistry {
         return when (function.groupValues[1]) {
             "list_debuggable_apps" -> { exact(); AgentToolCall.ListDebuggableApps }
             "get_exported_report_summary" -> { exact(); AgentToolCall.GetExportedReportSummary }
+            "search_patch_catalog" -> { exact("query"); AgentToolCall.SearchPatchCatalog(args["query"]?.takeIf { it.length <= 120 } ?: throw IllegalArgumentException("Invalid catalog query")) }
+            "get_recording_status" -> { exact(); AgentToolCall.GetRecordingStatus }
+            "inspect_debuggable_apk" -> { exact("package_name"); AgentToolCall.InspectDebuggableApk(packageName()) }
             "propose_start_recording" -> {
                 exact("package_name", "capture_ui", "capture_logcat")
                 AgentToolCall.ProposeStartRecording(packageName(), flag("capture_ui"), flag("capture_logcat"))
@@ -114,6 +123,42 @@ internal object AgentToolRegistry {
         return withoutThinking.replace("</think>", "").trim().take(32768)
     }
 
+    /** Content-light UI summary; raw tool payloads remain in the model transcript only. */
+    fun progressSummary(call: AgentToolCall, result: String): String {
+        val value = runCatching { Json.parseToJsonElement(result).jsonObject }.getOrNull()
+            ?: return "Tool returned a non-structured result."
+        val ok = value["ok"]?.jsonPrimitive?.booleanOrNull == true
+        if (!ok) return "Tool did not complete: " + (value["error"]?.jsonPrimitive?.contentOrNull ?: "unavailable") + "."
+        return when (call) {
+            AgentToolCall.ListDebuggableApps -> {
+                val count = (value["packages"] as? JsonArray)?.size ?: 0
+                "Returned " + count + " installed debuggable apps."
+            }
+            AgentToolCall.GetExportedReportSummary -> "Returned the attached exported diagnostic report summary."
+            is AgentToolCall.SearchPatchCatalog -> {
+                val shown = (value["capabilities"] as? JsonArray)?.size ?: 0
+                val total = value["total_matches"]?.jsonPrimitive?.intOrNull ?: shown
+                if (value["truncated"]?.jsonPrimitive?.booleanOrNull == true) {
+                    "Returned the first " + shown + " of " + total + " matching patch catalog capabilities."
+                } else {
+                    "Found " + total + " patch catalog capabilities."
+                }
+            }
+            AgentToolCall.GetRecordingStatus -> {
+                val recording = value["recording"]?.jsonObject
+                val status = recording?.get("state")?.jsonPrimitive?.contentOrNull ?: "unknown"
+                val samples = recording?.get("samples")?.jsonPrimitive?.intOrNull ?: 0
+                "Recording state: " + status + "; " + samples + " process samples."
+            }
+            is AgentToolCall.InspectDebuggableApk -> {
+                val apk = value["apk"]?.jsonObject
+                val permissions = (apk?.get("requested_permissions") as? JsonArray)?.size ?: 0
+                val components = listOf("activities", "services", "receivers", "providers").sumOf { (apk?.get(it) as? JsonArray)?.size ?: 0 }
+                "Inspected " + (apk?.get("package_name")?.jsonPrimitive?.contentOrNull ?: call.packageName) + ": " + permissions + " permissions and " + components + " declared components."
+            }
+            is AgentToolCall.ProposeStartRecording, is AgentToolCall.ProposeAnalyzeInstalledApks -> "Created an approval proposal; waiting for operator approval."
+        }
+    }
     private fun definition(name: String, description: String, properties: Map<String, JsonElement>,
         required: List<String> = emptyList()) = buildJsonObject {
         put("type", "function")
@@ -126,6 +171,6 @@ internal object AgentToolRegistry {
             })
         })
     }
-    private fun stringProperty() = buildJsonObject { put("type", "string"); put("maxLength", 255) }
+    private fun stringProperty(maxLength: Int = 255) = buildJsonObject { put("type", "string"); put("maxLength", maxLength) }
     private fun booleanProperty() = buildJsonObject { put("type", "boolean") }
 }

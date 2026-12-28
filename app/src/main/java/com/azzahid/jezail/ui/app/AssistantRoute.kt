@@ -165,4 +165,5 @@ private fun AssistantState.toFacts(canAttachEvidence: Boolean) = AssistantFacts(
     actionResult = actionResult,
     error = error,
     agentStatus = agentStatus,
+    agentSteps = agentSteps,
 )

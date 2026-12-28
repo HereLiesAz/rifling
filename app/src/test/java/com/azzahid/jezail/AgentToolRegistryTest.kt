@@ -12,7 +12,7 @@ class AgentToolRegistryTest {
         val names = AgentToolRegistry.promptDefinitions().map {
             it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
         }
-        assertEquals(listOf("list_debuggable_apps", "get_exported_report_summary",
+        assertEquals(listOf("list_debuggable_apps", "get_exported_report_summary", "search_patch_catalog", "get_recording_status", "inspect_debuggable_apk",
             "propose_start_recording", "propose_analyze_installed_apks"), names)
         assertFalse(AgentToolRegistry.promptBlock().contains("shell"))
         assertFalse(AgentToolRegistry.promptBlock().contains("root"))
@@ -50,6 +50,21 @@ class AgentToolRegistryTest {
             "<parameter=package_name>com.example.app</parameter></function></tool_call>"
         assertEquals(AgentTurn.Tools(listOf(AgentToolCall.ProposeAnalyzeInstalledApks("com.example.app")), ""),
             AgentToolRegistry.parseTurn(analysis))
+    }
+
+    @Test fun parsesReadOnlyPatchCatalogSearch() {
+        assertEquals(AgentTurn.Tools(listOf(AgentToolCall.SearchPatchCatalog("manifest")), ""),
+            AgentToolRegistry.parseTurn("<tool_call><function=search_patch_catalog><parameter=query>manifest</parameter></function></tool_call>"))
+        val oversized = "<tool_call><function=search_patch_catalog><parameter=query>" +
+            "x".repeat(121) + "</parameter></function></tool_call>"
+        assertThrows(IllegalArgumentException::class.java) { AgentToolRegistry.parseTurn(oversized) }
+    }
+
+    @Test fun parsesReadOnlyRecordingAndApkInspectionCalls() {
+        assertEquals(AgentTurn.Tools(listOf(AgentToolCall.GetRecordingStatus), ""),
+            AgentToolRegistry.parseTurn("<tool_call><function=get_recording_status></function></tool_call>"))
+        assertEquals(AgentTurn.Tools(listOf(AgentToolCall.InspectDebuggableApk("com.example.app")), ""),
+            AgentToolRegistry.parseTurn("<tool_call><function=inspect_debuggable_apk><parameter=package_name>com.example.app</parameter></function></tool_call>"))
     }
 
     @Test fun rejectsUnknownToolsExtraArgumentsAndMalformedEnvelopes() {

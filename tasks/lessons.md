@@ -186,4 +186,9 @@ Patterns that cost time once. Review at session start.
 
 
 ## Compose accessibility action assertions
-- Do not assume the first node matching a label also owns its custom accessibility action. Semantics merging can differ across Android API levels. Find the semantics node by the action key/label itself, use `getOrNull`, and assert that the action exists.
+- Do not assume the first node matching a label also owns its custom accessibility action. Semantics merging can differ across Android API levels. Find the semantics node by the action key/label itself. `SemanticsConfiguration` does not expose `getOrNull`; use `runCatching { config[key] }.getOrElse { emptyList() }` to handle nodes without that key, then assert the action exists.
+
+
+## On-device agent tool result visibility
+- Keep the full bounded tool result in the model transcript, but send only a content-light, typed summary to UI progress and audit events. Never persist raw report rows, prompt text, tokens or arbitrary PackageManager metadata in audit logs.
+- Project PackageManager's broad PackageInfo JSON onto an explicit allowlist before it enters model context; exclude source paths, signatures, metadata values and unbounded component lists.
