@@ -26,6 +26,7 @@ import com.azzahid.jezail.core.assistant.PreviewBuilder
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.assistant.AzphaltModel
 import com.azzahid.jezail.core.assistant.AzphaltModelReader
+import com.azzahid.jezail.core.assistant.AzphaltRepository
 import com.azzahid.jezail.core.assistant.LocalModelStore
 import com.azzahid.jezail.core.assistant.LocalInference
 import com.azzahid.jezail.features.managers.MyPackageManager
@@ -77,6 +78,8 @@ internal data class AssistantState(
     val notice: AssistantNotice? = null,
     val agentStatus: String? = null,
     val agentSteps: List<String> = emptyList(),
+    val modelPackages: List<AzphaltRepository.ModelPackage> = emptyList(),
+    val loadingCatalog: Boolean = false,
 )
 
 /** Native assistant with explicit store selection and one user-initiated text request at a time. */
@@ -111,33 +114,47 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         _state.update { if (it.notice?.seq == seq) it.copy(notice = null) else it }
     }
 
-    /** Azphalt Store could not be opened: say so, on the screen and in the notice slot. */
-    fun storeUnavailable() {
-        _state.update { it.copy(error = AssistantFailureText.STORE_MISSING, notice = notice(UiMessage.Kind.Attention, AssistantFailureText.STORE_MISSING)) }
-    }
-
-    /** Accept the granted content URI only, and never run any setup script from the package. */
-    fun acquire(uri: Uri?, id: String?, version: String?, entitlement: String?) {
+    /** Load the host-scoped model catalog directly from Azphalt's Repository API. */
+    fun loadCatalog() {
         if (_state.value.busy) return
-        _state.value = AssistantState(busy = true)
+        _state.update { it.copy(busy = true, loadingCatalog = true, error = null, modelPackages = emptyList()) }
         operation = viewModelScope.launch {
             try {
-                require(uri?.scheme == "content")
-                require(entitlement.isNullOrEmpty()) { "Paid model entitlement verification is not implemented" }
-                val model = withContext(Dispatchers.IO) {
-                    checkNotNull(getApplication<Application>().contentResolver.openInputStream(requireNotNull(uri))).use {
-                        AzphaltModelReader.read(it, id, version)
-                    }
+                val packages = AzphaltRepository.listModels()
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        loadingCatalog = false,
+                        modelPackages = packages,
+                        error = if (packages.isEmpty()) "Azphalt has no free compatible LFM3 model packages for Rifling right now." else null,
+                    )
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val text = "Could not load Azphalt's model catalog: ${e.message?.take(180) ?: "network error"}"
+                _state.update { it.copy(busy = false, loadingCatalog = false, error = text, notice = notice(UiMessage.Kind.Problem, text)) }
+            }
+        }
+    }
+
+    /** Download the selected package, verify its repository digest, then verify its signed AZP manifest. */
+    fun acquire(id: String, version: String) {
+        if (_state.value.busy) return
+        val selected = _state.value.modelPackages.firstOrNull { it.id == id && it.version == version } ?: return
+        _state.value = _state.value.copy(busy = true, error = null)
+        operation = viewModelScope.launch {
+            try {
+                val model = AzphaltRepository.acquire(selected)
                 val ready = model.local?.let { LocalModelStore.verified(getApplication(), it) != null } ?: false
                 _state.value = AssistantState(model = model, localReady = ready)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val text = AssistantFailureText.acquire(e)
-                _state.value = AssistantState(error = text, notice = notice(UiMessage.Kind.Problem, text))
+                _state.value = _state.value.copy(error = text, notice = notice(UiMessage.Kind.Problem, text))
             } finally {
-                _state.value = _state.value.copy(busy = false)
+                _state.update { it.copy(busy = false) }
             }
         }
     }
