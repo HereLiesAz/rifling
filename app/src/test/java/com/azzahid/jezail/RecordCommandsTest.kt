@@ -60,6 +60,15 @@ class RecordCommandsTest {
         )
     }
 
+    @Test fun `live Simpleperf is root gated and explicitly passed into the start plan`() {
+        val refused = RecordCommands.planStart(apps, "debug.app", false, false, true, false, captureSimpleperf = true) as StartPlan.Refuse
+        assertTrue(refused.notice.text.contains("needs root"))
+        assertEquals(StartPlan.Start("debug.app", false, false, captureSimpleperf = true),
+            RecordCommands.planStart(apps, "debug.app", false, false, true, true, captureSimpleperf = true))
+        assertEquals(StartPlan.Start("debug.app", false, false),
+            RecordCommands.planStart(apps, "debug.app", false, false, true, true))
+    }
+
     @Test fun `an opt-in that cannot work is not passed on, so what is recorded is what the switches showed`() {
         assertEquals(StartPlan.Start("debug.app", captureUi = false, captureLogcat = true), start("debug.app", true, true, accessibility = false))
         assertEquals(StartPlan.Start("debug.app", captureUi = true, captureLogcat = false), start("debug.app", true, true, root = false))

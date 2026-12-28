@@ -12,6 +12,7 @@ import com.azzahid.jezail.ui.model.UiMessage
 sealed interface StartPlan {
     data class Start(
         val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean, val captureCalls: CaptureConfig? = null,
+        val captureSimpleperf: Boolean = false,
     ) : StartPlan
     data class Refuse(val notice: RecordNotice) : StartPlan
 }
@@ -59,6 +60,7 @@ object RecordCommands {
         callTargets: String = "",
         callNetwork: Boolean = true,
         injectorReady: Boolean = false,
+        captureSimpleperf: Boolean = false,
     ): StartPlan {
         if (selectedPackage == null) return StartPlan.Refuse(attention("Choose an app to record first."))
         val target = apps.firstOrNull { it.app.packageName == selectedPackage }
@@ -72,6 +74,7 @@ object RecordCommands {
                 )
             )
         }
+        if (captureSimpleperf && !rootGranted) return StartPlan.Refuse(attention("Live Simpleperf profiling needs root. Grant root to Rifling, then switch this on."))
         val calls = if (captureCalls && rootGranted) callConfig(callTargets, callNetwork) else null
         if (calls != null) {
             calls.problem()?.let { return StartPlan.Refuse(attention(it)) }
@@ -82,6 +85,7 @@ object RecordCommands {
             captureUi && target.buildKind == DiagnosticBuildKind.DEBUGGABLE && accessibilityConnected,
             captureLogcat && rootGranted,
             calls,
+            captureSimpleperf && rootGranted,
         )
     }
 

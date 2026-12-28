@@ -82,6 +82,7 @@ data class RecordActions(
     /** Remove the comparison APK, keeping the baseline. */
     val onClearComparison: () -> Unit = {},
     val onToggleCalls: (Boolean) -> Unit = {},
+    val onToggleSimpleperf: (Boolean) -> Unit = {},
     val onSetCallTargets: (String) -> Unit = {},
     val onToggleCallNetwork: (Boolean) -> Unit = {},
     val onInstallInjector: () -> Unit = {},
@@ -223,6 +224,13 @@ private fun OptionsCard(state: RecordUiState, selected: AppRowUi?, actions: Reco
             actions.onOpenAccessibilitySettings,
         )
         CallCaptureOptions(o, actions)
+        SwitchRow(
+            title = "Live CPU profile (Simpleperf)",
+            hint = if (o.rootGranted) "Captures a 10-second CPU profile of the app's main process. Temporary files are deleted."
+                else "Needs root. Root is not available.",
+            checked = o.simpleperf,
+            onCheckedChange = actions.onToggleSimpleperf,
+        )
     }
 }
 

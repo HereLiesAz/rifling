@@ -72,6 +72,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     val captureUi: StateFlow<Boolean> = saved.getStateFlow(KEY_UI, false)
     /** Call capture (Frida, on the device) for the next recording. Like the other opt-ins it applies to one recording. */
     val captureCalls: StateFlow<Boolean> = saved.getStateFlow(KEY_CALLS, false)
+    /** Live Simpleperf CPU profiling for the next recording; explicit opt-in, off by default. */
+    val captureSimpleperf: StateFlow<Boolean> = saved.getStateFlow(KEY_SIMPLEPERF, false)
     /** What to trace: Java classes or class!method, comma separated. Kept between recordings. */
     val callTargets: StateFlow<String> = saved.getStateFlow(KEY_CALL_TARGETS, "")
     val callNetwork: StateFlow<Boolean> = saved.getStateFlow(KEY_CALL_NETWORK, true)
@@ -111,7 +113,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
     )
     private data class Choices(
         val selected: String?, val logcat: Boolean, val ui: Boolean, val dismissed: String?, val exportedName: String?,
-        val calls: Boolean = false, val callTargets: String = "", val callNetwork: Boolean = true, val injector: InjectorUi = InjectorUi.Unknown,
+        val calls: Boolean = false, val simpleperf: Boolean = false, val callTargets: String = "", val callNetwork: Boolean = true, val injector: InjectorUi = InjectorUi.Unknown,
         val injectorTask: Pair<String, Float>? = null,
     )
     private data class CallChoices(
@@ -128,9 +130,9 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         ) { content, baseline -> content.copy(comparisonBaseline = baseline) },
         combine(
             combine(selectedPackage, captureLogcat, captureUi, dismissedKey, exportedName) { a, b, c, d, e -> Choices(a, b, c, d, e) },
-            combine(captureCalls, callTargets, callNetwork, injector, injectorTask) { a, b, c, d, e -> CallChoices(a, b, c, d, e) },
+            combine(captureCalls, captureSimpleperf, callTargets, callNetwork, injector, injectorTask) { a, b, c, d, e, f -> CallChoices(a, b, c, d, e, f) },
         ) { base, calls ->
-            base.copy(calls = calls.on, callTargets = calls.targets, callNetwork = calls.network, injector = calls.injector, injectorTask = calls.task)
+            base.copy(calls = calls.on, simpleperf = calls.simpleperf, callTargets = calls.targets, callNetwork = calls.network, injector = calls.injector, injectorTask = calls.task)
         },
     ) { busy, ex, im, content, choices ->
         RecordInputs(
@@ -156,6 +158,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             captureLogcat = choices.logcat,
             captureUi = choices.ui,
             captureCalls = choices.calls,
+            captureSimpleperf = choices.simpleperf,
             callTargets = choices.callTargets,
             callNetwork = choices.callNetwork,
             injector = choices.injector,
@@ -206,6 +209,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         captureLogcat = captureLogcat.value,
         captureUi = captureUi.value,
         captureCalls = captureCalls.value,
+        captureSimpleperf = captureSimpleperf.value,
         callTargets = callTargets.value,
         callNetwork = callNetwork.value,
         injector = injector.value,
@@ -244,6 +248,14 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         refreshRoot()
         when (val plan = RecordCommands.planLogcat(on, rootNow())) {
             is TogglePlan.Apply -> { local.value = null; saved[KEY_LOGCAT] = plan.value }
+            is TogglePlan.Refuse -> local.value = plan.notice
+        }
+    }
+
+    fun setSimpleperf(on: Boolean) {
+        refreshRoot()
+        when (val plan = RecordCommands.planCalls(on, rootNow())) {
+            is TogglePlan.Apply -> { local.value = null; saved[KEY_SIMPLEPERF] = plan.value }
             is TogglePlan.Refuse -> local.value = plan.notice
         }
     }
@@ -311,14 +323,16 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             accessibilityConnected = recorder.accessibilityConnected.value, rootGranted = rootNow(),
             captureCalls = captureCalls.value, callTargets = callTargets.value, callNetwork = callNetwork.value,
             injectorReady = injector.value == InjectorUi.Ready,
+            captureSimpleperf = captureSimpleperf.value,
         )) {
             is StartPlan.Refuse -> local.value = plan.notice
             is StartPlan.Start -> {
-                recorder.start(plan.packageName, plan.captureUi, plan.captureLogcat, plan.captureCalls)
+                recorder.start(plan.packageName, plan.captureUi, plan.captureLogcat, plan.captureCalls, plan.captureSimpleperf)
                 if (recorder.starting.value) {
                     saved[KEY_UI] = false
                     saved[KEY_LOGCAT] = false
                     saved[KEY_CALLS] = false
+                    saved[KEY_SIMPLEPERF] = false
                 }
             }
         }
@@ -440,6 +454,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         const val KEY_LOGCAT = "record.captureLogcat"
         const val KEY_UI = "record.captureUi"
         const val KEY_CALLS = "record.captureCalls"
+        const val KEY_SIMPLEPERF = "record.captureSimpleperf"
         const val KEY_CALL_TARGETS = "record.callTargets"
         const val KEY_CALL_NETWORK = "record.callNetwork"
         const val KEY_DISMISSED = "record.dismissedKey"

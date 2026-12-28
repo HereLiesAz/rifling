@@ -56,6 +56,7 @@ data class RecordOptionsUi(
     val rootGranted: Boolean,
     val selectedIsDebuggable: Boolean,
     val calls: CallOptionsUi = CallOptionsUi(),
+    val simpleperf: Boolean = false,
 )
 
 data class RecordingUi(

@@ -70,6 +70,7 @@ fun RecordRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         onToggleLogcat = model::setLogcat,
         onToggleUiEvents = model::setUiEvents,
         onToggleCalls = model::setCalls,
+        onToggleSimpleperf = model::setSimpleperf,
         onSetCallTargets = model::setCallTargets,
         onToggleCallNetwork = model::setCallNetwork,
         onInstallInjector = model::installInjector,
