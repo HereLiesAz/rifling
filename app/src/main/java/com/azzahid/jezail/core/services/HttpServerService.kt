@@ -28,6 +28,9 @@ import com.azzahid.jezail.features.managers.AuthManager
 import com.azzahid.jezail.features.managers.FridaManager
 import kotlinx.coroutines.flow.StateFlow
 
+internal fun stopFridaForServerShutdown(stop: () -> Boolean = FridaManager::stop): Thread =
+    FridaManager.stopInBackground(stop)
+
 class HttpServerService : Service() {
 
     companion object {
@@ -123,7 +126,7 @@ class HttpServerService : Service() {
 
     /** The Frida server has no authentication of its own: it must not outlive the server that gates it. */
     private fun stopFridaOffMainThread() {
-        FridaManager.stopInBackground()
+        stopFridaForServerShutdown()
     }
 
     private fun stopHttpServer() {

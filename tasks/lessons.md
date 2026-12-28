@@ -214,3 +214,9 @@ Patterns that cost time once. Review at session start.
 
 ## Compose custom accessibility actions
 - Custom actions on HoldAction controls may live only in the unmerged semantics tree. Query the action matcher with useUnmergedTree=true; the merged tree can hide the node even though the action is available to accessibility services.
+
+
+## Frida server integration coverage
+- Exercise security-sensitive Frida actions through the production Ktor route tree and `AuthPlugin`, not a copied route or a manager-only unit test.
+- For integrity regressions, assert both the HTTP refusal and the absence of every process-launch command; a status code alone does not prove the binary was never executed.
+- Keep server-shutdown Frida termination on a worker thread and test the exact helper called by both explicit stop and service destruction.
