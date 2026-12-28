@@ -600,3 +600,12 @@ PR #60 CI reduced the lifecycle failures from six to two. The two remaining fail
 ### Results review
 
 The lifecycle unit tests now compile and pass in the supplied run. The build proceeds to Android instrumentation compilation, where two stale `PatchActions` test lambdas fail against the current four-parameter `onBuild` API. The test fixtures now match the API; CI verification is pending.
+
+
+## Follow-up: second stale patch callback fixture (2026-12-28)
+- [x] Correct the remaining `PatchActions` fixture in `patchShowsTheSigningFieldsOnlyOnceAKeystoreIsChosen`; it also supplied a zero-argument `onBuild` lambda.
+- [ ] Verify the complete Android CI run on the follow-up PR; update this result after CI.
+
+### Results review
+
+The first follow-up changed the blocked-build fixture but missed the signing-fields fixture. Main CI identified the remaining zero-argument callback at `ScreensTest.kt:143`. Both `PatchActions` fixtures now accept the four callback parameters. Verification is pending.
