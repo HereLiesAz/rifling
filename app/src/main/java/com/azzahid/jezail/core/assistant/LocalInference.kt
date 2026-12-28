@@ -54,7 +54,7 @@ internal object LocalInference {
     }
 
     suspend fun complete(context: Context, model: AzphaltModel, prompt: String, preview: String?): String =
-        completeMessages(context, model, AssistantChatClient.localMessages(model, prompt, preview).toList())
+        completeEncoded(context, model, AssistantChatClient.localMessages(model, prompt, preview).toList())
 
     /** Run one local model turn over a role-aware conversation, including prior assistant tool calls and tool results. */
     suspend fun completeMessages(context: Context, model: AzphaltModel, messages: List<AgentMessage>): String =

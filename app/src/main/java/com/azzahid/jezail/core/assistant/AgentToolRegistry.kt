@@ -38,7 +38,10 @@ internal object AgentToolRegistry {
     )
 
     fun promptDefinitions(): JsonArray = JsonArray(definitions)
-    fun promptBlock(): String = "<tools>\n" + definitions.joinToString("\n") + "\n</tools>"
+
+    /** LFM3's template unwraps each function schema inside <tools>; do not emit the OpenAI type/function wrapper. */
+    fun promptBlock(): String = "<tools>\n" +
+        definitions.joinToString("\n") { it["function"]!!.jsonObject.toString() } + "\n</tools>"
 
     fun systemPrompt(): String =
         "You are Rifling's on-device Android diagnostic agent. Use the listed tools to inspect installed debuggable apps " +

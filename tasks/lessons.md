@@ -167,3 +167,11 @@ Patterns that cost time once. Review at session start.
 
 ## StateFlow update transforms must stay pure
 - Never perform audit writes, I/O, analytics, or other side effects inside `MutableStateFlow.update { }`. Its transform may be evaluated more than once under contention. Compute/record side effects outside the lambda, then use a pure state-copy transform.
+
+
+## LFM3 tool schema rendering
+- The LFM3 chat template unwraps OpenAI-style `{type:function,function:{...}}` entries before placing schemas inside `<tools>`. When constructing the prompt manually, emit the inner function schema only (one JSON object per line), and test the exact rendered prompt rather than only the source schema array.
+
+
+## Keep overloaded inference call sites type-aligned
+- When adding a role-aware overload, update the existing assistant path to call the encoded-message boundary directly. Do not pass its `List<String>` to the agent-only `List<AgentMessage>` API; compile the ordinary assistant path as well as the new agent path.

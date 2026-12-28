@@ -18,6 +18,10 @@ class AgentToolRegistryTest {
         assertFalse(AgentToolRegistry.promptBlock().contains("root"))
         assertTrue(AgentToolRegistry.promptBlock().startsWith("<tools>\n"))
         assertTrue(AgentToolRegistry.promptBlock().endsWith("\n</tools>"))
+        val schemaLines = AgentToolRegistry.promptBlock().removePrefix("<tools>\n")
+            .removeSuffix("\n</tools>").lines()
+        val firstSchema = Json.parseToJsonElement(schemaLines.first()).jsonObject
+        assertEquals(setOf("name", "description", "parameters"), firstSchema.keys)
     }
 
     @Test fun stripsPrivateThinkingFromFinalAnswersAndToolCommentary() {
