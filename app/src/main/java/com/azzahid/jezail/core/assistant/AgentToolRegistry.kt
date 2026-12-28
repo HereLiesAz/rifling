@@ -40,6 +40,12 @@ internal object AgentToolRegistry {
     fun promptDefinitions(): JsonArray = JsonArray(definitions)
     fun promptBlock(): String = "<tools>\n" + definitions.joinToString("\n") + "\n</tools>"
 
+    fun systemPrompt(): String =
+        "You are Rifling's on-device Android diagnostic agent. Use the listed tools to inspect installed debuggable apps " +
+            "and eligible exported diagnostic reports. Use only tool results as facts. Never claim a tool succeeded without its result. " +
+            "Device-changing actions are proposals only and always require explicit operator approval. If a tool is unavailable or " +
+            "returns an error, explain that limitation. Do not invent package names, evidence or results.\n\n" + promptBlock()
+
     /** Parse LFM3's documented XML-like format. Any malformed or unknown call fails closed. */
     fun parseTurn(output: String): AgentTurn {
         require(output.length <= 32768) { "Agent output exceeds limit" }
