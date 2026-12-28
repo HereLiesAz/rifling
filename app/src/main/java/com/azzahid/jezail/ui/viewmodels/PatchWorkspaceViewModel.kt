@@ -1,6 +1,7 @@
 package com.azzahid.jezail.ui.viewmodels
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -43,6 +44,7 @@ import com.azzahid.jezail.ui.app.PatchNotice
 import com.azzahid.jezail.ui.app.PatchResultStore
 import com.azzahid.jezail.ui.app.PatchWorkspaceState
 import com.azzahid.jezail.ui.model.PatchSetUi
+import com.azzahid.jezail.ui.model.ManifestDefaults
 import com.azzahid.jezail.ui.model.ManifestComponentUi
 import com.azzahid.jezail.ui.model.ResourceValueUi
 import com.azzahid.jezail.ui.model.ResourceDensityFamilyUi
@@ -260,10 +262,38 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
         discardBuild()
         val label = if (merged.merged) "${names.first()} (${merged.summary()})" else names.first()
         val discovery = runCatching { FridaGadgetPatcher.discoverCandidates(target) }
+        val manifestDefaults = runCatching {
+            val packageInfo = getApplication<Application>().packageManager
+                .getPackageArchiveInfo(target.absolutePath, android.content.pm.PackageManager.GET_META_DATA)
+                ?: return@runCatching null
+            val appInfo = packageInfo.applicationInfo ?: return@runCatching null
+            appInfo.sourceDir = target.absolutePath
+            appInfo.publicSourceDir = target.absolutePath
+            val metadata = appInfo.metaData?.keySet().orEmpty().mapNotNull { key ->
+                (appInfo.metaData?.get(key) as? String)?.let { key to it }
+            }.toMap()
+            val flags = buildMap {
+                put("debuggable", appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+                put("allowBackup", appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
+                put("testOnly", appInfo.flags and ApplicationInfo.FLAG_TEST_ONLY != 0)
+                put("usesCleartextTraffic", appInfo.usesCleartextTraffic)
+            }
+            ManifestDefaults(
+                applicationLabel = appInfo.loadLabel(getApplication<Application>().packageManager).toString(),
+                versionName = packageInfo.versionName,
+                versionCode = packageInfo.versionCode.toString(),
+                minSdkVersion = appInfo.minSdkVersion.takeIf { it > 0 }?.toString(),
+                targetSdkVersion = appInfo.targetSdkVersion.takeIf { it > 0 }?.toString(),
+                applicationFlags = flags,
+                permissions = packageInfo.requestedPermissions?.toList().orEmpty(),
+                metadata = metadata,
+            )
+        }.getOrNull()
         _state.update {
             it.copy(
                 apkName = label,
                 apkSelectionId = java.util.UUID.randomUUID().toString(),
+                manifestDefaults = manifestDefaults,
                 gadgetApplicationClass = discovery.getOrNull()?.applicationClass,
                 gadgetCandidates = discovery.getOrNull()?.hooks.orEmpty(),
                 gadgetDiscoveryError = discovery.exceptionOrNull()?.message,
