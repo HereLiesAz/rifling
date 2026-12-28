@@ -13,8 +13,8 @@ std::once_flag initialized;
 constexpr int context_limit = 4096;
 constexpr int reply_limit = 1024;
 
-// The LFM3 no-tools template is ChatML with a thinking prefix. Escape native
-// markers in user material; output has no authority even if it resembles a tool call.
+// LFM3 uses role-aware ChatML, a <tools> catalog and <tool_response> tool messages.
+// User/tool content is untrusted; Kotlin parses assistant output into a finite allowlist.
 std::string safe_content(std::string text) {
     for (const std::string marker : {"<|", "<think>", "</think>", "<tool_call>", "</tool_call>"}) {
         size_t pos = 0;

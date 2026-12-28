@@ -293,7 +293,7 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                         AgentToolCall.GetExportedReportSummary -> {
                             val snapshot = evidenceSession
                             if (snapshot == null) {
-                                """{"ok":false,"error":"No eligible exported diagnostic report is available."}"""
+                                """{"ok":false,"error":"Attach an exported diagnostic report before asking the agent to read it."}"""
                             } else {
                                 val response = withContext(Dispatchers.Default) {
                                     McpDiagnosticProtocol.handle(
