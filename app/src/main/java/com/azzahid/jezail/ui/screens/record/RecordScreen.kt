@@ -85,6 +85,7 @@ data class RecordActions(
     val onSetCallTargets: (String) -> Unit = {},
     val onToggleCallNetwork: (Boolean) -> Unit = {},
     val onInstallInjector: () -> Unit = {},
+    val onRunLaunchSmokeScenario: () -> Unit = {},
 )
 
 enum class RecordTab(val label: String) { Record("Record"), Review("Review"), History("History") }
@@ -346,6 +347,7 @@ private fun RecordingCard(rec: RecordingUi, checkpoint: CheckpointUi, actions: R
                 .conveyYield(ConveyYield.Determinate(progress), fillColor = RiflingPalette.OnSurface, shape = RoundedCornerShape(4.dp)),
         )
         Hint("Stops by itself at ${rec.maxSamples} samples.")
+        RiflingOffer("Run a live launch smoke check", OfferLabels("Run launch check"), actions.onRunLaunchSmokeScenario)
         if (checkpoint == CheckpointUi.Failed) Hint(checkpointText(checkpoint))
         RiflingOffer(
             purpose = "Stop recording",
