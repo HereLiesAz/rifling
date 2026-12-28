@@ -11,7 +11,7 @@ class AgentApkSummaryTest {
             {
               "packageName":"com.example.app","versionName":"1.2","versionCode":42,
               "sourceDir":"/data/app/private/base.apk",
-              "applicationInfo":{"targetSdkVersion":35,"minSdkVersion":24,"sourceDir":"/data/app/private/base.apk","metaData":{"secret":"hidden"}},
+              "applicationInfo":{"flags":2,"targetSdkVersion":35,"minSdkVersion":24,"sourceDir":"/data/app/private/base.apk","metaData":{"secret":"hidden"}},
               "requestedPermissions":["android.permission.INTERNET","android.permission.CAMERA"],
               "activities":[{"name":"com.example.Main","exported":true,"enabled":true,"permission":"com.example.ACCESS","metaData":{"secret":"hidden"}}],
               "services":[{"name":"com.example.Sync","exported":false,"enabled":true}],
@@ -35,6 +35,7 @@ class AgentApkSummaryTest {
             buildJsonObject { put("name", "com.example.Component$index"); put("exported", index % 2 == 0) }
         })
         val raw = buildJsonObject {
+            put("applicationInfo", buildJsonObject { put("flags", 2) })
             put("requestedPermissions", permissions)
             put("activities", components)
         }
@@ -44,6 +45,15 @@ class AgentApkSummaryTest {
         assertTrue(summary["truncated"]!!.jsonObject["permissions"]!!.jsonPrimitive.boolean)
         assertTrue(summary["truncated"]!!.jsonObject["activities"]!!.jsonPrimitive.boolean)
         assertTrue(summary.toString().length <= 4096)
+    }
+
+    @Test fun rejectsPackagesThatAreNoLongerDebuggable() {
+        val raw = buildJsonObject {
+            put("applicationInfo", buildJsonObject { put("flags", 0) })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentApkSummary.fromPackageInfo("com.example.app", raw)
+        }
     }
 
     @Test fun rejectsNonObjectPackageMetadata() {

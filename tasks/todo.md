@@ -645,7 +645,8 @@ The first foundation change defines four allowlisted tools: list debuggable targ
 - [x] Add parser, progress-summary and APK-projection regression tests.
 - [ ] Verify JVM tests, lint, debug/release builds and instrumentation compilation through GitHub CI.
 - [ ] Validate the new PackageManager inventory and agent UX on physical Android devices.
+- [x] Add a one-shot approval-gated handoff from the agent to the native Patch workspace, restricted to installed debuggable apps and capabilities marked NATIVE_EDITOR plus engineSupported. Approval only selects/extracts the APK and opens the workspace; the operator configures and builds.
 
 ### Results review
 
-The agent can now inspect a selected installed debuggable APK's package metadata and declared components, read the current recording state, and consume an explicitly attached exported report. Read-only APK output is projected to a fixed schema and capped per collection; it never exposes source paths or arbitrary metadata. Tool progress shows which operation ran and a content-light result summary. Audit records contain operation labels/status only, not prompts or payloads. CI and device validation remain pending.
+The agent can now inspect a selected installed debuggable APK's package metadata and declared components, read the current recording state, and consume an explicitly attached exported report. Read-only APK output is projected to a fixed schema and capped per collection; it never exposes source paths or arbitrary metadata. Tool progress shows which operation ran and a content-light result summary. The agent can propose a native Patch workspace handoff, but Kotlin validates the package and capability, and the operator must approve before APK extraction and navigation. No patch is authored or applied automatically. Audit records contain operation labels/status only, not prompts or payloads. CI and device validation remain pending.

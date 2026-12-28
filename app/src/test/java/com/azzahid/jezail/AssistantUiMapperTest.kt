@@ -77,14 +77,6 @@ class AssistantUiMapperTest {
         assertEquals("Thinking (step 2 of 5)", ui.agentStatus)
     }
 
-    @Test
-    fun `agent activity summaries reach the screen state`() {
-        val steps = listOf("Calling: installed APK metadata.", "Result: Inspected com.example.app.")
-        val ui = map(facts().copy(agentStatus = "Thinking (step 2 of 5)", agentSteps = steps))
-        assertEquals(steps, ui.agentSteps)
-        assertEquals("Thinking (step 2 of 5)", ui.agentStatus)
-    }
-
     // --- the model
 
     @Test

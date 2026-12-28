@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -107,8 +106,8 @@ class BridgeScreenTest {
         val matcher = SemanticsMatcher("has custom action '$actionLabel'") { candidate ->
             runCatching { candidate.config[SemanticsActions.CustomActions] }.getOrElse { emptyList() }.any { it.label == actionLabel }
         }
-        val actionNode = compose.onAllNodes(matcher).fetchSemanticsNodes().firstOrNull()
-            ?: error("No accessibility action '$actionLabel' found for hold '$text'")
+        val actionNode = runCatching { compose.onNode(matcher).fetchSemanticsNode() }
+            .getOrElse { error("No accessibility action '$actionLabel' found for hold '$text'") }
         val action = runCatching { actionNode.config[SemanticsActions.CustomActions] }.getOrElse { emptyList() }
             .first { it.label == actionLabel }
         compose.runOnUiThread { action.action() }

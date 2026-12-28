@@ -34,11 +34,12 @@ LFM3 tool calling uses `<tool_call>`, `<function=...>` and `<parameter=...>` mar
 4. `get_recording_status`: read-only state of the current recorder, evidence counts and capture availability.
 5. `get_exported_report_summary`: read-only summary of the currently attached exported diagnostic report.
 6. `propose_start_recording`: create an approval proposal for a debuggable package. It does not start recording.
-7. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
+7. `propose_patch_workspace`: after approval, copy the installed debuggable APK set into private scratch storage through the existing root-gated extractor, then open the native Patch workspace for one implemented native editor. It never generates or applies a patch automatically.
+8. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
 
 Tool activity is visible in the session UI as bounded call/result summaries. Raw report content, prompts, credentials and tool payloads are not written to the audit log. Agent start, completion, failure, cancellation, and tool start/completion are audited.
 
-No shell, arbitrary root, arbitrary filesystem access, network requests, APK installation, silent patching or direct destructive actions are exposed to the model. Additional tools require a typed handler, tests, policy review and UI disclosure.
+No shell, arbitrary root, arbitrary filesystem access, network requests, APK installation, silent patching or direct destructive actions are exposed to the model. An approved Patch workspace handoff may copy the selected APK into Rifling private scratch storage; it never changes or installs the original. Additional tools require a typed handler, tests, policy review and UI disclosure.
 
 ## Execution budgets
 

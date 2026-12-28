@@ -11,6 +11,7 @@ internal sealed interface AgentToolCall {
     data class InspectDebuggableApk(val packageName: String) : AgentToolCall
     data class ProposeStartRecording(val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean) : AgentToolCall
     data class ProposeAnalyzeInstalledApks(val packageName: String) : AgentToolCall
+    data class ProposeOpenPatchWorkspace(val packageName: String, val capabilityId: String) : AgentToolCall
 }
 
 internal sealed interface AgentTurn {
@@ -19,8 +20,9 @@ internal sealed interface AgentTurn {
 }
 
 /**
- * Finite LFM3 tool catalog. There is no shell, arbitrary root, network, filesystem write,
- * package install or direct destructive operation. Mutations are approval proposals only.
+ * Finite LFM3 tool catalog. The model has no shell, arbitrary root, network or filesystem-write interface.
+ * An approved patch-workspace proposal may invoke the existing bounded APK extractor into private scratch storage;
+ * it never modifies or installs the original. Other mutations remain approval proposals only.
  */
 internal object AgentToolRegistry {
     const val MAX_CALLS_PER_TURN = 2
@@ -39,6 +41,7 @@ internal object AgentToolRegistry {
         definition("propose_start_recording", "Propose recording a debuggable package. User approval is required; this does not start recording.",
             mapOf("package_name" to stringProperty(), "capture_ui" to booleanProperty(), "capture_logcat" to booleanProperty()),
             listOf("package_name", "capture_ui", "capture_logcat")),
+        definition("propose_patch_workspace", "Propose copying an installed debuggable APK set into Rifling private Patch workspace using the existing root-gated extractor, then opening one implemented native editor. User approval is required; no patch is generated or applied.", mapOf("package_name" to stringProperty(), "capability_id" to stringProperty(120)), listOf("package_name", "capability_id")),
         definition("propose_analyze_installed_apks", "Propose installed APK analysis. User approval is required.",
             mapOf("package_name" to stringProperty()), listOf("package_name")),
     )
@@ -51,7 +54,8 @@ internal object AgentToolRegistry {
 
     fun systemPrompt(): String =
         "You are Rifling's on-device Android diagnostic agent. Use the listed tools to inspect installed debuggable apps " +
-            "and an exported diagnostic report only if the operator attached it. Read current recording status, inspect APK metadata only for installed debuggable apps, and search patch capabilities without preparing or applying changes. Search the patch catalog to distinguish available editors from planned or restricted features; catalog search never applies a patch. Use only tool results as facts. Never claim a tool succeeded without its result. " +
+            "and an exported diagnostic report only if the operator attached it. Read current recording status, inspect APK metadata only for installed debuggable apps, and search patch capabilities without preparing or applying changes. Search the patch catalog to distinguish available editors from planned or restricted features; catalog search never applies a patch. " +
+            "You may propose opening the Patch workspace only for an implemented native editor; approval is required before the existing bounded APK extractor runs, and no patch is generated or applied automatically. Use only tool results as facts. Never claim a tool succeeded without its result. " +
             "Device-changing actions are proposals only and always require explicit operator approval. If a tool is unavailable or " +
             "returns an error, explain that limitation. Do not invent package names, evidence or results.\n\n" + promptBlock()
 
@@ -105,6 +109,10 @@ internal object AgentToolRegistry {
                 exact("package_name", "capture_ui", "capture_logcat")
                 AgentToolCall.ProposeStartRecording(packageName(), flag("capture_ui"), flag("capture_logcat"))
             }
+            "propose_patch_workspace" -> {
+                exact("package_name", "capability_id")
+                AgentToolCall.ProposeOpenPatchWorkspace(packageName(), args["capability_id"]?.takeIf { it.length <= 120 } ?: throw IllegalArgumentException("Invalid capability id"))
+            }
             "propose_analyze_installed_apks" -> {
                 exact("package_name")
                 AgentToolCall.ProposeAnalyzeInstalledApks(packageName())
@@ -156,7 +164,7 @@ internal object AgentToolRegistry {
                 val components = listOf("activities", "services", "receivers", "providers").sumOf { (apk?.get(it) as? JsonArray)?.size ?: 0 }
                 "Inspected " + (apk?.get("package_name")?.jsonPrimitive?.contentOrNull ?: call.packageName) + ": " + permissions + " permissions and " + components + " declared components."
             }
-            is AgentToolCall.ProposeStartRecording, is AgentToolCall.ProposeAnalyzeInstalledApks -> "Created an approval proposal; waiting for operator approval."
+            is AgentToolCall.ProposeStartRecording, is AgentToolCall.ProposeAnalyzeInstalledApks, is AgentToolCall.ProposeOpenPatchWorkspace -> "Created an approval proposal; waiting for operator approval."
         }
     }
     private fun definition(name: String, description: String, properties: Map<String, JsonElement>,

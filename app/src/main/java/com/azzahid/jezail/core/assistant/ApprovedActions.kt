@@ -11,7 +11,7 @@ import java.util.UUID
 
 /**
  * The only operations an assistant may ever propose. Each is narrow, local and bound to one package; there is no
- * shell, no network, no file or setting change and no way to widen this list from model output.
+ * shell, no arbitrary filesystem access, network or setting changes. The approved patch-workspace handoff may copy the selected APK into private scratch storage, but never modifies or installs the original.
  */
 internal sealed class ApprovedAction {
     abstract val packageName: String
@@ -36,6 +36,15 @@ internal sealed class ApprovedAction {
     data class AnalyzeInstalledApks(override val packageName: String) : ApprovedAction() {
         override fun describe() = "Analyze the installed APKs of $packageName"
         override fun canonical() = "analyze_installed_apks|$packageName"
+    }
+
+    data class OpenPatchWorkspace(
+        override val packageName: String,
+        val capabilityId: String,
+        val capabilityTitle: String,
+    ) : ApprovedAction() {
+        override fun describe() = "Copy the installed APK set for $packageName into Rifling private Patch workspace to configure $capabilityTitle (requires root); no patch is applied."
+        override fun canonical() = "open_patch_workspace|$packageName|$capabilityId"
     }
 
     fun fingerprint(): String =

@@ -32,6 +32,14 @@ class AgentPatchCatalogSummaryTest {
         assertTrue(result["total_matches"]!!.jsonPrimitive.int > AgentPatchCatalogSummary.MAX_RESULTS)
     }
 
+    @Test fun onlyImplementedNativeEditorsCanBeOpenedByAgentApproval() {
+        assertEquals("manifest.identity", AgentPatchCatalogSummary.nativeEditor("manifest.identity")?.id)
+        assertNull(AgentPatchCatalogSummary.nativeEditor("dex.smali"))
+        assertNull(AgentPatchCatalogSummary.nativeEditor("native.library"))
+        assertNull(AgentPatchCatalogSummary.nativeEditor("restricted.evasion"))
+        assertNull(AgentPatchCatalogSummary.nativeEditor("made.up.capability"))
+    }
+
     @Test fun rejectsOversizedOrControlCharacterQueries() {
         assertThrows(IllegalArgumentException::class.java) { AgentPatchCatalogSummary.search("x".repeat(121)) }
         assertThrows(IllegalArgumentException::class.java) { AgentPatchCatalogSummary.search("manifest\n") }

@@ -13,7 +13,7 @@ class AgentToolRegistryTest {
             it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
         }
         assertEquals(listOf("list_debuggable_apps", "get_exported_report_summary", "search_patch_catalog", "get_recording_status", "inspect_debuggable_apk",
-            "propose_start_recording", "propose_analyze_installed_apks"), names)
+            "propose_start_recording", "propose_patch_workspace", "propose_analyze_installed_apks"), names)
         assertFalse(AgentToolRegistry.promptBlock().contains("shell"))
         assertFalse(AgentToolRegistry.promptBlock().contains("root"))
         assertTrue(AgentToolRegistry.promptBlock().startsWith("<tools>\n"))
@@ -37,6 +37,14 @@ class AgentToolRegistryTest {
         assertEquals(AgentTurn.Tools(listOf(AgentToolCall.ListDebuggableApps), ""),
             AgentToolRegistry.parseTurn("<tool_call><function=list_debuggable_apps></function></tool_call>"))
         assertEquals(AgentTurn.Final("Answer"), AgentToolRegistry.parseTurn("<think>reasoning</think>Answer"))
+    }
+
+    @Test fun parsesPatchWorkspaceOnlyAsAnApprovalProposal() {
+        val text = "<tool_call><function=propose_patch_workspace>" +
+            "<parameter=package_name>com.example.app</parameter>" +
+            "<parameter=capability_id>manifest.identity</parameter></function></tool_call>"
+        assertEquals(AgentTurn.Tools(listOf(AgentToolCall.ProposeOpenPatchWorkspace("com.example.app", "manifest.identity")), ""),
+            AgentToolRegistry.parseTurn(text))
     }
 
     @Test fun parsesOnlyApprovalGatedMutationProposals() {

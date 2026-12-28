@@ -267,9 +267,15 @@ class PatchWorkspaceViewModel(application: Application) : AndroidViewModel(appli
     }
 
     /** Extracts every APK path reported by Package Manager, including split APKs, through an already granted root shell. */
-    fun chooseInstalledApp(packageName: String): Boolean = run("Could not extract the installed app", task = PatchTaskKind.Apk) {
+    fun chooseInstalledApp(packageName: String, requireDebuggable: Boolean = false): Boolean = run("Could not extract the installed app", task = PatchTaskKind.Apk) {
         require(packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package name" }
         check(Shell.isAppGrantedRoot() == true) { "Grant Rifling root access before extracting an installed app." }
+        if (requireDebuggable) {
+            val installed = getApplication<Application>().packageManager.getApplicationInfo(packageName, 0)
+            check(installed.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                "The installed app is no longer marked debuggable."
+            }
+        }
         val pathsResult = Shell.cmd("pm path '$packageName'").exec()
         check(pathsResult.isSuccess) { "Package Manager could not locate that installed app." }
         val sourcePaths = InstalledApkPaths.validate(

@@ -32,7 +32,11 @@ import kotlinx.coroutines.delay
  * part of the state shown or kept here. Every failure is reported through [onMessage] as well as on the screen, so nothing fails silently.
  */
 @Composable
-fun AssistantRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
+fun AssistantRoute(
+    onMessage: (UiMessage?) -> Unit,
+    onOpenPatchWorkspace: (String, String) -> Unit = { _, _ -> },
+    modifier: Modifier = Modifier,
+) {
     val model: AssistantViewModel = viewModel()
     val state by model.state.collectAsState()
     val canAttachEvidence by model.evidenceAvailable.collectAsState()
@@ -115,7 +119,7 @@ fun AssistantRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifie
                     // Approval is bound to the action as it was shown: its fingerprint comes from the same pending suggestion.
                     val pending = state.proposals.firstOrNull { it.id == id }
                     if (pending == null) report(UiMessage(UiMessage.Kind.Attention, AssistantFailureText.GONE))
-                    else model.approveAction(id, pending.action.fingerprint())
+                    else model.approveAction(id, pending.action.fingerprint(), onOpenPatchWorkspace)
                 },
                 onDismiss = { id -> model.dismissAction(id) },
             ),

@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
 import com.azzahid.jezail.ui.viewmodels.PatchWorkspaceViewModel
+import com.azzahid.jezail.core.data.models.PatchCatalog
 
 private val ApkTypes = arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip", "application/x-zip-compressed")
 private val AnyType = arrayOf("*/*")
@@ -34,7 +35,13 @@ private val AnyType = arrayOf("*/*")
  * which clears it, and are never kept here.
  */
 @Composable
-fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
+fun PatchRoute(
+    onMessage: (UiMessage?) -> Unit,
+    initialPackageName: String? = null,
+    requestedCapabilityId: String? = null,
+    onAgentRequestConsumed: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val model: PatchWorkspaceViewModel = viewModel()
     val state by model.state.collectAsState()
     val report by rememberUpdatedState(onMessage)
@@ -83,6 +90,21 @@ fun PatchRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) {
 
     // The view model keeps a message until it has been shown, so one raised while this screen was away appears when it returns.
     LaunchedEffect(Unit) { model.refreshInstalledApps() }
+
+    LaunchedEffect(initialPackageName, requestedCapabilityId) {
+        val packageName = initialPackageName
+        val capabilityId = requestedCapabilityId
+        if (packageName != null && capabilityId != null) {
+            val title = PatchCatalog.capabilities.singleOrNull { it.id == capabilityId }?.title ?: capabilityId
+            val accepted = model.chooseInstalledApp(packageName, requireDebuggable = true)
+            report(UiMessage(
+                UiMessage.Kind.Attention,
+                if (accepted) "Preparing the Patch workspace for $packageName. Requested editor: $title. Select and configure that editor, then review the changes before building."
+                else "The Patch workspace is busy; the approved request for $packageName was not started."
+            ))
+            onAgentRequestConsumed()
+        }
+    }
 
     LaunchedEffect(state.notice) {
         state.notice?.let { notice ->

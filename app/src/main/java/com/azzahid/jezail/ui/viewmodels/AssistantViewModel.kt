@@ -214,7 +214,7 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
     }
 
     /** Run exactly the action the operator approved: one-shot, expiring and bound to what was displayed. */
-    fun approveAction(id: String, shownFingerprint: String) {
+    fun approveAction(id: String, shownFingerprint: String, onOpenPatchWorkspace: (String, String) -> Unit) {
         val action = approvals.approve(id, shownFingerprint)
         _state.value = _state.value.copy(proposals = _state.value.proposals.filterNot { it.id == id })
         if (action == null) {
@@ -241,8 +241,22 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                     "Not run: it needs a completed, unexported session of ${action.packageName}."
                 }
             }
+            is ApprovedAction.OpenPatchWorkspace -> {
+                val stillDebuggable = recorder.apps.value.any {
+                    it.app.packageName == action.packageName && it.buildKind == DiagnosticBuildKind.DEBUGGABLE
+                }
+                if (stillDebuggable) {
+                    onOpenPatchWorkspace(action.packageName, action.capabilityId)
+                    "Opened the Patch workspace for ${action.packageName} with a request to configure ${action.capabilityTitle}. No patch was applied."
+                } else {
+                    ran = false
+                    "Not opened: ${action.packageName} is no longer listed as a debuggable app."
+                }
+            }
         }
-        Audit.record("assistant.action", "approved", mapOf("type" to action::class.simpleName, "package" to action.packageName))
+        val audit = mutableMapOf("type" to action::class.simpleName.orEmpty(), "package" to action.packageName)
+        if (action is ApprovedAction.OpenPatchWorkspace) audit["capability"] = action.capabilityId
+        Audit.record("assistant.action", "approved", audit)
         _state.value = _state.value.copy(
             actionResult = message,
             notice = notice(if (ran) UiMessage.Kind.Done else UiMessage.Kind.Attention, message),
@@ -357,6 +371,21 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                                 }
                             }
                         }
+                        is AgentToolCall.ProposeOpenPatchWorkspace -> {
+                            require(call.packageName in debuggablePackages) { "Only installed debuggable apps are eligible." }
+                            val capability = requireNotNull(AgentPatchCatalogSummary.nativeEditor(call.capabilityId)) {
+                                "Only implemented native patch editors can be opened by the agent."
+                            }
+                            val pending = approvals.propose(
+                                ApprovedAction.OpenPatchWorkspace(call.packageName, capability.id, capability.title)
+                            )
+                            _state.update { it.copy(proposals = (it.proposals + pending).takeLast(ActionApprovals.MAX_PENDING)) }
+                            Audit.record("assistant.agent.proposal", "created", mapOf("type" to "open_patch_workspace", "package" to call.packageName, "capability" to capability.id))
+                            buildJsonObject {
+                                put("ok", true); put("proposal_id", pending.id); put("description", pending.action.describe())
+                                put("expires_at_ms", pending.expiresAtMillis); put("requires_user_approval", true)
+                            }.toString()
+                        }
                         is AgentToolCall.ProposeStartRecording -> {
                             require(call.packageName in debuggablePackages) { "Only installed debuggable apps are eligible." }
                             val pending = approvals.propose(
@@ -440,6 +469,7 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         is AgentToolCall.SearchPatchCatalog -> "patch catalog search"
         AgentToolCall.GetRecordingStatus -> "recording status"
         is AgentToolCall.InspectDebuggableApk -> "installed APK metadata"
+        is AgentToolCall.ProposeOpenPatchWorkspace -> "patch workspace proposal"
         is AgentToolCall.ProposeStartRecording -> "recording proposal"
         is AgentToolCall.ProposeAnalyzeInstalledApks -> "installed APK analysis proposal"
     }

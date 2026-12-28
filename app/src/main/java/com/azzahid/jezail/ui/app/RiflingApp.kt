@@ -30,6 +30,9 @@ import com.azzahid.jezail.ui.model.UiMessage
 @Composable
 fun RiflingApp(initial: Destination = Destination.Bridge) {
     var destination by rememberSaveable { mutableStateOf(initial) }
+    // One-shot approval handoffs are intentionally not saveable: process death must not replay APK extraction.
+    var patchIntentPackage by remember { mutableStateOf<String?>(null) }
+    var patchIntentCapability by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<UiMessage?>(null) }
     val chips = rememberShellChips()
     val updates: UpdateViewModel = viewModel()
@@ -62,9 +65,24 @@ fun RiflingApp(initial: Destination = Destination.Bridge) {
         when (destination) {
             Destination.Bridge -> BridgeRoute(onMessage = report, modifier = Modifier)
             Destination.Record -> RecordRoute(onMessage = report, modifier = Modifier)
-            Destination.Patch -> PatchRoute(onMessage = report, modifier = Modifier)
+            Destination.Patch -> PatchRoute(
+                onMessage = report,
+                initialPackageName = patchIntentPackage,
+                requestedCapabilityId = patchIntentCapability,
+                onAgentRequestConsumed = { patchIntentPackage = null; patchIntentCapability = null },
+                modifier = Modifier,
+            )
             Destination.Device -> DeviceRoute(onMessage = report, modifier = Modifier)
-            Destination.Assistant -> AssistantRoute(onMessage = report, modifier = Modifier)
+            Destination.Assistant -> AssistantRoute(
+                onMessage = report,
+                onOpenPatchWorkspace = { packageName, capabilityId ->
+                    patchIntentPackage = packageName
+                    patchIntentCapability = capabilityId
+                    message = null
+                    destination = Destination.Patch
+                },
+                modifier = Modifier,
+            )
             Destination.Settings -> SettingsRoute(onMessage = report, modifier = Modifier)
         }
     }

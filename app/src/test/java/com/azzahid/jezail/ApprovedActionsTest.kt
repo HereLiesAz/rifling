@@ -123,6 +123,21 @@ class ApprovedActionsTest {
     }
 
     @Test
+    fun `patch workspace proposals bind the exact package and supported capability`() {
+        val action = ApprovedAction.OpenPatchWorkspace("com.example.debugapp", "manifest.identity", "Application label and version")
+        val approvals = ActionApprovals()
+        val pending = approvals.propose(action)
+        assertEquals(action, approvals.approve(pending.id, action.fingerprint()))
+        assertNull(approvals.approve(pending.id, action.fingerprint()))
+        assertTrue(action.describe().contains("com.example.debugapp"))
+        assertTrue(action.describe().contains("Application label and version"))
+        assertTrue(action.describe().contains("requires root"))
+        assertTrue(action.describe().contains("no patch is applied"))
+        assertNotEquals(action.fingerprint(), action.copy(capabilityId = "manifest.flags").fingerprint())
+        assertNotEquals(action.fingerprint(), action.copy(packageName = "com.example.other").fingerprint())
+    }
+
+    @Test
     fun `the description names the package and each option`() {
         val d = ApprovedAction.StartRecording("com.example.debugapp", true, true).describe()
         assertTrue(d.contains("com.example.debugapp") && d.contains("UI events") && d.contains("log lines"))

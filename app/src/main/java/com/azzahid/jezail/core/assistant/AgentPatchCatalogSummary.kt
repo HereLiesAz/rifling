@@ -7,6 +7,11 @@ import kotlinx.serialization.json.*
 internal object AgentPatchCatalogSummary {
     const val MAX_RESULTS = 8
 
+    fun nativeEditor(capabilityId: String) = PatchCatalog.capabilities.singleOrNull { capability ->
+        capability.id == capabilityId && capability.engineSupported &&
+            capability.availability == com.azzahid.jezail.core.data.models.PatchAvailability.NATIVE_EDITOR
+    }
+
     fun search(query: String): JsonObject {
         require(query.length <= 120 && query.none(Char::isISOControl))
         val matches = PatchCatalog.search(query)

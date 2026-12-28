@@ -186,9 +186,23 @@ Patterns that cost time once. Review at session start.
 
 
 ## Compose accessibility action assertions
-- Do not assume the first node matching a label also owns its custom accessibility action. Semantics merging can differ across Android API levels. Find the semantics node by the action key/label itself. `SemanticsConfiguration` does not expose `getOrNull`; use `runCatching { config[key] }.getOrElse { emptyList() }` to handle nodes without that key, then assert the action exists.
+- Do not assume the first node matching a label also owns its custom accessibility action. Semantics merging can differ across Android API levels. Find the semantics node by the action key/label itself. `SemanticsConfiguration` does not expose `getOrNull`, and the project's Compose test version does not provide `onAllNodes`; use `runCatching { config[key] }.getOrElse { emptyList() }` and `compose.onNode(matcher)` to handle nodes without that key, then assert the action exists.
 
 
 ## On-device agent tool result visibility
 - Keep the full bounded tool result in the model transcript, but send only a content-light, typed summary to UI progress and audit events. Never persist raw report rows, prompt text, tokens or arbitrary PackageManager metadata in audit logs.
 - Project PackageManager's broad PackageInfo JSON onto an explicit allowlist before it enters model context; exclude source paths, signatures, metadata values and unbounded component lists.
+
+
+## Approval-gated patch workspace handoff
+- Validate proposed capability IDs against the trusted PatchCatalog in Kotlin. Only NATIVE_EDITOR capabilities with engineSupported=true may open the native workspace; model text cannot invent an editor or patch operation.
+- Keep the approval fingerprint bound to package and capability ID. Approval may open/select the APK in Patch, but it must never silently generate, build, sign, install or apply a patch.
+
+
+## One-shot UI handoffs
+- Do not persist one-shot approval handoff payloads with rememberSaveable. If the process dies between approval and consumption, losing the handoff is safer than replaying a root-gated APK extraction.
+
+
+## Root-gated agent APK handoffs
+- A package being debuggable when a proposal is created is not sufficient. Recheck the recorder's current debuggable list when approving, and recheck PackageManager's live ApplicationInfo flags immediately before the root-gated APK copy.
+- For APK inspection, project PackageInfo only after verifying the live PackageManager flags still include FLAG_DEBUGGABLE; stale in-memory package lists are not authority.

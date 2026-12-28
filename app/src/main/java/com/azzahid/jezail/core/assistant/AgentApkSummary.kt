@@ -4,6 +4,7 @@ import kotlinx.serialization.json.*
 
 /** Projects PackageManager's serialized PackageInfo onto a small, stable, non-path-bearing APK summary. */
 internal object AgentApkSummary {
+    private const val FLAG_DEBUGGABLE = 0x2
     private const val MAX_PERMISSIONS = 12
     private const val MAX_COMPONENTS_PER_KIND = 2
     private const val MAX_NAME_CHARS = 96
@@ -12,6 +13,8 @@ internal object AgentApkSummary {
         require(packageName.isNotBlank())
         val info = raw as? JsonObject ?: error("Package metadata is not an object")
         val app = info["applicationInfo"] as? JsonObject
+        val flags = app?.get("flags")?.jsonPrimitive?.intOrNull ?: 0
+        require(flags and FLAG_DEBUGGABLE != 0) { "Package is not currently marked debuggable" }
         fun primitive(source: JsonObject?, key: String): JsonElement =
             source?.get(key)?.takeIf { it is JsonPrimitive && it !is JsonNull } ?: JsonNull
         fun names(key: String, limit: Int): JsonArray {
