@@ -1,7 +1,6 @@
 package com.azzahid.jezail.core.services
 
 import com.azzahid.jezail.core.data.models.SimpleperfReportSample
-import java.util.Base64
 
 /**
  * Shell commands to drive a live `simpleperf record` of one process, as plain strings so the exact command built
@@ -35,7 +34,32 @@ internal object SimpleperfCommands {
     /** `base64`, the standard way to pull arbitrary binary bytes back through a shell that only returns text lines. */
     fun readBase64(path: String): String = "base64 '${escaped(path)}' 2>/dev/null"
 
-    fun decodeBase64(lines: List<String>): ByteArray? = runCatching { Base64.getMimeDecoder().decode(lines.joinToString("")) }.getOrNull()
+    /**
+     * `java.util.Base64` needs API 26; this project's minSdk is 24, and `android.util.Base64` cannot be exercised
+     * in a plain JVM unit test. So this is a small, hand-written RFC 4648 decoder instead: lenient about embedded
+     * whitespace/newlines (a shell's `base64` output is wrapped across many lines), strict about everything else.
+     */
+    fun decodeBase64(lines: List<String>): ByteArray? = runCatching {
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val cleaned = lines.joinToString("").filterNot { it.isWhitespace() }
+        require(cleaned.isNotEmpty() && cleaned.length % 4 == 0) { "Invalid base64 length" }
+        val padding = cleaned.takeLastWhile { it == '=' }.length
+        require(padding <= 2) { "Invalid base64 padding" }
+        val data = cleaned.dropLast(padding)
+        require(data.all { it in alphabet }) { "Invalid base64 character" }
+        val out = java.io.ByteArrayOutputStream()
+        var buffer = 0
+        var bits = 0
+        for (c in data) {
+            buffer = (buffer shl 6) or alphabet.indexOf(c)
+            bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                out.write((buffer shr bits) and 0xFF)
+            }
+        }
+        out.toByteArray()
+    }.getOrNull()
 
     fun cleanup(path: String): String = "rm -f '${escaped(path)}'"
 
