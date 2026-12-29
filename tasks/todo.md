@@ -496,8 +496,7 @@ Request: proceed with open backlog items. A pass against the actual code found P
 - [x] Fix PR #42 findings: scope duplicate checks to selected components, accept Unicode Java identifiers, and reset drafts by stable APK-selection identity.
 - [x] Add activity-alias discovery plus create/update/remove operations, target-activity validation, optional label/permission, enabled/exported state, native UI and patcher coverage. Tests authored; CI execution pending.
 - [x] Add compiled string/color discovery through ARSCLib and exact-configuration resources.arsc replacement generation.
-- [x] Add native string/color editor UI and patch-workspace wiring.
-- [x] Add regression fixtures for activity aliases, Unicode names, unrelated duplicate declarations, and compiled resource table values.
+- [x] Add native string/color editor UI and patch-workspace wiring.- [x] Add regression fixtures for activity aliases, Unicode names, unrelated duplicate declarations, and compiled resource table values.
 - [ ] Verify ARSCLib 1.4.0 API compatibility by running the resource-table regression tests in CI.
 - [x] Implement coordinated PNG/WebP density-variant family replacement with per-entry hashes and exact original dimensions. Regression tests authored; CI execution pending.
 - [x] Implement adaptive-icon XML discovery and resource-table resolution for existing raster-backed foreground/background/monochrome layers; reuse single-image or density-family replacement. Vector layers remain unsupported. Tests authored; CI execution pending.
@@ -779,3 +778,19 @@ The first artifact proves all four APK variants and the native AAR build, and th
 ## Current main CI queue (2026-12-29)
 - [ ] Android CI run [52415675976](https://github.com/HereLiesAz/rifling/actions/runs/52415675976) targets the current source test set at `4241fb89` and is pending. It includes the DEX class-byte range/digest/truncation tests, split Application hierarchy and multi-ABI tests, JSON/MCP class-byte provenance tests, R8 mapping verification, and the recorder bookmark semantics correction. Earlier run [52414688377](https://github.com/HereLiesAz/rifling/actions/runs/52414688377) remains in progress and is holding the queue; no result is claimed for the current run.
 - [x] Frida dependency override/lockfile verified by [Frida Trace Build 52415548371](https://github.com/HereLiesAz/rifling/actions/runs/52415548371); clean install and agent compilation succeeded.
+
+## Documentation audit and overhaul
+
+- [ ] Inventory **all** repository documentation, including front-facing docs, README files, guides, architecture/design records, capability references, API and trace-format contracts, setup/build/release instructions, troubleshooting, and contributor/developer documentation.
+- [ ] Audit every document against the current implementation, supported workflows, security boundaries, platform requirements, and actual CI/release behavior. Identify stale, contradictory, incomplete, duplicated, and missing guidance.
+- [ ] Rewrite the root `README.md` as needed so it accurately explains what Rifling is, who it is for, current capabilities and limitations, prerequisites, installation/setup, core workflows, security model, and links to authoritative detailed documentation.
+- [ ] Fully rewrite any other front-facing document whose structure or assumptions are no longer salvageable; do not limit the work to small wording fixes.
+- [ ] Reconcile internal documentation with implementation decisions and source-of-truth contracts. Remove obsolete instructions and resolve contradictions rather than layering more caveats onto stale text.
+- [ ] Add missing documentation for user-visible features and workflows, including Android app availability, APK inspection/patching, diagnostics/recording/export, the on-device LFM3 agent and its approval boundaries, supported artifact formats, and known unsupported/device-dependent behavior.
+- [ ] Verify all documented commands, paths, links, configuration names, version pins, screenshots/examples, and workflow names against the repository and GitHub Actions. Clearly distinguish CI-verified behavior from physical-device validation still pending.
+- [ ] Establish clear ownership/source-of-truth links between the README, user guides, architecture docs, API/format specifications, and implementation backlog so future changes update the right documents.
+- [ ] Review the complete documentation diff for accuracy, consistency, accessibility, and usability; update docs alongside the relevant implementation changes.
+ 
+### Results review
+
+Not started. This is a repository-wide documentation audit and rewrite effort, not a README-only copy edit. Some documents may require complete replacement.
