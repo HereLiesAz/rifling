@@ -87,6 +87,7 @@ class ApkPatcherTest {
             put("classes.dex", dex(), false)
             put("resources.arsc", arsc, true)
             put("lib/arm64-v8a/libx.so", lib, true)
+            put("lib/x86_64/libx.so", lib, true)
             put("assets/a.txt", asset, false)
         }
         return file
@@ -264,6 +265,7 @@ class ApkPatcherTest {
         }
         assertEquals(0L, offsets.getValue("resources.arsc") % 4)
         assertEquals(0L, offsets.getValue("lib/arm64-v8a/libx.so") % 16384)
+        assertEquals(0L, offsets.getValue("lib/x86_64/libx.so") % 16384)
     }
 
     @Test
@@ -276,6 +278,28 @@ class ApkPatcherTest {
         assertEquals(ApkSignatureStatus.VERIFIED, prov.signatureVerification!!.status)
         assertTrue(prov.signatureVerification!!.verifiedSchemes.isNotEmpty())
         assertEquals(ApkPatcher.sha256(out), prov.outputSha256)
+    }
+
+
+    @Test
+    fun `signed provenance export records patch hashes signer verification and timestamp`() {
+        val input = apk()
+        val identity = testIdentity()
+        val out = File(dir, "provenance.apk")
+        val prov = ApkPatcher.apply(
+            input,
+            patchBytes(120, dex().copyOfRange(120, 124), byteArrayOf(9, 9, 9, 9)),
+            emptyMap(), out, identity, minSdk = 24, clock = { 123456789L },
+        )
+        val record = ApkPatcher.writeProvenance(out, prov).readText()
+        assertTrue(record.contains("\"inputSha256\": \"${prov.inputSha256}\""))
+        assertTrue(record.contains("\"outputSha256\": \"${prov.outputSha256}\""))
+        assertTrue(record.contains("\"signed\": true"))
+        assertTrue(record.contains(sha(identity.certificates.single().encoded)))
+        assertTrue(record.contains("\"status\": \"VERIFIED\""))
+        assertTrue(record.contains("\"createdAtEpochMillis\": 123456789"))
+        assertTrue(record.contains("\"beforeSha256\": \"${prov.applied.single().beforeSha256}\""))
+        assertTrue(record.contains("\"afterSha256\": \"${prov.applied.single().afterSha256}\""))
     }
 
     @Test
