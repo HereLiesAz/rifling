@@ -29,16 +29,16 @@ LFM3 tool calling uses `<tool_call>`, `<function=...>` and `<parameter=...>` mar
 ## Initial allowlist
 
 1. `list_debuggable_apps`: read-only list of installed debuggable packages.
-2. `search_patch_catalog`: read-only search of native patch editors, patch-set-only features, planned capabilities and explicit exclusions. It cannot prepare or apply a patch.
-3. `inspect_debuggable_apk`: bounded PackageManager inventory for one installed debuggable package: version, SDK levels, requested permissions and declared activities/services/receivers/providers. Paths, metadata values and file contents are excluded.
+2. `get_exported_report_summary`: read-only summary of the currently attached exported diagnostic report.
+3. `search_patch_catalog`: read-only search of native patch editors, patch-set-only features, planned capabilities and explicit exclusions. It cannot prepare or apply a patch.
 4. `get_recording_status`: read-only state of the current recorder, evidence counts and capture availability.
-5. `get_exported_report_summary`: read-only summary of the currently attached exported diagnostic report.
-6. `list_archived_reports`: read-only list of completed, redacted archived reports and their stable report ids.
-7. `read_report_page`: read at most eight rows from one allowlisted report section and exact report id. The offset addresses the original section.
-8. `search_report`: literal, case-insensitive search over scalar values in one allowlisted section. Each request is bounded to 256 scanned rows and eight returned matches; optional source/time filters are additive and fail closed when a row lacks the requested field.
-6. `propose_start_recording`: create an approval proposal for a debuggable package. It does not start recording.
-7. `propose_patch_workspace`: after approval, copy and inspect the installed debuggable APK set in private scratch storage through the existing root-gated extractor, then open the native Patch workspace for one implemented native editor. It never generates or applies a patch automatically.
-8. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
+5. `list_archived_reports`: read-only list of completed archived reports and their stable report ids. Local-only stopped sessions are not exposed through MCP.
+6. `read_report_page`: read at most eight rows from one allowlisted report section and exact report id. The offset addresses the original section.
+7. `search_report`: literal, case-insensitive search over scalar values in one allowlisted section. Each request scans at most 256 rows and returns at most eight matches; optional source/time filters are additive and fail closed when a row lacks the requested field.
+8. `inspect_debuggable_apk`: bounded PackageManager inventory for one installed debuggable package: version, SDK levels, requested permissions and declared activities/services/receivers/providers. Paths, metadata values and file contents are excluded.
+9. `propose_start_recording`: create an approval proposal for a debuggable package. It does not start recording.
+10. `propose_patch_workspace`: after approval, copy and inspect the installed debuggable APK set in private scratch storage through the existing root-gated extractor, then open the native Patch workspace for one implemented native editor. It never generates or applies a patch automatically.
+11. `propose_analyze_installed_apks`: create an approval proposal for a package with an eligible completed recording. It does not execute analysis itself.
 
 The report tools call the same internal MCP diagnostic protocol as the loopback HTTP endpoint; they do not make a network request or bypass its report-id, section, pagination, archive-integrity or stopped-session checks. The complete report section allowlist is shared from the MCP protocol implementation. Tool activity is visible in the session UI as bounded call/result summaries. Raw report content, prompts, credentials and tool payloads are not written to the audit log. Agent start, completion, failure, cancellation, and tool start/completion are audited.
 
