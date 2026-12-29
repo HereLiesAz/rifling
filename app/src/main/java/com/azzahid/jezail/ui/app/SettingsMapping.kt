@@ -76,6 +76,8 @@ object RetentionText {
 
     val keepRefused = "Enter a whole number from 0 to ${ArchiveRetentionInput.MAX}."
     val daysRefused = "Enter a whole number from 0 to ${ArchiveRetentionInput.MAX_DAYS}."
+    fun totalMiBSaved(mib: Int): String = "Saved. The archive is capped at $mib MiB; oldest sessions are removed first."
+    val totalMiBRefused = "Enter a whole number from ${ArchiveRetentionInput.MIN_TOTAL_MIB} to ${ArchiveRetentionInput.MAX_TOTAL_MIB} MiB."
 
     fun toleranceSaved(percent: Int): String = "Saved. Future comparisons flag a metric once it differs by more than $percent%."
     val toleranceRefused = "Enter a whole number from 0 to ${com.azzahid.jezail.core.data.ComparisonToleranceInput.MAX_PERCENT}."
