@@ -6,6 +6,8 @@ import android.os.SystemClock
 import android.os.Build
 import android.util.AtomicFile
 import android.content.pm.ApplicationInfo
+import com.azzahid.jezail.core.data.models.DiagnosticExternalEvidenceReader
+import com.azzahid.jezail.core.data.models.ImportedDiagnosticEvidence
 import com.azzahid.jezail.core.data.models.DiagnosticUiEvent
 import com.azzahid.jezail.core.data.models.DiagnosticUiKind
 import kotlinx.coroutines.CoroutineScope
