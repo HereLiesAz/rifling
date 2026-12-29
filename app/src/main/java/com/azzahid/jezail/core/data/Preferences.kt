@@ -18,7 +18,11 @@ object Preferences {
     private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
     private const val KEY_COMPARISON_TOLERANCE = "comparison_tolerance_percent"
     private const val KEY_COMPARISON_BASELINE = "comparison_baseline_session_id"
+    private const val KEY_AUDIT_RETENTION = "audit_retention_count"
     const val DEFAULT_ARCHIVE_RETENTION = 20
+    const val DEFAULT_AUDIT_RETENTION = 1000
+    const val MIN_AUDIT_RETENTION = 100
+    const val MAX_AUDIT_RETENTION = 10000
     private const val KEY_DEBUG_MODE = "debug_mode_requested"
     private const val KEY_DEBUG_MODE_PENDING_OFF = "debug_mode_pending_disable"
     private const val KEY_UPDATE_CHECKS = "update_checks_enabled"
@@ -65,6 +69,11 @@ object Preferences {
     var archiveMaxAgeDays: Int
         get() = prefs.getInt(KEY_ARCHIVE_MAX_AGE_DAYS, 0).coerceIn(0, ArchiveRetentionInput.MAX_DAYS)
         set(value) = prefs.edit().putInt(KEY_ARCHIVE_MAX_AGE_DAYS, value.coerceIn(0, ArchiveRetentionInput.MAX_DAYS)).apply()
+
+    /** Maximum number of newest audit events retained on device. */
+    var auditRetentionCount: Int
+        get() = prefs.getInt(KEY_AUDIT_RETENTION, DEFAULT_AUDIT_RETENTION).coerceIn(MIN_AUDIT_RETENTION, MAX_AUDIT_RETENTION)
+        set(value) = prefs.edit().putInt(KEY_AUDIT_RETENTION, value.coerceIn(MIN_AUDIT_RETENTION, MAX_AUDIT_RETENTION)).apply()
 
     /** The archived session selected as the comparison baseline; empty means use the newest archived session. */
     var comparisonBaselineSessionId: String
