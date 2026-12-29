@@ -88,6 +88,10 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
             if (vm.saveAuditRetention(count)) notice.done("Saved. The newest $count audit events will be kept.")
             else notice.problem("Enter a whole number from 100 to 10000.")
         },
+        onSaveRedactionPatterns = { patterns ->
+            if (vm.saveRedactionPatterns(patterns)) notice.done("Saved. Custom redaction applies to future checkpoints and exports.")
+            else notice.problem("Patterns must be valid Java regular expressions within the documented limits.")
+        },
     )
 
     PublishMessage(
