@@ -929,3 +929,8 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 - [x] Trigger the documented target repository re-sync. Controller sync [52504017803](https://github.com/HereLiesAz/workflows/actions/runs/52504017803) completed successfully and wrote target commit `46097360f3aa89c0cbd875e14e6d1154ef476544`. The current managed workflow was re-read and confirmed to contain only the inert hand-off job, with no `WORKFLOWS_GATEWAY_URL` or proxy marker.
 - [ ] Verify the post-correction central release run [52504159692](https://github.com/HereLiesAz/workflows/actions/runs/52504159692) reaches a terminal result and is reflected in the target commit status/Check Run.
 - [ ] Verify the bookmark semantics correction and all existing recorder/Gadget regressions in the current Android CI run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715).
+
+
+## Bookmark semantics test follow-up (2026-12-29)
+- [x] Inspect API 36 report from run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715): the merged label parent does not expose `SetText`; the failed action was in the test selector, not the production bookmark callback.
+- [ ] Re-run Android CI after selecting the unmerged `SetText` child through its parent label. Confirm the callback receives `opened checkout` across all five emulator APIs, then inspect any remaining failures and the R8/build/lint jobs.
