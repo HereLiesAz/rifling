@@ -63,7 +63,7 @@ groups, temporal UI associations, native symbol candidates, `logcat` and
 `calls` (opt-in captures, redacted), and a merged chronological `timeline`
 (process samples, UI events, logcat, captured calls and trace events whose
 clock claim is consistent with the session) with a `timeline_unaligned` list
-of trace events that could not be placed. Derived sections reuse Rifling's existing
+of trace events that could not be placed. Imported normalized runtime evidence adds `allocation_events`, `contention_events` and `anr_evidence` only when present. Derived sections reuse Rifling's existing
 analysis, not a second recording backend. All evidence retains its original
 limitations: an imported trace is not independently authenticated, sampled
 weights are not method invocation counts, and static native candidates are
