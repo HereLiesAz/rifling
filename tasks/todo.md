@@ -922,3 +922,10 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 - [x] Confirm the existing [frida-gadget-v17.32 release](https://github.com/HereLiesAz/rifling/releases/tag/frida-gadget-v17.32) is published and contains all four ABI archives plus `SHA256SUMS.txt`. The tag names Frida Gadget 17.32.3; the earlier proposed `frida-gadget-v17.32.3` tag does not exist and is not needed.
 - [ ] Verify the full Gadget regression suite in a green GitHub Android CI run.
 - [ ] Validate Gadget startup, controller attachment, single-load behavior, signing/alignment and all six lifecycle hooks on real devices/apps.
+
+
+## Central tracker generator repair (2026-12-29)
+- [x] Fix the central controller's tracker generator so target workflows preserve their trigger contract but contain only an inert `hand-off` job with no proxy marker, OIDC permission, gateway call or polling. Controller regression run [52503722940](https://github.com/HereLiesAz/workflows/actions/runs/52503722940) passed, including the release-centralization regression.
+- [x] Trigger the documented target repository re-sync. Controller sync [52504017803](https://github.com/HereLiesAz/workflows/actions/runs/52504017803) completed successfully and wrote target commit `46097360f3aa89c0cbd875e14e6d1154ef476544`. The current managed workflow was re-read and confirmed to contain only the inert hand-off job, with no `WORKFLOWS_GATEWAY_URL` or proxy marker.
+- [ ] Verify the post-correction central release run [52504159692](https://github.com/HereLiesAz/workflows/actions/runs/52504159692) reaches a terminal result and is reflected in the target commit status/Check Run.
+- [ ] Verify the bookmark semantics correction and all existing recorder/Gadget regressions in the current Android CI run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715).
