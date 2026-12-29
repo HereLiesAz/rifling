@@ -262,4 +262,44 @@ class StaticArtifactSetTest {
         assertTrue(!incomplete.classFound)
     }
 
+
+    @Test
+    fun `class byte provenance and ABI rows survive JSON export and MCP paging`() = runBlocking {
+        val record = DexClassBytes(
+            "classes2.dex", "example.Feature", 112L, ByteArray(32), 160L,
+            byteArrayOf(1, 2, 3), emptyList(), "c".repeat(64)
+        )
+        fun inventory(classBytes: List<DexClassBytes>, abis: List<String>) = StaticArtifactInventory(
+            "a".repeat(64), emptyList(), emptyList(), emptyList(), emptyList(), false,
+            dexClassBytes = classBytes, abis = abis,
+        )
+        val base = StaticArtifactEntry("base.apk", ArtifactRole.BASE, inventory(emptyList(), emptyList()))
+        val split = StaticArtifactEntry(
+            "split_feature.apk", ArtifactRole.SPLIT, inventory(listOf(record), listOf("arm64-v8a"))
+        )
+        val entries = listOf(base, split)
+        val set = StaticArtifactSet(entries, StaticArtifactSetReader.combine(entries))
+        val session = DiagnosticSession("example.app", 20000L, stopped = true, staticArtifactSet = set)
+
+        val exported = DiagnosticExport.toJson(session)
+        val exportedEntries = exported["staticArtifactSet"].asJsonObject["entries"].asJsonArray
+        val splitInventory = exportedEntries[1].asJsonObject["inventory"].asJsonObject
+        assertEquals("example.Feature", splitInventory["dexClassBytes"].asJsonArray[0].asJsonObject["name"].asString)
+
+        suspend fun page(section: String) = McpDiagnosticProtocol.handle(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_page","arguments":{"report_id":"example.app:20000:null","section":"$section"}}}"""
+        ) { session }!!["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+
+        val bytes = page("dex_class_bytes")
+        assertEquals(1, bytes["total"]!!.jsonPrimitive.int)
+        val byteRow = bytes["items"]!!.jsonArray.single().jsonObject
+        assertEquals("split_feature.apk", byteRow["artifact"]!!.jsonPrimitive.content)
+        assertEquals("example.Feature", byteRow["classBytes"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+
+        val abiRows = page("abis")
+        assertEquals(1, abiRows["total"]!!.jsonPrimitive.int)
+        assertEquals("arm64-v8a", abiRows["items"]!!.jsonArray.single().jsonPrimitive.content)
+    }
+
+
 }
