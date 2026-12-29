@@ -2,7 +2,7 @@
 
 **An Android security-testing and diagnostic toolkit.**
 
-Rifling is a native Android application for authorized testing of devices and applications you own or have permission to assess. It combines a local device bridge, an embedded browser interface, Android device-management tools, diagnostic recording, APK analysis and patching, Frida integration, and a bounded on-device assistant.
+Rifling is a native Android pentesting suite for dissecting the calls and processes of devices and apps. It combines a local device bridge, an embedded browser interface, Android device-management tools, diagnostic recording, APK analysis and patching, Frida integration, and a bounded on-device assistant. [Based on zahidaz's Jezail](https://github.com/zahidaz/jezail) (a 19th-century long-barreled rifle from Afghanistan).
 
 [![License](https://img.shields.io/github/license/HereLiesAz/rifling)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
@@ -113,12 +113,6 @@ The model is an untrusted planner. Kotlin validates every tool call, enforces bu
 
 - [Assistant and local model](docs/assistant.md)
 - [Agent architecture, allowlist and trust boundaries](docs/agent.md)
-
-## Build and verification
-
-Android CI runs JVM tests, builds the debug and fixture variants, compiles the instrumentation APK, runs lint/release-configuration builds, and executes Android instrumentation on x86_64 emulators at API levels 24, 29, 31, 34 and 36. The matrix does not cover arm64 hardware. A green CI run does not replace physical-device checks for root-dependent features, Frida, Simpleperf, thermal/resource behavior, or target-app compatibility.
-
-See [workflow behavior](.github/workflows/README.md), [device verification checklist](docs/device-verification.md), and [compatibility status](docs/compatibility.md). Check the current [Actions runs](https://github.com/HereLiesAz/rifling/actions) for actual results; do not infer a pass from a badge or an in-progress run.
 
 ## Security and intended use
 
