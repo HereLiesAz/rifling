@@ -12,7 +12,7 @@ This page covers the current implementation: Frida Gadget **17.32.3**, six selec
 - Each selected class must have one unambiguous definition and a complete app-defined superclass chain to the expected Android framework class. Indirect inheritance and parents in other DEX files are supported.
 - Select only ABIs supported by the target. If the APK already contains native libraries, every selected ABI must appear in its native-library inventory. If it has no native libraries, choose the ABI explicitly based on the device or distribution target.
 - The target must have `android.permission.INTERNET` after patching. It must already be present or be added through an explicit `manifestPermission` patch operation.
-- The current UI uses Frida's default listener configuration. Custom Gadget configuration values are not exposed as Patch screen controls.
+- The Patch screen exposes the supported non-secret Gadget settings: loopback address, port, port-conflict policy, on-load behavior, teardown policy and runtime. Non-loopback addresses are refused. Optional token, origin, certificate and asset-root fields are not collected.
 
 The integration is intended for authorized application testing. It does not replace the manifest Application class, alter class inheritance, bypass application protections, or bundle Gadget binaries in the Rifling source tree.
 
@@ -52,7 +52,7 @@ The injector refuses ambiguous or unsafe cases, including duplicate DEX class de
 
 Android expects the companion configuration file to be named `libgadget.config.so` beside `libgadget.so` under each selected `lib/<abi>/` directory. Despite the suffix, the config file is UTF-8 JSON, not a shared library.
 
-The current integration generates the following default configuration for each selected ABI:
+The following is the default configuration generated for each selected ABI. The Patch screen can change the supported non-secret fields; the generated UTF-8 JSON and selected settings are recorded in patch provenance:
 
 ~~~json
 {
@@ -113,17 +113,6 @@ The patcher requires `android.permission.INTERNET` in the resulting manifest bec
 Regression tests cover lifecycle discovery, indirect and cross-DEX inheritance, manifest component filtering, all six hook types, method injection, result preservation, and refusal cases. Test source being present is not evidence that it passed: consult the [main-branch Actions runs](https://github.com/HereLiesAz/rifling/actions) for the current CI result.
 
 Device validation is a separate requirement. Startup behavior for each hook, controller attachment and resume, single-load behavior in real processes, APK install/signature compatibility, and 16 KiB native-library alignment on target devices must be checked on-device before treating the integration as production-verified.
-
-
-## Native configuration controls
-
-The Patch screen exposes the supported non-secret Gadget configuration:
-loopback listen address (`127.0.0.1` or `::1` only), port, port-conflict
-policy, on-load behavior, teardown policy and runtime (`default`, `qjs`
-or `v8`). The generated config and selected values are included in patch
-provenance. Non-loopback listen addresses are rejected so a Gadget listener
-cannot be exposed on the device's network interface. Optional token, origin,
-certificate and asset-root fields are not collected by the current native UI.
 
 
 Regression tests now assemble real fixture DEX files and verify multiple selected
