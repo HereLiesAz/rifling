@@ -38,6 +38,7 @@ data class SettingsActions(
     val onRefreshPermissions: () -> Unit,
     val onSaveKeepCount: (Int) -> Unit,
     val onSaveMaxAgeDays: (Int) -> Unit,
+    val onSaveArchiveMaxTotalMiB: (Int) -> Unit = {},
     val onSaveComparisonTolerance: (Int) -> Unit = {},
     val onCopy: (label: String, text: String) -> Unit,
     val onToggleUpdateChecks: (Boolean) -> Unit = {},
@@ -107,6 +108,9 @@ private fun RetentionSection(retention: RetentionUi, actions: SettingsActions) {
         Hint("${retention.archivedCount} kept. Older ones are deleted automatically past either limit.")
         LimitEditor("Recordings to keep", "0 to 200.", retention.keepCount, 0..200, actions.onSaveKeepCount)
         LimitEditor("Delete after (days)", "0 means never; up to 3650.", retention.maxAgeDays, 0..3650, actions.onSaveMaxAgeDays)
+        LimitEditor("Total archive size (MiB)", "64 to 4096 MiB. Oldest sessions are removed first.", retention.maxTotalMiB,
+            com.azzahid.jezail.core.data.ArchiveRetentionInput.MIN_TOTAL_MIB..com.azzahid.jezail.core.data.ArchiveRetentionInput.MAX_TOTAL_MIB,
+            actions.onSaveArchiveMaxTotalMiB)
     }
 }
 
