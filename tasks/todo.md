@@ -888,3 +888,14 @@ The implementation now includes the local LFM3 MCP adapter, audit/redaction/arch
 - [x] Verify Gadget configuration is emitted identically to all four explicitly supported ABI directories, including every optional documented setting; verify replacement leaves no temporary or backup files.
 - [x] Verify signed provenance serialization includes artifact hashes, patch before/after hashes, signer fingerprint, signature verification and deterministic test timestamp.
 - [ ] Confirm the expanded regression suite in GitHub Actions. No local tests were run and no CI pass is claimed.
+
+
+## Main CI repair follow-up (2026-12-29)
+- [x] Restore the Android release workflow to the exact centralized tracker source recorded in the repository-ID registry. Remove the stale copied proxy that required the retired `WORKFLOWS_GATEWAY_URL` variable.
+- [x] Normalize the ContentProvider lifecycle test's opcode names, matching the Activity and inherited-hook tests and production validation.
+- [x] Keep the profileability assertion out of the ordinary debug instrumentation target and API levels below 31; retain the actual assertion when CI installs `profileableRelease` on API 34.
+- [x] Assert the bookmark field accepted the entered label before submitting it, using the field's SetText semantics action.
+- [ ] Verify the latest main Android CI run across JVM tests, all five emulator API levels, lint and release-configuration builds. Do not mark CI complete until GitHub reports success.
+- [ ] Re-check the producer-generated trace-v5 import and foreground-service lifecycle tests in that same run.
+
+The previous Android CI run 52441930350 was on the earlier Frida test commit. Its only JVM failure was the ContentProvider assertion still comparing raw opcode names; the later normalization commit fixes that specific test gap. Emulator artifacts showed the debug-target profileability assumption and a bookmark callback that received an empty label. The current fixes are committed, but a green run is still required. The Android release workflow now uses the registry's exact tracker and its subsequent hand-off run succeeded; central release execution is not a target-local CI test.
