@@ -223,3 +223,26 @@ service destruction cancel the owning coroutine; a shell command already executi
 **Not yet verified on hardware:** no rooted Android device or actual Simpleperf executable was available here, so
 the fixed `/system/bin/simpleperf` path, libsu execution, device-specific protobuf output and a real CPU profile
 remain unverified. Do not call this device-validated until a real rooted-device capture is completed.
+
+
+## Audit, retention and redaction controls
+
+Settings provides a native audit viewer with the newest 20 entries visible, a
+refresh action, and a JSONL copy of up to 500 newest entries. Audit retention
+is configurable from 100 to 10,000 events; the file remains byte-bounded as
+well. Audit records contain event names, outcomes and sanitized metadata,
+never prompts, report bodies, credentials or raw tool payloads.
+
+Custom redaction accepts up to 20 Java regular expressions, 200 characters
+each and 4,000 characters total. Invalid expressions are rejected before
+saving. The patterns use the existing bounded per-field execution budget.
+Optional per-field switches can additionally redact trace symbols/stack
+frames and static mapping names. These switches are off by default because
+they reduce symbol analysis; reports explicitly mark when names were
+redacted, and mapping association/retracing is reported unavailable.
+
+Stopped recordings are retained locally in History as redacted archive
+entries. Local-only entries remain hidden from MCP until the operator exports
+them. The History tab can reopen a saved session after the current session is
+cleared. Archive retention applies count, age and aggregate-byte quotas, with
+oldest sessions removed first to satisfy the byte quota.
