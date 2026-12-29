@@ -53,6 +53,7 @@ import com.azzahid.jezail.ui.design.RiflingPalette
 import com.azzahid.jezail.ui.design.RiflingType
 import com.azzahid.jezail.ui.model.PatchResultUi
 import com.azzahid.jezail.ui.model.PatchUiState
+import com.azzahid.jezail.ui.model.GadgetSettingsUi
 import compose.conveyance.ConveyWeight
 import compose.conveyance.foundation.ConveyField
 import compose.conveyance.foundation.ConveyOfferPhase
@@ -67,7 +68,7 @@ data class PatchActions(
     val onChooseApk: () -> Unit,
     val onChoosePatchSet: () -> Unit,
     val onChooseKeystore: () -> Unit,
-    val onBuild: (SigningSecrets, String?, Set<String>, Set<FridaLifecycleHook>) -> Unit,
+    val onBuild: (SigningSecrets, String?, Set<String>, Set<FridaLifecycleHook>, GadgetSettingsUi) -> Unit,
     val onSaveApk: () -> Unit,
     val onSaveProvenance: () -> Unit,
     val onDiscard: () -> Unit,
@@ -109,6 +110,12 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
     var gadgetEnabled by remember { mutableStateOf(false) }
     var gadgetSelectedHooks by remember { mutableStateOf<Set<FridaLifecycleHook>>(emptySet()) }
     var gadgetAbis by remember { mutableStateOf(emptySet<String>()) }
+    var gadgetAddress by remember { mutableStateOf("127.0.0.1") }
+    var gadgetPort by remember { mutableStateOf("27042") }
+    var gadgetPortConflict by remember { mutableStateOf("fail") }
+    var gadgetOnLoad by remember { mutableStateOf("wait") }
+    var gadgetTeardown by remember { mutableStateOf("minimal") }
+    var gadgetRuntime by remember { mutableStateOf("default") }
     LaunchedEffect(state.apk?.name, state.gadgetCandidates) {
         gadgetSelectedHooks = state.gadgetCandidates.firstOrNull {
             it.kind == FridaLifecycleHook.Kind.APPLICATION_ATTACH_BASE_CONTEXT
@@ -264,7 +271,14 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                             Text(abi, style = RiflingType.Body)
                         }
                     }
-                    Hint("Gadget uses its documented listen mode on 127.0.0.1:27042 and waits for a controller by default.")
+                    SectionHeader("Gadget configuration")
+                    ConveyField(value = gadgetAddress, onValueChange = { gadgetAddress = it.take(255) }, label = "Listen address")
+                    ConveyField(value = gadgetPort, onValueChange = { gadgetPort = it.filter(Char::isDigit).take(5) }, label = "Listen port")
+                    GadgetChoice("Port conflict", gadgetPortConflict, listOf("fail", "pick-next")) { gadgetPortConflict = it }
+                    GadgetChoice("On load", gadgetOnLoad, listOf("wait", "resume")) { gadgetOnLoad = it }
+                    GadgetChoice("Teardown", gadgetTeardown, listOf("minimal", "full")) { gadgetTeardown = it }
+                    GadgetChoice("Runtime", gadgetRuntime, listOf("default", "qjs", "v8")) { gadgetRuntime = it }
+                    Hint("These non-secret settings are written into each selected ABI's generated libgadget.config.so and recorded in build provenance. Listen mode is local-only by default.")
                 }
             }
         }
@@ -280,6 +294,7 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                         state.gadgetApplicationClass.takeIf { gadgetEnabled },
                         if (gadgetEnabled) gadgetAbis else emptySet(),
                         if (gadgetEnabled) gadgetSelectedHooks else emptySet(),
+                        GadgetSettingsUi(gadgetAddress, gadgetPort, gadgetPortConflict, gadgetOnLoad, gadgetTeardown, gadgetRuntime),
                     ) },
                     weight = ConveyWeight.Heroic,
                     phase = if (state.working) ConveyOfferPhase.Progress else ConveyOfferPhase.Invite,
@@ -296,6 +311,22 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
         }
         if (state.apk != null || state.patchSet != null || state.keystore != null || state.result != null) {
             item { DiscardCard(unsavedResult = state.result != null && state.canSave, onDiscard = actions.onDiscard) }
+        }
+    }
+}
+
+@Composable
+private fun GadgetChoice(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember(label) { mutableStateOf(false) }
+    Column {
+        TextButton(onClick = { expanded = true }) { Text("$label: $selected") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = {
+                    expanded = false
+                    onSelect(option)
+                })
+            }
         }
     }
 }
