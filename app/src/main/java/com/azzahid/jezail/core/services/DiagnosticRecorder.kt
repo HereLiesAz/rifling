@@ -683,6 +683,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     // The sampling limit stops the session itself: the capture must still be ended and its last calls kept.
                     _session.value?.let { s ->
                         val finished = finishCalls(s)
+                        captureLifecycleBackend.stopAll()
                         val completed = if (!s.stopped) finished.copy(stopped = true) else finished
                         if (completed !== s) publish(completed)
                         if (completed.stopped) scope.launch { archiveQuietly(completed, exported = false) }
@@ -819,6 +820,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         recording?.cancel()
         recording = null
         val completed = finishCalls(active).copy(stopped = true)
+        captureLifecycleBackend.stopAll()
         publish(completed)
         scope.launch { archiveQuietly(completed, exported = false) }
     }
