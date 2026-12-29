@@ -66,11 +66,11 @@ class StaticArtifactSetTest {
     }
 
     /** ELF64 string table plus one defined function and one undefined import. */
-    private fun elf(): ByteArray {
+    private fun elf(machine: Int = 183): ByteArray {
         val data = ByteArray(512)
         val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         byteArrayOf(127, 69, 76, 70, 2, 1, 1).copyInto(data)
-        b.putShort(16, 3); b.putShort(18, 183)
+        b.putShort(16, 3); b.putShort(18, machine.toShort())
         b.putLong(40, 64); b.putShort(58, 64); b.putShort(60, 4)
         b.putInt(132, 3); b.putLong(152, 320); b.putLong(160, 32)
         b.putInt(196, 11); b.putLong(216, 352); b.putLong(224, 72)
@@ -94,18 +94,24 @@ class StaticArtifactSetTest {
 
     private fun base() = apk("base.apk", "classes.dex" to dex())
     private fun splitArm64() = apk("split_config.arm64_v8a.apk", "lib/arm64-v8a/libsample.so" to elf())
+    private fun splitX86_64() = apk("split_config.x86_64.apk", "lib/x86_64/libsample.so" to elf(62))
 
     @Test
     fun `artifacts keep their own role and inventory, base first`() {
-        val set = StaticArtifactSetReader.read(listOf("split_config.arm64_v8a.apk" to splitArm64(), "base.apk" to base()))
-        assertEquals(listOf("base.apk", "split_config.arm64_v8a.apk"), set.entries.map { it.name })
-        assertEquals(listOf(ArtifactRole.BASE, ArtifactRole.SPLIT), set.entries.map { it.role })
+        val set = StaticArtifactSetReader.read(listOf(
+            "split_config.x86_64.apk" to splitX86_64(),
+            "split_config.arm64_v8a.apk" to splitArm64(),
+            "base.apk" to base(),
+        ))
+        assertEquals(listOf("base.apk", "split_config.arm64_v8a.apk", "split_config.x86_64.apk"), set.entries.map { it.name })
+        assertEquals(listOf(ArtifactRole.BASE, ArtifactRole.SPLIT, ArtifactRole.SPLIT), set.entries.map { it.role })
         assertEquals(1, set.entries[0].inventory.dexFiles.size)
         assertEquals(0, set.entries[0].inventory.nativeLibraries.size)
         assertEquals(1, set.entries[1].inventory.nativeLibraries.size)
+        assertEquals(1, set.entries[2].inventory.nativeLibraries.size)
         assertEquals(1, set.dexFileCount)
-        assertEquals(1, set.nativeLibraryCount)
-        assertEquals(listOf("arm64-v8a"), set.mergedAbis())
+        assertEquals(2, set.nativeLibraryCount)
+        assertEquals(listOf("arm64-v8a", "x86_64"), set.mergedAbis())
         assertEquals(64, set.combinedSha256.length)
         set.validate()
     }
