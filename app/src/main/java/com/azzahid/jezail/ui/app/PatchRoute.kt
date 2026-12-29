@@ -146,7 +146,9 @@ fun PatchRoute(
                 pendingResourcePaths = layer.paths.takeIf { !layer.isVector }
                 resourceImagePicker.launch(arrayOf("image/png", "image/webp"))
             },
-            onBuild = { secrets, appClass, abis, hooks -> model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks) },
+            onBuild = { secrets, appClass, abis, hooks, settings ->
+                model.build(secrets.keystorePassphrase.toCharArray(), secrets.alias, appClass, abis, hooks, settings)
+            },
             onSaveApk = { apkSaver.launch("patched.apk") },
             onSaveProvenance = { provenanceSaver.launch("patched.apk.provenance.json") },
             onDiscard = { if (!model.clear()) report(UiMessage(UiMessage.Kind.Attention, PatchMessages.DISCARD_BUSY)) },
