@@ -54,6 +54,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         version = version,
         comparisonTolerance = ComparisonToleranceUi(l.tolerancePercent),
         auditEntries = audit,
+        auditRetentionCount = Preferences.auditRetentionCount,
     )
 
     private fun readFacts(): List<PermissionFact> =
@@ -95,6 +96,16 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Export a bounded set of the newest redacted audit rows as JSONL. */
     fun exportAudit(): String = Audit.export(500)
+
+    /** Change the on-device audit retention bound and apply it to the current log immediately. */
+    fun saveAuditRetention(count: Int): Boolean {
+        if (count !in Preferences.MIN_AUDIT_RETENTION..Preferences.MAX_AUDIT_RETENTION) return false
+        Preferences.auditRetentionCount = count
+        Audit.configureRetention(count)
+        Audit.record("audit.retention", "success", mapOf("keep" to count.toString()))
+        refreshAudit()
+        return true
+    }
 
     /** False, changing nothing, when [count] is outside 0 to 200. */
     fun saveKeepCount(count: Int): Boolean = recorder.setArchiveRetention(count.toString()).also { limits.value = readLimits() }
