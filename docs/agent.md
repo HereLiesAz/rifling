@@ -31,7 +31,7 @@ LFM3 tool calling uses `<tool_call>`, `<function=...>` and `<parameter=...>` mar
 1. `list_debuggable_apps`: read-only list of installed debuggable packages.
 2. `get_exported_report_summary`: read-only summary of the currently attached exported diagnostic report.
 3. `search_patch_catalog`: read-only search of native patch editors, patch-set-only features, planned capabilities and explicit exclusions. It cannot prepare or apply a patch.
-4. `get_recording_status`: read-only state of the current recorder, evidence counts and capture availability.
+4. `get_recording_status`: read-only state of the current recorder, evidence counts, typed capability availability/reasons and imported-evidence presence.
 5. `list_archived_reports`: read-only list of completed archived reports and their stable report ids. Local-only stopped sessions are not exposed through MCP.
 6. `read_report_page`: read at most eight rows from one allowlisted report section and exact report id. The offset addresses the original section.
 7. `search_report`: literal, case-insensitive search over scalar values in one allowlisted section. Each request scans at most 256 rows and returns at most eight matches; optional source/time filters are additive and fail closed when a row lacks the requested field.
