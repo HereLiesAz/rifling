@@ -92,6 +92,8 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
             if (vm.saveRedactionPatterns(patterns)) notice.done("Saved. Custom redaction applies to future checkpoints and exports.")
             else notice.problem("Patterns must be valid Java regular expressions within the documented limits.")
         },
+        onToggleTraceSymbolRedaction = vm::setRedactTraceSymbols,
+        onToggleStaticMappingRedaction = vm::setRedactStaticMappingSymbols,
     )
 
     PublishMessage(
