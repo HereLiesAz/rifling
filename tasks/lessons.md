@@ -320,3 +320,6 @@ Patterns that cost time once. Review at session start.
 - When adding a backend, preserve the declared enum/report order or update both together. A deterministic order assertion catches drift between capability schemas and their serialized rows.
 - Smali fixture generation must use the DEX format understood by the production reader. The current dexlib2 reader maps DEX 039 to API 28; assembling test fixtures at API 35 emitted a DEX 041 container whose header did not match the fixture byte array. Use API 28 for these fixtures and verify through the same reader used by production.
 - When adding import kinds, update UI mapper assertions for IDs, groups and review phases. Prefer deriving expected IDs from the enum where ordering is not itself the contract.
+
+
+- When a Compose action gains a new parameter, update every instrumentation-test action stub as part of the same change. JVM compilation does not compile AndroidTest sources; the emulator matrix is the first guard for Screen callback arity and must remain enabled on every API lane.
