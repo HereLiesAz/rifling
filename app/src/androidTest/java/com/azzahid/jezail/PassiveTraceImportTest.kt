@@ -36,8 +36,8 @@ class PassiveTraceImportTest {
         assertNotNull(event.entryStack)
         assertEquals("fixture.Work.fail", event.exceptionStack!!.frames.single().symbol)
         assertEquals(7, event.exceptionStack!!.frames.single().lineNumber)
-        assertFalse(output.toString("UTF-8").contains("synthetic-private-exception"))
-        assertFalse(output.toString("UTF-8").contains("private.kt"))
+        assertFalse(String(output.toByteArray(), Charsets.UTF_8).contains("synthetic-private-exception"))
+        assertFalse(String(output.toByteArray(), Charsets.UTF_8).contains("private.kt"))
     }
 
     @Test fun debugProducerRoundTripsThroughExistingReader() {
@@ -53,7 +53,7 @@ class PassiveTraceImportTest {
         trace.writeReport(output)
         val report = DiagnosticTraceReader.read(output.toByteArray().inputStream(), context.packageName)
         assertEquals("synthetic-private-value", returned)
-        assertFalse(output.toString("UTF-8").contains(returned))
+        assertFalse(String(output.toByteArray(), Charsets.UTF_8).contains(returned))
         assertEquals(2, report.schemaVersion)
         assertNotNull(report.startedAtElapsedRealtimeMillis)
         assertEquals(2, report.events.size)
