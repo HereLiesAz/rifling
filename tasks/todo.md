@@ -899,3 +899,8 @@ The implementation now includes the local LFM3 MCP adapter, audit/redaction/arch
 - [ ] Re-check the producer-generated trace-v5 import and foreground-service lifecycle tests in that same run.
 
 The previous Android CI run 52441930350 was on the earlier Frida test commit. Its only JVM failure was the ContentProvider assertion still comparing raw opcode names; the later normalization commit fixes that specific test gap. Emulator artifacts showed the debug-target profileability assumption and a bookmark callback that received an empty label. The current fixes are committed, but a green run is still required. The Android release workflow now uses the registry's exact tracker and its subsequent hand-off run succeeded; central release execution is not a target-local CI test.
+
+
+## R8 mapping verifier correction (2026-12-29)
+- [x] Fix `verifyObfuscatedReleaseMapping` to tolerate R8 mapping-v2 metadata comments between a class header and its member entries. The prior parser stopped at the first `#` metadata line, falsely reporting the retained `sumOfSquares` method as missing.
+- [ ] Verify the corrected verifier and complete Android CI on the resulting `main` commit. The pasted failure is from the verifier parser, not Kotlin compilation; compiler warnings are unrelated.
