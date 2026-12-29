@@ -1,191 +1,127 @@
-<div align="center">
+# Rifling
 
-  <p>
-    <strong>Android Pentesting Toolkit</strong><br>
-    <em>Transform your rooted device into a full security testing platform</em>
-  </p>
+**An Android security-testing and diagnostic toolkit.**
 
-  <p>
+Rifling is a native Android application for authorized testing of devices and applications you own or have permission to assess. It combines a local device bridge, an embedded browser interface, Android device-management tools, diagnostic recording, APK analysis and patching, Frida integration, and a bounded on-device assistant.
 
-  [![License](https://img.shields.io/github/license/zahidaz/jezail?style=for-the-badge&logo=opensourceinitiative&logoColor=white&color=22c55e)](LICENSE)
-  [![Platform](https://img.shields.io/badge/Android_7+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
-  [![Root](https://img.shields.io/badge/Root-Required-ef4444?style=for-the-badge&logo=magisk&logoColor=white)](https://github.com/topjohnwu/Magisk)
-  [![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-  [![Ktor](https://img.shields.io/badge/Ktor-087CFA?style=for-the-badge&logo=ktor&logoColor=white)](https://ktor.io)
+[![License](https://img.shields.io/github/license/HereLiesAz/rifling)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![CI](https://github.com/HereLiesAz/rifling/actions/workflows/android-ci.yml/badge.svg)](https://github.com/HereLiesAz/rifling/actions/workflows/android-ci.yml)
 
-  </p>
+## What Rifling provides
 
-  <p>
+- **Device bridge:** an authenticated REST API and embedded browser UI, with a web terminal, screen mirroring, and device-management routes.
+- **Device management:** package and process inspection, app operations, permissions, certificates, files, logs, ADB controls, and system information. Operations that require elevated access are root-gated.
+- **Diagnostic recording:** an explicit, notification-backed foreground session that samples process visibility and resource metadata. Optional sources include content-free accessibility event metadata, target-process logcat, Frida call capture, and bounded live Simpleperf capture.
+- **Evidence import and export:** import cooperating-app trace documents (schemas 1–5), Simpleperf folded profiles, Perfetto SQL profile exports, APKs, split APK sets, and mapping files. Export a structured JSON report with source provenance, coverage, redaction metadata, and derived analysis.
+- **APK analysis and patching:** inspect manifests, DEX and ELF metadata, compare builds, prepare hash-bound patch sets, edit supported manifest/DEX/archive entries, and sign patched output with a developer-supplied key.
+- **Frida integration:** manage the pinned Frida server and injector workflows, and add Frida Gadget to an authorized APK through the native Patch workspace.
+- **On-device assistant and agent:** use the signed, privately stored LFM3-1.7B abliterated model candidate. Agent mode uses a bounded allowlist; device-changing actions remain approval-gated.
 
-  [![Stars](https://img.shields.io/github/stars/zahidaz/jezail?style=flat-square&color=f59e0b)](https://github.com/zahidaz/jezail/stargazers)
-  [![Issues](https://img.shields.io/github/issues/zahidaz/jezail?style=flat-square&color=3b82f6)](https://github.com/zahidaz/jezail/issues)
-  [![Last Commit](https://img.shields.io/github/last-commit/zahidaz/jezail?style=flat-square&color=8b5cf6)](https://github.com/zahidaz/jezail/commits)
-  [![Code Size](https://img.shields.io/github/languages/code-size/zahidaz/jezail?style=flat-square&color=06b6d4)](https://github.com/zahidaz/jezail)
+These are implemented capabilities, not a claim that every path has been validated on every device. See [compatibility and limitations](docs/compatibility.md) and the [capability status](docs/capability-status.md).
 
-  </p>
+## Requirements
 
-</div>
+- Android 7.0 (API 24) or newer.
+- Supported native ABIs: `arm64-v8a` and `x86_64`.
+- Root is **not** a global installation requirement. Individual privileged operations, including Frida server management, call capture, target logcat and selected APK acquisition paths, require root and report unavailable capabilities when prerequisites are missing.
+- A computer with Android Platform Tools is useful for ADB forwarding and development workflows.
 
----
+## Install and start
 
-Jezail is an all-in-one Android application that runs entirely on your rooted device. It exposes a rich **REST API** and serves an embedded [**web interface**](./UI.md), accessible from any browser on your network, giving you remote control over device management, system internals, and security tooling without any external dependencies.
+1. Download the current APK from [GitHub Releases](https://github.com/HereLiesAz/rifling/releases).
+2. Install it:
 
-## APK patching
+   ```bash
+   adb install -r Rifling-<version>-release.apk
+   ```
 
-See [Native APK patch catalog](docs/patch-catalog.md) for the Android-native point-and-click patching architecture, supported-operation inventory, safety boundaries and phased implementation plan. For Frida Gadget injection, lifecycle hook selection, ABI requirements and connection steps, see [Frida Gadget injection](docs/frida-gadget.md).
+3. Open Rifling. The bridge does not start automatically. Start it from the **Bridge** screen when you need the API or browser interface.
+4. For a local computer connection, forward the default bridge port and open the pairing page:
 
-## In-app assistant
+   ```bash
+   adb forward tcp:8080 tcp:8080
+   ```
 
-See [Azphalt assistant](docs/assistant.md) for the verified LFM3-1.7B Uncensored on-device model asset, optional direct-chat connection and diagnostic summary preview.
+   Visit [http://localhost:8080/pair](http://localhost:8080/pair), complete PIN pairing, and use the issued bearer token for API requests. The browser interface is at [http://localhost:8080/](http://localhost:8080/).
 
-## Local MCP diagnostics
+The bridge listens on loopback by default. Authentication is always enabled. Pairing is required before protected API routes can be used.
 
-See [MCP entrypoints](docs/mcp.md) for authenticated, read-only access to explicitly exported diagnostic reports.
+### Network access
 
-## Diagnostic sessions
+LAN access is a separate, explicit setting on the Bridge screen. When enabled, the bridge serves HTTPS rather than plain HTTP, using a device-generated self-signed certificate. Compare the certificate SHA-256 fingerprint shown in Rifling with the certificate presented by the device before trusting it. The network listener rejects foreign browser origins and non-IP Host names. Turning on LAN access is not required for ADB-forwarded local use.
 
-Record a bounded session for an installed app and export one JSON document: process samples, optional accessibility UI metadata, opt-in target logcat (root) and opt-in on-device call capture with Frida (root: chosen Java methods and network activity), imported traces and profiles, static analysis of supplied or installed APKs (base and splits), a merged timeline, a derived evidence-coverage list, a capability report, redaction before anything is saved, a session archive with fingerprints and a comparison with the previous session of the same app. See [updates](docs/updates.md), [debuggable device mode](docs/debuggable-mode.md), [native diagnostics](docs/native-diagnostics.md), [static build analysis](docs/static-build-analysis.md) and [compatibility and limitations](docs/compatibility.md). Nothing here has been verified on a device.
+The MCP endpoint is more restricted: it is loopback-only and exposes read-only access to explicitly exported, checkpointed reports. Do not expose or reverse-proxy it.
 
-## Features
+## Common endpoints
 
-<table>
-<tr>
-<td width="50%">
+The default bridge port is `8080`; the port can be changed in the app.
 
-### Device Control
-- Hardware info, battery, CPU, RAM, storage
-- Screenshot capture & screen mirroring (WebSocket)
-- Clipboard read/write/clear
-- Hardware key simulation
-- System properties & SELinux toggle
-- Environment variables, proxy & DNS config
+| Path | Purpose |
+| --- | --- |
+| `/` | Embedded browser interface |
+| `/pair` | PIN pairing |
+| `/terminal` | Web terminal |
+| `/mirror` | Screen mirror |
+| `/refrida/` | Refrida web IDE |
+| `/api/swagger` | Interactive REST API documentation |
+| `/api/json` | OpenAPI document |
+| `/api/mcp` | Local, authenticated, read-only MCP diagnostics endpoint |
 
-</td>
-<td width="50%">
-
-### Application Management
-- List, install, uninstall packages
-- Launch/stop apps with activity options
-- Permissions management (grant/revoke)
-- App ops configuration
-- Debug status, signatures, process info
-- Clear app data and cache
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### Security Tools
-- **Frida** server management & install of one pinned, digest-verified build (17.31.1; arm64 and x86_64). It listens on loopback only (it has no authentication, so any app on the device can reach it while it runs); use a matching 17.x `frida` client over `adb forward tcp:27042 tcp:27042`
-- **ADB** server control & key management
-- Certificate management (system/user)
-- APK download, backup & XAPK install
-- Mandatory PIN pairing with Bearer tokens (no unauthenticated mode; wrong PINs are throttled; Swagger and OpenAPI JSON also require a token)
-- **Refrida** Web IDE for live instrumentation
-
-</td>
-<td width="50%">
-
-### System & Monitoring
-- Log buffers (main, kernel, radio, crash, events)
-- Live logcat streaming via WebSocket
-- File system browsing with chmod/chown/chgrp
-- File upload, download & directory zip
-- Process listing & management
-- Web-based terminal (xterm.js)
-
-</td>
-</tr>
-</table>
-
-## Quick Start
-
-### Prerequisites
-
-- **Rooted Android device** - [Magisk](https://github.com/topjohnwu/Magisk) recommended
-- For emulators - [rootAVD](https://gitlab.com/newbit/rootAVD)
-
-### Install
-
-<div align="center">
-  <a href="https://github.com/HereLiesAz/rifling/releases">
-    <img src="https://img.shields.io/badge/Download_APK-22c55e?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" height="40">
-  </a>
-  <br><br>
-  <a href="https://github.com/HereLiesAz/rifling/releases">
-    <img src="https://quickchart.io/qr?text=https://github.com/HereLiesAz/rifling/releases&dark=ffffff&light=000000&size=160&margin=1" alt="Download QR" width="140">
-  </a>
-  <br>
-  <sub>Scan to download from Releases</sub>
-</div>
-
-<br>
+Protected API calls require the bearer token returned by pairing. For example:
 
 ```bash
-adb install -g -r Rifling-<version>-release.apk
+curl -H "Authorization: Bearer $RIFLING_TOKEN" \
+  http://127.0.0.1:8080/api/device
 ```
 
-Launch the app and start the bridge from the Bridge screen (port **8080**). Nothing starts automatically; "Start at boot" is an explicit opt-in under Startup and tools.
+See the in-app Swagger page for the current route and request contract. The browser interface and REST API are documented separately from the native Android screens; see [Embedded browser interface](UI.md).
 
-The server listens on **loopback only** by default. Reach it from a computer with `adb forward tcp:8080 tcp:8080` and `http://localhost:8080/`, or turn on "Reachable from other devices" under Network on the Bridge screen (applies on the next server start) to use `https://<device-ip>:8080/`. Off the device itself the bridge speaks HTTPS only, with a self-signed certificate that is made on the device for this installation (a fresh P-256 key that exists nowhere else). Browsers warn about it the first time: continue only if the SHA-256 fingerprint matches the one the Bridge screen shows, or give curl the certificate with `--pinnedpubkey` or `-k` after checking it. The MCP endpoint is never reachable from the network. Requests must address the device by IP or `localhost` (a DNS name as Host is refused) and cross-origin requests are refused.
+## Diagnostic workflow
 
-### Access
+1. Select an installed target in **Record** and explicitly start a session.
+2. Keep the ongoing notification visible; use its Stop action or the app's Stop control to end capture.
+3. Review the process observations and any explicitly enabled evidence sources.
+4. Import cooperating-app traces, profiles, APKs or mappings only when you have the corresponding authorized artifact.
+5. Export the report through Android's document picker.
 
-| Endpoint | Description |
-|----------|-------------|
-| `http://<device-ip>:8080/` | Web UI |
-| `http://<device-ip>:8080/terminal` | Web Terminal |
-| `http://<device-ip>:8080/mirror` | Screen Mirror |
-| `http://<device-ip>:8080/refrida/` | Refrida IDE |
-| `http://<device-ip>:8080/api/swagger` | Swagger Docs |
-| `http://<device-ip>:8080/api/json` | OpenAPI JSON |
+Process samples indicate process visibility, not foreground use or proof that a test action succeeded. Accessibility capture stores event type and timing only; it does not read view text or screenshots. Logcat and call capture are separate opt-ins with root requirements. Free-form text redaction is best-effort, not a guarantee.
 
-> [!TIP]
-> **Running on an emulator?** Forward the port first: `adb forward tcp:8080 tcp:8080` then use `localhost:8080`
+Rifling does not automatically inject hooks into arbitrary apps. The trace producer is for cooperating debuggable apps and emits developer-assigned metadata. Imported trace documents are self-reported and are not independently authenticated.
 
-## API
+- [Native diagnostics and recording](docs/native-diagnostics.md)
+- [Cooperating-app trace format, versions 1–5](docs/trace-format.md)
+- [Trace producer integration](docs/passive-instrumentation.md)
+- [Local MCP diagnostics](docs/mcp.md)
 
-Jezail exposes a complete REST API with OpenAPI documentation. Every feature available in the web UI is accessible programmatically.
+## APK analysis and patching
 
-```bash
-curl http://<device-ip>:8080/api/device
+The **Patch** workspace works on copies of supplied or explicitly acquired APK artifacts. Operations are bound to expected input hashes and refuse mismatches rather than silently applying to a different build. Supported editors include archive entries, selected manifest attributes and permissions, DEX/Smali classes, resource-backed values, component metadata, and Frida Gadget injection. Build output can be signed with a developer-controlled keystore; Rifling does not possess the original developer's signing key.
 
-curl http://<device-ip>:8080/api/device/screenshot -o screen.png
+- [Patch catalog and operation contracts](docs/patch-catalog.md)
+- [Frida Gadget injection](docs/frida-gadget.md)
+- [Static build analysis](docs/static-build-analysis.md)
 
-curl http://<device-ip>:8080/api/packages
+Patched output still requires installation and behavioral verification on the intended device. A successful archive build is not proof that the target application will run correctly.
 
-curl http://<device-ip>:8080/api/frida
-```
+## On-device assistant
 
-Full interactive documentation at `/api/swagger`.
+Rifling's local agent uses Liquid AI LFM3-1.7B with an abliterated checkpoint. The selected Q4_K_M quantization is a benchmark candidate, not a universal performance guarantee. Model packages are obtained through the signed Azphalt asset flow, verified, and stored privately; model weights are not bundled in the APK.
 
-## Screenshots
+The model is an untrusted planner. Kotlin validates every tool call, enforces budgets and package boundaries, and owns approvals. The agent has no arbitrary shell, arbitrary filesystem, unrestricted network, or automatic patch-application tool.
 
-<div align="center">
-  <img src="docs/screenshots/webui_1.png" width="30%">
-  <img src="docs/screenshots/webui_2.png" width="30%">
-  <img src="docs/screenshots/webui_3.png" width="30%">
-</div>
+- [Assistant and local model](docs/assistant.md)
+- [Agent architecture, allowlist and trust boundaries](docs/agent.md)
 
-<details>
-<summary><strong>More screenshots</strong></summary>
-<br>
-<div align="center">
-  <img src="docs/screenshots/webui_4.png" width="30%">
-  <img src="docs/screenshots/webui_5.png" width="30%">
-  <img src="docs/screenshots/webui_6.png" width="30%">
-  <img src="docs/screenshots/webui_7.png" width="30%">
-  <img src="docs/screenshots/device_screenshot.png" width="30%">
-</div>
-</details>
+## Build and verification
 
-## About the Name
+Android CI runs JVM tests, builds the debug and fixture variants, compiles the instrumentation APK, runs lint/release-configuration builds, and executes Android instrumentation on x86_64 emulators at API levels 24, 29, 31, 34 and 36. The matrix does not cover arm64 hardware. A green CI run does not replace physical-device checks for root-dependent features, Frida, Simpleperf, thermal/resource behavior, or target-app compatibility.
 
-The **Jezail** (جزایل) is a handcrafted long-barreled rifle from Afghanistan, renowned in 19th-century warfare for its exceptional range and precision. Its distinctive curved stock allowed marksmen to fire accurately from any position, whether standing, kneeling, or mounted on horseback. In battle, it consistently outranged contemporary military firearms, giving its wielders a decisive tactical advantage.
+See [workflow behavior](.github/workflows/README.md), [device verification checklist](docs/device-verification.md), and [compatibility status](docs/compatibility.md). Check the current [Actions runs](https://github.com/HereLiesAz/rifling/actions) for actual results; do not infer a pass from a badge or an in-progress run.
 
-This toolkit carries the same philosophy: **precise, powerful, and effective at a distance**, delivering deep system-level control to your Android device from anywhere on the network.
+## Security and intended use
 
-> [!WARNING]
-> Jezail is under active development and provided **as-is** without warranty. It is intended for authorized security testing and educational purposes only. Users assume full responsibility for how they use this toolkit.
+Use Rifling only on devices and applications you own or are explicitly authorized to test. Keep the bridge loopback-only unless remote access is necessary, verify its TLS fingerprint before connecting over a network, protect pairing tokens, and enable optional capture sources only when needed. Imported artifacts and trace metadata are untrusted input. Redaction is best-effort and should not be treated as a substitute for reviewing exported evidence.
 
+Rifling is under active development and is provided without warranty. Some integrations and device-dependent paths remain unverified; the documentation identifies those limits rather than presenting them as certified behavior.
