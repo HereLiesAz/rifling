@@ -246,3 +246,22 @@ entries. Local-only entries remain hidden from MCP until the operator exports
 them. The History tab can reopen a saved session after the current session is
 cleared. Archive retention applies count, age and aggregate-byte quotas, with
 oldest sessions removed first to satisfy the byte quota.
+
+
+## Imported allocation, contention and ANR evidence
+
+The Record screen accepts three normalized JSON formats, each tied to the
+recorded package and bounded to 1 MiB:
+
+- `rifling-allocation-1`: timestamped class allocation counts and bytes.
+- `rifling-contention-1`: timestamped lock classes, optional owner/waiter
+  thread labels and wait durations.
+- `rifling-anr-1`: ANR reason, main-thread label and a bounded stack.
+
+These are normalized interchange documents, not claims of direct support for
+arbitrary Perfetto protobufs, heap dumps or bugreport archives. External
+collectors must preserve provenance and normalize into the documented schema.
+Counters, durations, elapsed ranges, row counts and text lengths are bounded;
+unknown fields and package mismatches are rejected. Names and stack text pass
+through the same redaction pipeline before checkpointing and export. The
+evidence appears in Review, JSON export and read-only MCP sections.
