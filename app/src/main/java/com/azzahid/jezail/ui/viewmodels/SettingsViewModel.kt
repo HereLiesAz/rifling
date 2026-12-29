@@ -45,12 +45,12 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         recorder.refreshArchive()
     }
 
-    private data class Limits(val keepCount: Int, val maxAgeDays: Int, val tolerancePercent: Int)
+    private data class Limits(val keepCount: Int, val maxAgeDays: Int, val maxTotalMiB: Int, val tolerancePercent: Int)
 
     private fun build(f: List<PermissionFact>, p: PermissionProgress, l: Limits, archivedCount: Int, audit: List<String>) = SettingsUiState(
         permissions = permissionRows(f, p),
         runtimePermissions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-        retention = RetentionUi(l.keepCount, l.maxAgeDays, archivedCount),
+        retention = RetentionUi(l.keepCount, l.maxAgeDays, archivedCount, l.maxTotalMiB),
         bridgeAddress = null,
         version = version,
         comparisonTolerance = ComparisonToleranceUi(l.tolerancePercent),
@@ -64,7 +64,10 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun readFacts(): List<PermissionFact> =
         PermissionManager.getAllPermissionStatuses(app).map { PermissionFact(it.permission, it.displayName, it.isGranted) }
 
-    private fun readLimits() = Limits(Preferences.archiveRetentionCount, Preferences.archiveMaxAgeDays, Preferences.comparisonTolerancePercent)
+    private fun readLimits() = Limits(
+        Preferences.archiveRetentionCount, Preferences.archiveMaxAgeDays,
+        Preferences.archiveMaxTotalMiB, Preferences.comparisonTolerancePercent,
+    )
 
     @Suppress("DEPRECATION")
     private fun readVersionName(): String? = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull()
@@ -140,6 +143,10 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** False, changing nothing, when [days] is outside 0 to 3650. */
     fun saveMaxAgeDays(days: Int): Boolean = recorder.setArchiveMaxAgeDays(days.toString()).also { limits.value = readLimits() }
+
+    /** False, changing nothing, when [mib] is outside the supported aggregate archive quota. */
+    fun saveArchiveMaxTotalMiB(mib: Int): Boolean =
+        recorder.setArchiveMaxTotalMiB(mib.toString()).also { limits.value = readLimits() }
 
     /** Changes only future exports' comparisons; already-exported or archived sessions are not recomputed. */
     fun saveComparisonTolerance(percent: Int): Boolean {
