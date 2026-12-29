@@ -331,3 +331,9 @@ Patterns that cost time once. Review at session start.
 ## Frida DEX opcode assertions
 - Normalize dexlib2 opcode names before comparing them with canonical uppercase/underscore mnemonics. Production verification already canonicalizes names; raw test comparisons can fail despite correct injected instructions.
 - Decode a generated DEX fixture with the API level matching its DEX header (DEX 039 uses API 28 in this fixture), not the API level of the current Android emulator.
+
+
+## APK ABI, Gadget config and provenance regression coverage
+- Exercise each supported ABI independently when asserting APK native-library alignment; a single arm64 fixture cannot prove the x86_64 package path.
+- Verify generated Gadget companion configs at the final per-ABI ZIP paths, not only the in-memory JSON. Include all supported ABIs, non-default options, replacement behavior and cleanup of staging/backup files.
+- Treat provenance as a verifiable contract: assert source/output hashes, each applied operation's before/after hashes, signer certificate fingerprint, signature-verification result and a fixed clock value.
