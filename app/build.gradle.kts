@@ -116,6 +116,9 @@ android {
         getByName("main") {
             assets.srcDirs("src/main/assets", "${layout.buildDirectory.get()}/generated/assets")
         }
+        getByName("test") {
+            resources.srcDir("../fixture-app")
+        }
     }
 }
 
