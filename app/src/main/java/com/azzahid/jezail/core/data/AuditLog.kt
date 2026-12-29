@@ -18,8 +18,22 @@ class AuditLog(
     private val file: File,
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
+    init {
+        require(maxBytes > 0 && maxEntries > 0)
+    }
     @Synchronized
+    /** Newest redacted audit rows for the native Settings viewer. */
+    fun entries(limit: Int = 200): List<String> = try {
+        sink()?.entries(limit).orEmpty()
+    } catch (_: Throwable) { emptyList() }
+
+    /** Bounded JSONL export; never includes unredacted values. */
+    fun export(limit: Int = AuditLog.MAX_READ_ENTRIES): String = try {
+        sink()?.export(limit).orEmpty()
+    } catch (_: Throwable) { "" }
+
     fun record(event: String, outcome: String, detail: Map<String, String?> = emptyMap()) {
         val line = buildJsonObject {
             put("t", JsonPrimitive(clock()))
@@ -32,21 +46,31 @@ class AuditLog(
         }.toString()
         file.parentFile?.mkdirs()
         file.appendText(line + "\n")
-        if (file.length() > maxBytes) trim()
+        if (file.length() > maxBytes || file.readLines().size > maxEntries) trim()
     }
 
     /** The most recent [limit] lines, oldest first. */
     @Synchronized
-    fun entries(limit: Int = 200): List<String> =
-        if (file.exists()) file.readLines().takeLast(limit) else emptyList()
+    fun entries(limit: Int = 200): List<String> {
+        val bounded = limit.coerceIn(0, MAX_READ_ENTRIES)
+        return if (bounded == 0 || !file.exists()) emptyList() else file.readLines().takeLast(bounded)
+    }
+
+    /** Export at most [MAX_READ_ENTRIES] newest redacted JSONL entries. */
+    @Synchronized
+    fun export(limit: Int = MAX_READ_ENTRIES): String = entries(limit).joinToString("\n", postfix = if (entries(limit).isEmpty()) "" else "\n")
 
     private fun trim() {
         val lines = file.readLines()
-        file.writeText(lines.drop(lines.size / 2).joinToString("\n", postfix = "\n"))
+        val retained = lines.takeLast(maxEntries)
+        val bounded = if (file.length() > maxBytes) retained.takeLast(maxOf(1, retained.size / 2)) else retained
+        file.writeText(bounded.joinToString("\n", postfix = "\n"))
     }
 
     companion object {
         const val DEFAULT_MAX_BYTES = 256L * 1024
+        const val DEFAULT_MAX_ENTRIES = 1000
+        const val MAX_READ_ENTRIES = 500
         const val REDACTED = "[REDACTED]"
         private const val MAX_VALUE = 200
         private const val MAX_KEY = 40
