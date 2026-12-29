@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
  */
 internal class DiagnosticCaptureLifecycle(private val scope: CoroutineScope) {
     private var simpleperfJob: Job? = null
+    private var fridaStopJob: Job? = null
     private var fridaCapture: FridaCapture? = null
     private var logcat: LogcatCollector? = null
 
@@ -21,9 +22,7 @@ internal class DiagnosticCaptureLifecycle(private val scope: CoroutineScope) {
         stopSimpleperf()
         logcat = null
         val previous = takeCapture()
-        if (previous != null && previous !== capture) {
-            scope.launch(Dispatchers.IO) { runCatching { previous.stop() } }
-        }
+        if (previous != null && previous !== capture) stopCapture(previous)
         logcat = logcatCollector
         fridaCapture = capture
     }
@@ -40,6 +39,14 @@ internal class DiagnosticCaptureLifecycle(private val scope: CoroutineScope) {
 
     fun logcatCollector(): LogcatCollector? = logcat
 
+    suspend fun awaitCaptureReady() {
+        fridaStopJob?.join()
+    }
+
+    fun stopCapture(capture: FridaCapture) {
+        fridaStopJob = scope.launch(Dispatchers.IO) { runCatching { capture.stop() } }
+    }
+
     fun stopSimpleperf() {
         simpleperfJob?.cancel()
         simpleperfJob = null
@@ -47,9 +54,7 @@ internal class DiagnosticCaptureLifecycle(private val scope: CoroutineScope) {
 
     fun stopAll() {
         stopSimpleperf()
-        takeCapture()?.let { capture ->
-            scope.launch(Dispatchers.IO) { runCatching { capture.stop() } }
-        }
+        takeCapture()?.let(::stopCapture)
         logcat = null
     }
 }
