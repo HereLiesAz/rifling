@@ -78,6 +78,12 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
         onCopy = { label, text -> copyAndNotify(context, notice, label, text) },
         onToggleUpdateChecks = updates::setEnabled,
         onCheckUpdates = { updates.checkNow { problem, text -> if (problem) notice.problem(text) else notice.done(text) } },
+        onRefreshAudit = vm::refreshAudit,
+        onExportAudit = {
+            val export = vm.exportAudit()
+            if (export.isBlank()) notice.attention("The audit log is empty.")
+            else copyAndNotify(context, notice, "Redacted audit log", export)
+        },
     )
 
     PublishMessage(
