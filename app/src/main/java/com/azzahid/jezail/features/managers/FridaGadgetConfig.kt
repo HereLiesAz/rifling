@@ -25,8 +25,8 @@ internal data class FridaGadgetSettings(
     val assetRoot: String? = null,
 ) {
     fun validate() {
-        require(address.isNotBlank() && address.length <= 255 && address.none { it.isISOControl() }) {
-            "Invalid Gadget listen address"
+        require(address in setOf("127.0.0.1", "::1")) {
+            "Gadget listen address must remain on loopback"
         }
         require(port in 1..65535) { "Gadget port must be between 1 and 65535" }
         require(onPortConflict in setOf("fail", "pick-next")) { "Unsupported Gadget port-conflict policy" }
