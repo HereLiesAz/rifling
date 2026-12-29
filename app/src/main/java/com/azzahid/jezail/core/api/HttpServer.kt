@@ -170,6 +170,13 @@ internal val AuthPlugin = createApplicationPlugin(name = "AuthPlugin") {
     }
 }
 
+/** Pairing request failures that return before AuthManager.pair still belong in the audit trail. */
+internal fun auditMalformedPairingAttempt(reason: String) =
+    Audit.record("auth.pair", "denied-malformed", mapOf("reason" to reason))
+
+internal fun auditLockedOutPairingAttempt() =
+    Audit.record("auth.pair", "denied-locked-out")
+
 fun Application.configureRouting() {
     val webFiles = AssetsResourceProvider("web")
     val refridaFiles = AssetsResourceProvider("refrida")
@@ -193,15 +200,13 @@ fun Application.configureRouting() {
             val pin = (body?.get("pin") as? kotlinx.serialization.json.JsonPrimitive)
                 ?.takeIf { it.isString }?.content
             if (pin == null) {
-                Audit.record("auth.pair", "denied-malformed", mapOf(
-                    "reason" to if (body == null) "invalid_json" else "missing_or_non_string_pin"
-                ))
+                auditMalformedPairingAttempt(if (body == null) "invalid_json" else "missing_or_non_string_pin")
                 call.respond(BadRequest, Failure(error = "Missing pin"))
                 return@post
             }
             val peer = call.request.origin.remoteHost
             if (AuthManager.isLockedOut(peer)) {
-                Audit.record("auth.pair", "denied-locked-out")
+                auditLockedOutPairingAttempt()
                 call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts; try again later"))
                 return@post
             }
