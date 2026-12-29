@@ -162,6 +162,7 @@ object RecordEvidence {
             DiagnosticBackend.LIVE_PROFILING to "Live Simpleperf",
             DiagnosticBackend.LOGCAT to "Logcat",
             DiagnosticBackend.FRIDA_SERVER to "Frida server",
+            DiagnosticBackend.PERFETTO_EXECUTABLE to "Perfetto executable",
         )
         fun Availability.label() = when (this) {
             Availability.AVAILABLE -> "available"
