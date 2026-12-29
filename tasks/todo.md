@@ -1,6 +1,6 @@
 # Rifling implementation plan
 
-Source: `docs/capability-audit.md` (historical; unchanged). Reconciled against `main` @ `2b36873` by source reading only. Nothing built, run, or device-tested.
+Source: `docs/capability-audit.md` (historical baseline; unchanged). This is a cumulative work log. The original audit reconciliation and early P0–P6 plan below are dated historical snapshots, not a current statement that nothing has been built or tested. Prefer the latest dated follow-up sections and the current [capability status](../docs/capability-status.md). Pending CI and physical-device checks remain open until their actual results are recorded.
 
 Rules (from the audit's completion protocol):
 - One independently reviewable change per task. Security gates precede capability growth.
@@ -8,7 +8,7 @@ Rules (from the audit's completion protocol):
 - Pending CI or unexecuted device tests are not passes. Record evidence in the "Evidence" column of the log at the bottom, not in the audit.
 - Paths: `J/` = `app/src/main/java/com/azzahid/jezail/`, `T/` = `app/src/test/java/com/azzahid/jezail/`.
 
-## Reconciliation deltas against the audit
+## Historical reconciliation deltas against the original audit (2026-12-14)
 
 - Audit P0.1 missed `BootReceiver.kt:11-13` (starts server on boot) and the bind: `HttpServer.kt:70-71` calls `embeddedServer(CIO, port)`, no host, so 0.0.0.0.
 - New finding: `routes/frida.kt:114` writes an unvalidated `binaryName` into `pkill -f` / `killall` / `nohup` (`FridaManager.kt:17,120`). Shell injection and path traversal for any authenticated caller. Folded into P0.4.
@@ -18,7 +18,7 @@ Rules (from the audit's completion protocol):
 - `android-ci.yml` runs JVM tests and only compiles the androidTest APK. No lint, release build, or device run. `ci-report@main` is unpinned.
 - No fixture apps, APKs, `.so`, or Flutter artifacts exist. No `profileable` markers.
 
-## Decisions needed before the marked tasks
+## Decisions recorded during the initial audit (all listed decisions have since been made)
 
 | # | Decision | Blocks | Default if unanswered |
 |---|---|---|---|
@@ -44,6 +44,10 @@ P5.* incremental ; P6.* last
 Quick wins safe to run in parallel with P0 (no privileged surface): P4.1 tests, P5.5a (CI pinning), P1.1 contract doc.
 
 ---
+
+## Historical P0–P6 execution plan (use later follow-ups for current status)
+
+The original phase checklists are retained as the audit trail. Later implementation and verification records supersede earlier notes where they conflict.
 
 ## P0 — Secure privileged services
 
@@ -781,16 +785,30 @@ The first artifact proves all four APK variants and the native AAR build, and th
 
 ## Documentation audit and overhaul
 
-- [ ] Inventory **all** repository documentation, including front-facing docs, README files, guides, architecture/design records, capability references, API and trace-format contracts, setup/build/release instructions, troubleshooting, and contributor/developer documentation.
-- [ ] Audit every document against the current implementation, supported workflows, security boundaries, platform requirements, and actual CI/release behavior. Identify stale, contradictory, incomplete, duplicated, and missing guidance.
-- [ ] Rewrite the root `README.md` as needed so it accurately explains what Rifling is, who it is for, current capabilities and limitations, prerequisites, installation/setup, core workflows, security model, and links to authoritative detailed documentation.
-- [ ] Fully rewrite any other front-facing document whose structure or assumptions are no longer salvageable; do not limit the work to small wording fixes.
-- [ ] Reconcile internal documentation with implementation decisions and source-of-truth contracts. Remove obsolete instructions and resolve contradictions rather than layering more caveats onto stale text.
-- [ ] Add missing documentation for user-visible features and workflows, including Android app availability, APK inspection/patching, diagnostics/recording/export, the on-device LFM3 agent and its approval boundaries, supported artifact formats, and known unsupported/device-dependent behavior.
-- [ ] Verify all documented commands, paths, links, configuration names, version pins, screenshots/examples, and workflow names against the repository and GitHub Actions. Clearly distinguish CI-verified behavior from physical-device validation still pending.
-- [ ] Establish clear ownership/source-of-truth links between the README, user guides, architecture docs, API/format specifications, and implementation backlog so future changes update the right documents.
-- [ ] Review the complete documentation diff for accuracy, consistency, accessibility, and usability; update docs alongside the relevant implementation changes.
- 
+- [x] Inventory the repository's Markdown documentation, including front-facing docs, guides, architecture/design records, capability references, API and trace-format contracts, setup/build/release instructions, troubleshooting, tool READMEs and contributor/developer instructions.
+- [x] Audit the documentation against current source, build configuration, CI triggers, security boundaries, supported formats and known device limitations. Preserve the original capability audit as a dated historical record; label the patch catalog roadmap and UI redesign record so neither is mistaken for current status.
+- [x] Rewrite the root `README.md` around Rifling's current Android app, bridge, diagnostics, APK workspace, assistant, security model, setup and authoritative documentation links.
+- [x] Rewrite `UI.md` to describe the embedded Flutter browser interface and its pinned build-time asset flow.
+- [x] Rewrite `docs/assistant.md` to match direct Azphalt Repository model acquisition, signed local model storage and the bounded LFM3 agent trust boundary.
+- [x] Refresh `docs/compatibility.md` and `docs/capability-status.md` to distinguish build declarations, x86_64 emulator CI, root requirements and physical-device gates.
+- [x] Correct stale Simpleperf and trace-v5 statements in `docs/native-diagnostics.md` and `docs/trace-format.md`; reconcile patch editor status in `docs/static-build-analysis.md` and `docs/patch-catalog.md`.
+- [x] Rewrite `docs/device-verification.md` as a physical-device checklist, including service lifecycle, trace-v5 import, Simpleperf, model and APK patch validation.
+- [x] Replace the obsolete UI redesign plan with a current design record; update workflow documentation and consolidate Frida trace verification into the single local Android CI workflow.
+- [x] Review remaining architecture, MCP, Frida, producer, update, tool and contributor docs; keep historical audit material explicitly identified as historical rather than rewriting its original findings.
+- [x] Review links, commands, workflow names, API/ABI declarations and version references in the updated front-facing documentation.
+
 ### Results review
 
-Not started. This is a repository-wide documentation audit and rewrite effort, not a README-only copy edit. Some documents may require complete replacement.
+Completed on main. The root README and browser UI guide were rewritten, the assistant and compatibility/capability docs were reconciled with current code, and stale Simpleperf, trace-v5, patch-workspace and emulator-CI claims were corrected. The old UI redesign plan is now a current design record. The historical capability audit remains unchanged and is explicitly paired with current status documentation. Physical-device limitations remain documented rather than being presented as verified.
+
+## Recorder service lifecycle integration and trace-v5 fixture import
+
+- [x] Add an Android instrumentation test that starts the real DiagnosticRecorder, promotes the real foreground service, waits for production samples, stops the service, and verifies the final AtomicFile checkpoint.
+- [x] Extend the installed debug fixture app to generate a producer-authentic schema-v5 report only after explicit correlation/value-digest opt-in; assert digests are retained and raw values are absent.
+- [x] Add an Android instrumentation path that generates a schema-v5 report with the shipped PassiveTrace producer, imports it through DiagnosticRecorder.importTrace into a stopped session, and verifies the imported and checkpointed correlation/digest fields.
+- [ ] Verify the new service lifecycle and v5 fixture/import tests across the Android CI emulator matrix; resolve every failure without weakening behavioral assertions.
+- [ ] Keep process-kill/reboot recovery, notification denial, rooted-device capture and OEM-specific service behavior open for physical-device verification.
+
+### Results review
+
+Production-path and fixture instrumentation source has been added. This is stronger than a hand-authored JSON parser fixture: the app and fixture app both generate the v5 document with the shipped producer, and the app test passes those exact bytes through the real stopped-session import path. The foreground-service test uses the app's real recorder/service/sampler and verifies the saved AtomicFile state. GitHub CI has not yet confirmed these additions; no pass is claimed.
