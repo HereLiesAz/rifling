@@ -57,7 +57,10 @@ Android CI runs instrumentation on x86_64 emulators at API 24, 29, 31, 34 and 36
 
 ## 10. APK patch validation
 - [ ] Install and launch patched APK output on a test device; verify signing, manifest/resource changes, density selection, adaptive icons, aliases and intent filters.
-- [ ] Verify Frida Gadget startup, controller connection/resume, port-conflict behavior and clean uninstall on a disposable authorized target.
+- [ ] On a disposable authorized target, test each selected Gadget hook separately: Application `attachBaseContext` and `onCreate`, Activity `onCreate`, `onStart` and `onResume`, and ContentProvider `onCreate`.
+- [ ] Confirm inherited superclass behavior runs, Gadget loads once per process even when multiple hooks share a class, and the app resumes after controller attachment.
+- [ ] Confirm the listener binds only to loopback, custom port and port-conflict settings behave as selected, and the target fails safely when the port is occupied.
+- [ ] Verify the patched APK installs, signs and launches, then remove the port forward and uninstall the patched target cleanly.
 
 ## 11. Device tab (parity with the bridge's web interface)
 None of this has been run. Each line is one thing to press, and what should happen. Compare with the web interface on the same phone.
