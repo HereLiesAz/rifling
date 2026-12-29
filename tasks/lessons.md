@@ -364,3 +364,7 @@ Patterns that cost time once. Review at session start.
 
 ## Compose tests must target the intended editable control (2026-12-29)
 - A screen can contain more than one editable semantics node, including lazy or merged descendants. Selecting the first `hasSetTextAction()` in the unmerged tree is not a reliable way to target a named field. Use the field's merged semantics node identified by its visible label, then assert the submitted callback value. Keep the assertion on the production callback; do not weaken it to checking that text appears somewhere in the UI.
+
+
+## Compose editable controls can be children of labelled merged nodes (2026-12-29)
+- A merged parent containing the visible label may not expose the child's `SetText` action. To target a specific editable control, match `hasSetTextAction() and hasParent(hasText(label))` in the unmerged tree. Assert the entered value under the same labelled parent and retain the production callback assertion. Never select the first global editable node or invoke SetText on the merged label parent.
