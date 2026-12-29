@@ -312,6 +312,7 @@ data class PatchSet(
                 }
             }
         }
+        PatchDependencyResolver.validate(this)
     }
 
     companion object {
