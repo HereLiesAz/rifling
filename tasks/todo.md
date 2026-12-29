@@ -943,3 +943,5 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 ## Bookmark callback test interaction correction (2026-12-29)
 - [x] API 29/31 reports after the sibling selector showed the visible text changed but the controlled bookmark callback remained empty. The SetText semantics action did not exercise the component's real controlled-value path.
 - [ ] Re-run CI using the field's actual focus path: click the labelled parent (which calls FocusRequester) and type with `performTextInput`; keep the callback assertion and verify all five API levels.
+
+- [ ] Use real touch injection for ConveyField's pointer-input focus target (`performTouchInput { click() }`), assert focus, then type through `performTextInput`; verify the production bookmark callback on all emulator APIs in the next CI run.
