@@ -265,6 +265,8 @@ internal object McpDiagnosticProtocol {
     }
 
     internal fun isSection(name: String) = name in sections
+    /** Stable allowlist shared with the local agent's typed tool schema. */
+    internal fun sectionNames(): List<String> = sections
 
     /** The baseline-versus-candidate comparison served as `build_changes`, or null without both fingerprints. */
     internal fun buildComparison(report: DiagnosticSession): BuildComparison? {
