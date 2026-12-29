@@ -17,7 +17,7 @@ Rifling is a native Android application for authorized testing of devices and ap
 - **Evidence import and export:** import cooperating-app trace documents (schemas 1–5), Simpleperf folded profiles, Perfetto SQL profile exports, APKs, split APK sets, and mapping files. Export a structured JSON report with source provenance, coverage, redaction metadata, and derived analysis.
 - **APK analysis and patching:** inspect manifests, DEX and ELF metadata, compare builds, prepare hash-bound patch sets, edit supported manifest/DEX/archive entries, and sign patched output with a developer-supplied key.
 - **Frida integration:** manage the pinned Frida server and injector workflows, and add Frida Gadget to an authorized APK through the native Patch workspace.
-- **On-device assistant and agent:** use the signed, privately stored LFM3-1.7B abliterated model candidate. Agent mode uses a bounded allowlist; device-changing actions remain approval-gated.
+- **Assistant and on-device agent:** use the signed, privately stored LFM3-1.7B abliterated model candidate. An optional signed Azphalt package can configure plain-text HTTPS chat without device tools. Agent mode is local-only, uses a bounded allowlist, and keeps device-changing actions approval-gated.
 
 These are implemented capabilities, not a claim that every path has been validated on every device. See [compatibility and limitations](docs/compatibility.md) and the [capability status](docs/capability-status.md).
 
