@@ -25,6 +25,55 @@ internal data class ScenarioStep(val operation: ScenarioOperation, val timeoutMi
 
 internal data class Scenario(val name: String, val steps: List<ScenarioStep>)
 
+/** A named, pre-reviewed live scenario. The native UI exposes only this finite operation catalog. */
+internal data class LiveScenarioDefinition(
+    val id: String,
+    val title: String,
+    val description: String,
+    val scenario: Scenario,
+)
+
+/**
+ * Safe live scenarios for the currently recorded target. They only launch the selected package, wait and check
+ * whether Android exposes its process. No arbitrary intents, shell commands, input injection or settings changes.
+ */
+internal object LiveScenarioCatalog {
+    val all = listOf(
+        LiveScenarioDefinition(
+            "launch_visibility", "Launch visibility",
+            "Launch the selected app, allow it to settle, then check whether its process is visible.",
+            Scenario("Launch visibility", listOf(
+                ScenarioStep(ScenarioOperation.Assert("launch_intent_available"), 2_000),
+                ScenarioStep(ScenarioOperation.Launch, 10_000),
+                ScenarioStep(ScenarioOperation.Wait(1_500), 2_500),
+                ScenarioStep(ScenarioOperation.Assert("process_visible"), 5_000),
+            )),
+        ),
+        LiveScenarioDefinition(
+            "relaunch_visibility", "Repeated launch",
+            "Launch the selected app twice with a short pause, then check process visibility.",
+            Scenario("Repeated launch", listOf(
+                ScenarioStep(ScenarioOperation.Launch, 10_000),
+                ScenarioStep(ScenarioOperation.Wait(1_000), 2_000),
+                ScenarioStep(ScenarioOperation.Launch, 10_000),
+                ScenarioStep(ScenarioOperation.Wait(1_500), 2_500),
+                ScenarioStep(ScenarioOperation.Assert("process_visible"), 5_000),
+            )),
+        ),
+        LiveScenarioDefinition(
+            "settled_launch", "Settled launch",
+            "Launch the selected app, wait five seconds, then check process visibility.",
+            Scenario("Settled launch", listOf(
+                ScenarioStep(ScenarioOperation.Launch, 10_000),
+                ScenarioStep(ScenarioOperation.Wait(5_000), 6_000),
+                ScenarioStep(ScenarioOperation.Assert("process_visible"), 5_000),
+            )),
+        ),
+    )
+
+    fun find(id: String): LiveScenarioDefinition? = all.firstOrNull { it.id == id }
+}
+
 internal enum class StepOutcome { PASSED, FAILED, TIMED_OUT }
 
 internal data class StepResult(val step: ScenarioStep, val outcome: StepOutcome, val detail: String? = null)
