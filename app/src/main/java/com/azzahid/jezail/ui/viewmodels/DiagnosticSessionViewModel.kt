@@ -362,6 +362,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
             ImportKind.CPU_PROFILE -> importFoldedProfile(uri)
             ImportKind.TRACE -> importTrace(uri)
             ImportKind.SCENARIO -> importScenario(uri)
+            ImportKind.ALLOCATION_EVIDENCE, ImportKind.CONTENTION_EVIDENCE, ImportKind.ANR_EVIDENCE ->
+                recorder.importExternalEvidence(kind, uri)
             ImportKind.INSTALLED_APK_SET -> importInstalledApkSet()
         }
     }
