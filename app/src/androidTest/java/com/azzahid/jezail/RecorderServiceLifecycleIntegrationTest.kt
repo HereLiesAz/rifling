@@ -125,7 +125,9 @@ class RecorderServiceLifecycleIntegrationTest {
             if (sessionWasInitiallyEmpty) {
                 instrumentation.runOnMainSync {
                     val current = recorder.session.value
-                    if (current != null && (startedSessionId == null || current.sessionId == startedSessionId) && !current.stopped) {
+                    if ((current == null && recorder.serviceActive.value) ||
+                        (current != null && (startedSessionId == null || current.sessionId == startedSessionId) && !current.stopped)
+                    ) {
                         recorder.stop()
                     }
                 }
