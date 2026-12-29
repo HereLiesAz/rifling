@@ -200,6 +200,7 @@ object RecordUiMapper {
                 shortHash = RecordFormat.shortHash(it.sha256),
                 packageName = it.packageName,
                 isBaseline = it.sessionId == comparisonBaseline,
+                exported = it.exported != false,
             )
         }
     }
