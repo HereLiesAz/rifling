@@ -1,5 +1,7 @@
 package com.azzahid.jezail.ui.app.record
 
+import com.azzahid.jezail.core.data.models.Availability
+import com.azzahid.jezail.core.data.models.DiagnosticBackend
 import com.azzahid.jezail.core.data.models.ApkSignatureStatus
 import com.azzahid.jezail.core.data.models.ApkSignatureVerification
 import com.azzahid.jezail.core.data.models.AssertionResult
@@ -51,6 +53,7 @@ object RecordEvidence {
         val analysis = lazy { runCatching { DiagnosticSymbolAnalysis.analyze(session) }.getOrNull() }
         return listOfNotNull(
             safe("coverage", "What the recording holds") { coverage(session) },
+            safe("capabilities", "Available diagnostic backends") { capabilities(session) },
             safe("scenario", "Scenario result") { scenario(session) },
             safe("session", "Recording") { recording(session) },
             safe("processes", "Processes") { processes(session) },
@@ -145,6 +148,37 @@ object RecordEvidence {
             "coverage", "What the recording holds",
             "${n(EvidenceStatus.COLLECTED)} recorded · ${n(EvidenceStatus.IMPORTED)} added · ${n(EvidenceStatus.UNAVAILABLE)} not available",
             lines,
+        )
+    }
+
+    private fun capabilities(s: DiagnosticSession): EvidenceSectionUi? {
+        val report = s.capabilities ?: return null
+        val names = mapOf(
+            DiagnosticBackend.PROCESS_ACCOUNTING to "Process accounting",
+            DiagnosticBackend.UI_METADATA to "UI metadata",
+            DiagnosticBackend.COOPERATING_TRACE to "Cooperating app trace",
+            DiagnosticBackend.PROFILE_IMPORT to "Profile import",
+            DiagnosticBackend.STATIC_ANALYSIS to "Static APK analysis",
+            DiagnosticBackend.LIVE_PROFILING to "Live Simpleperf",
+            DiagnosticBackend.LOGCAT to "Logcat",
+            DiagnosticBackend.FRIDA_SERVER to "Frida server",
+        )
+        fun Availability.label() = when (this) {
+            Availability.AVAILABLE -> "available"
+            Availability.UNSUPPORTED -> "unsupported"
+            Availability.UNKNOWN -> "unknown"
+        }
+        val lines = report.backends.map { capability ->
+            "${names[capability.backend] ?: capability.backend.name} · ${capability.availability.label()} · ${capability.reason}"
+        }
+        val available = report.backends.count { it.availability == Availability.AVAILABLE }
+        val unsupported = report.backends.count { it.availability == Availability.UNSUPPORTED }
+        val unknown = report.backends.count { it.availability == Availability.UNKNOWN }
+        return section(
+            "capabilities", "Available diagnostic backends",
+            "$available available · $unsupported unsupported · $unknown unknown",
+            listOf("Android API ${report.sdkInt}", "ABIs: ${report.supportedAbis.joinToString().ifBlank { "unknown" }}",
+                "Target build: ${RecordFormat.buildKind(report.targetBuildKind).short}") + lines,
         )
     }
 
