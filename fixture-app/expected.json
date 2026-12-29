@@ -1,21 +1,19 @@
 {
-  "_comment": "Ground-truth contract for the obfuscatedRelease R8 output, specified independently of any collector. The first CI mapping omitted ObfuscationTarget because R8 removed the unreferenced class. A narrowly scoped -keep,allowobfuscation rule now preserves it while permitting renaming; fill the remaining nulls only from the corrected CI mapping artifact.",
+  "_comment": "Ground-truth contract captured from the real obfuscatedRelease mapping artifact produced by Android CI run 52418116315. These values are independent of the collector and are pinned by MappingRetracerGroundTruthTest.",
   "buildType": "obfuscatedRelease",
-  "mappingFileSha256": null,
+  "mappingFileSha256": "a3858e2956765b45ef9180ad53cc422b40bf37c0709253505e7e715d3c28ea4b",
   "classes": [
     {
       "originalName": "com.hereliesaz.rifling.fixtureapp.FixtureActivity",
-      "obfuscatedName": null,
-      "_note": "Referenced by the manifest; AGP's default consumer rules keep the activity class itself, but not necessarily its members. Expected to survive renaming, or renaming only members not referenced by the manifest/framework."
+      "obfuscatedName": "com.hereliesaz.rifling.fixtureapp.FixtureActivity"
     },
     {
       "originalName": "com.hereliesaz.rifling.fixtureapp.ObfuscationTarget",
-      "obfuscatedName": null,
-      "_note": "Preserved by fixture-app/proguard-rules.pro with allowobfuscation so R8 cannot remove it but must still rename it.",
+      "obfuscatedName": "a",
       "methods": [
         {
           "originalName": "sumOfSquares",
-          "obfuscatedName": null
+          "obfuscatedName": "a"
         }
       ]
     }
