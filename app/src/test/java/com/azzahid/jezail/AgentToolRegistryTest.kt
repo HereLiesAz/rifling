@@ -12,8 +12,8 @@ class AgentToolRegistryTest {
         val names = AgentToolRegistry.promptDefinitions().map {
             it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
         }
-        assertEquals(listOf("list_debuggable_apps", "get_exported_report_summary", "search_patch_catalog", "get_recording_status", "inspect_debuggable_apk",
-            "list_archived_reports", "read_report_page", "search_report",
+        assertEquals(listOf("list_debuggable_apps", "get_exported_report_summary", "search_patch_catalog", "get_recording_status", "list_archived_reports", "read_report_page", "search_report",
+            "inspect_debuggable_apk",
             "propose_start_recording", "propose_patch_workspace", "propose_analyze_installed_apks"), names)
         assertFalse(AgentToolRegistry.promptBlock().contains("shell"))
         assertFalse(AgentToolRegistry.promptBlock().contains("root"))
