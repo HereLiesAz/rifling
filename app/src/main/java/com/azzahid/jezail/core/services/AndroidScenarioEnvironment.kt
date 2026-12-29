@@ -45,6 +45,10 @@ internal class AndroidScenarioEnvironment(
                         }
                         if (visible) StepOutcome.PASSED else StepOutcome.FAILED
                     }
+                    "launch_intent_available" -> {
+                        if (context.packageManager.getLaunchIntentForPackage(packageName) != null) StepOutcome.PASSED
+                        else StepOutcome.FAILED
+                    }
                     else -> StepOutcome.FAILED
                 }
                 is ScenarioOperation.Wait -> StepOutcome.FAILED
