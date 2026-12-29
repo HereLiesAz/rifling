@@ -313,3 +313,10 @@ Patterns that cost time once. Review at session start.
 - A profileable-build instrumentation test also runs in the debug test variant unless explicitly gated. Skip the assertion for debuggable targets, then assert the profileable contract only on the profileable release target.
 - Shared protocol adapters should be extracted into a testable class and exercised with fake report/archive providers; parser tests alone do not prove the production dispatcher wiring.
 - After any such change, inspect the exact GitHub compiler/test logs, not just the run conclusion, and record the fixed failure class before adding more scope.
+
+
+## 2026-12-29: Keep fixture and enum contracts aligned
+
+- When adding a backend, preserve the declared enum/report order or update both together. A deterministic order assertion catches drift between capability schemas and their serialized rows.
+- Smali fixture generation must use the DEX format understood by the production reader. The current dexlib2 reader maps DEX 039 to API 28; assembling test fixtures at API 35 emitted a DEX 041 container whose header did not match the fixture byte array. Use API 28 for these fixtures and verify through the same reader used by production.
+- When adding import kinds, update UI mapper assertions for IDs, groups and review phases. Prefer deriving expected IDs from the enum where ordering is not itself the contract.
