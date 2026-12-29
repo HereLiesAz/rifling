@@ -246,6 +246,11 @@ internal object McpDiagnosticProtocol {
             "allocationEvidenceCount" to report.allocationEvidence?.entries?.size,
             "contentionEvidenceCount" to report.contentionEvidence?.entries?.size,
             "anrEvidenceAvailable" to (report.anrEvidence != null),
+            "capabilities" to report.capabilities?.backends?.map { capability -> mapOf(
+                "backend" to capability.backend.name,
+                "availability" to capability.availability.name,
+                "reason" to capability.reason,
+            ) },
             "targetBuildKind" to report.targetBuildKind,
             "targetLastUpdateTime" to report.targetLastUpdateTime,
             "uiEventsTruncated" to report.uiEventsTruncated,
