@@ -1,8 +1,6 @@
 package com.azzahid.jezail
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -11,7 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.azzahid.jezail.core.data.models.DiagnosticFlameGraph
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
@@ -178,11 +176,11 @@ class ScreensTest {
         )
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
-        // ConveyField merges its label at the parent, while SetText belongs to the
-        // BasicTextField child. Select that editable child through its label sibling.
+        // ConveyField's label is merged into its parent. Clicking that parent requests
+        // focus through the field's FocusRequester; then type into the matching editor.
         val bookmarkField = hasSetTextAction() and hasAnySibling(hasText("Label for this moment"))
-        compose.onNode(bookmarkField, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("opened checkout")) }
+        compose.onNodeWithText("Label for this moment").performClick()
+        compose.onNode(bookmarkField, useUnmergedTree = true).performTextInput("opened checkout")
         compose.waitForIdle()
         compose.onNode(hasText("opened checkout") and hasAnySibling(hasText("Label for this moment")), useUnmergedTree = true)
             .assertExists()
