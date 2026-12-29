@@ -81,7 +81,7 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
         onRefreshAudit = vm::refreshAudit,
         onExportAudit = {
             val export = vm.exportAudit()
-            if (export.isBlank()) notice.attention("The audit log is empty.")
+            if (export.isBlank()) notice.done("The audit log is empty.")
             else copyAndNotify(context, notice, "Redacted audit log", export)
         },
     )
