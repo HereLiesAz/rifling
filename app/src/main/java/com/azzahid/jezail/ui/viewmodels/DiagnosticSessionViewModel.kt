@@ -441,6 +441,7 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
         recorder.start(packageName, captureUi, captureLogcat)
     fun stop() = recorder.stop()
     fun runLaunchSmokeScenario() = recorder.runLaunchSmokeScenario()
+    fun runLiveScenario(scenarioId: String) = recorder.runLiveScenario(scenarioId)
     fun addBookmark(label: String) = recorder.addBookmark(label)
     fun claimProfileBuild(text: String) = recorder.claimProfileBuild(text)
     fun importTrace(uri: Uri) = recorder.importTrace(uri)
