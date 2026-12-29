@@ -1,4 +1,5 @@
 # central-source-path: .github/workflows/android-github-release.yml
+# Verify re-sync recovers the original registry source, not this generated tracker.
 # central-source-sha256: 28da03bee80979b975e8dd8f5d9d278de59957a9b31e665638038b1bd48f426d
 # This file intentionally contains no repository secrets.
 # central-run-tracker: HereLiesAz/workflows
