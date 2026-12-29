@@ -530,6 +530,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val packageName = request.packageName
         val target = request.target
         val uid = target.uid
+        val rootAvailable = RootAvailabilityProbe.isAvailable()
         if (installedTarget(packageName) != target || !DiagnosticRecordingService.notificationAvailable(application) ||
             (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE)) ||
             (request.captureSimpleperf && rootAvailable != true)) {
