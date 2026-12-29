@@ -326,3 +326,8 @@ Patterns that cost time once. Review at session start.
 
 
 - When adding a new Android build type that reads a generated source-set directory, wire its producer task to every matching asset-merge task. Explicit dependencies on only `mergeDebugAssets` and `mergeReleaseAssets` leave new variants with Gradle implicit-dependency validation failures. Keep the variant assemble task in CI so this cannot regress.
+
+
+## Frida DEX opcode assertions
+- Normalize dexlib2 opcode names before comparing them with canonical uppercase/underscore mnemonics. Production verification already canonicalizes names; raw test comparisons can fail despite correct injected instructions.
+- Decode a generated DEX fixture with the API level matching its DEX header (DEX 039 uses API 28 in this fixture), not the API level of the current Android emulator.
