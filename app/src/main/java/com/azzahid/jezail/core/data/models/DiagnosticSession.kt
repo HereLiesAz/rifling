@@ -88,7 +88,13 @@ data class DiagnosticSession(
      */
     val previousComparison: SessionComparison? = null,
     /** Archive-only export gate, persisted in the archive payload so index recovery cannot expose local-only sessions. */
-    val archiveExported: Boolean? = null
+    val archiveExported: Boolean? = null,
+    /** Operator-supplied, normalized allocation evidence; raw addresses are never accepted. */
+    val allocationEvidence: AllocationEvidence? = null,
+    /** Operator-supplied, normalized lock-contention evidence. */
+    val contentionEvidence: ContentionEvidence? = null,
+    /** Operator-supplied ANR reason and bounded main-thread stack. */
+    val anrEvidence: AnrEvidence? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
