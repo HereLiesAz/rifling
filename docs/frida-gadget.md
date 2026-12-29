@@ -124,3 +124,10 @@ or `v8`). The generated config and selected values are included in patch
 provenance. Non-loopback listen addresses are rejected so a Gadget listener
 cannot be exposed on the device's network interface. Optional token, origin,
 certificate and asset-root fields are not collected by the current native UI.
+
+
+Regression tests now assemble real fixture DEX files and verify multiple selected
+hooks in one Activity, inherited Activity discovery across DEX files, and
+ContentProvider boolean-return preservation: the superclass result is consumed
+before Gadget-loading instructions are inserted. These are code-level checks;
+they do not replace install/startup/controller validation on physical devices.
