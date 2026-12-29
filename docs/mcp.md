@@ -54,14 +54,37 @@ POST requests. Use smaller pages if a response exceeds the limit.
   rejects these arguments.
 
 The named sections cover process samples, UI event metadata, supplied trace
-events and stacks, static symbols, DEX files, native libraries, skipped
-entries, mapping candidates, baseline and candidate entry fingerprints and
-security metadata, build differences, profile stacks and hotspots, site
-profiles, supplied call edges, behavior groups, temporal UI associations,
-native symbol candidates, `logcat` and `calls` (opt-in captures, redacted), and a merged chronological `timeline` (process samples,
-UI events, logcat, captured calls and trace events whose clock claim is consistent with the session) with a
-`timeline_unaligned` list of trace events that could not be placed. Derived sections reuse Rifling's existing
+events and stacks, static symbols, DEX files/classes/methods/calls/class-byte
+records, native libraries and dependencies, ABI inventory, skipped entries,
+mapping candidates, baseline and candidate entry fingerprints and security
+metadata, build differences and comparison metrics/coverage/sites/hotspots,
+profile stacks and hotspots, site profiles, supplied call edges, behavior
+groups, temporal UI associations, native symbol candidates, `logcat` and
+`calls` (opt-in captures, redacted), and a merged chronological `timeline`
+(process samples, UI events, logcat, captured calls and trace events whose
+clock claim is consistent with the session) with a `timeline_unaligned` list
+of trace events that could not be placed. Derived sections reuse Rifling's existing
 analysis, not a second recording backend. All evidence retains its original
 limitations: an imported trace is not independently authenticated, sampled
 weights are not method invocation counts, and static native candidates are
 not observed calls.
+
+
+## Local LFM3 integration
+
+Agent mode invokes the same four diagnostic tools directly through
+`McpDiagnosticProtocol`; it does not loop back through HTTP and does not need
+a bridge token. It exposes `rifling_report_summary`,
+`rifling_archive_list`, `rifling_report_page` and
+`rifling_report_search` as typed LFM3 tools named
+`get_exported_report_summary`, `list_archived_reports`,
+`read_report_page` and `search_report`.
+
+The agent's page/search limit is at most eight rows and its complete tool
+result budget is 4 KiB. A result that exceeds the budget is rejected with a
+request to narrow the query; it is never silently truncated into malformed
+JSON. Report IDs and section names are validated by the same protocol as the
+HTTP endpoint. Archive reads pass through the archive store's SHA-256
+integrity check. The attached current report must be stopped and exported.
+These tools are read-only; recording, patching and analysis proposals remain
+subject to the existing native approval workflow.
