@@ -1,10 +1,4 @@
 <div align="center">
-  <br>
-
-  <img src="docs/assets/hero.png" alt="Jezail" width="95%">
-
-  <br>
-  <br>
 
   <p>
     <strong>Android Pentesting Toolkit</strong><br>
