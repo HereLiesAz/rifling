@@ -170,7 +170,7 @@ Components whose `android:name` or explicit `android:enabled` value cannot be re
 
 ## Native Android interaction model
 
-The Patch destination will expose:
+The native Patch destination is designed to expose:
 
 - A searchable, categorized catalog.
 - A detail/editor screen for each implemented patch.
@@ -184,6 +184,8 @@ The Patch destination will expose:
 The web interface may later expose the same domain operations through shared application services, but the Android app remains the complete control surface.
 
 ## Delivery plan
+
+This is the staged product-expansion roadmap, not the live implementation checklist. Current implementation and verification status are maintained in [capability status](capability-status.md) and [tasks/todo.md](../tasks/todo.md). A roadmap item may already have a partial or complete implementation; use the current catalog sections and those status records before starting work.
 
 ### Phase 0 — Catalog foundation and first native editor
 
