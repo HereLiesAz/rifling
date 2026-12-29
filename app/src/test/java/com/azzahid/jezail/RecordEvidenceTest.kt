@@ -3,6 +3,11 @@ package com.azzahid.jezail
 import com.azzahid.jezail.RecordFixtures.hashA
 import com.azzahid.jezail.RecordFixtures.hashB
 import com.azzahid.jezail.RecordFixtures.hashC
+import com.azzahid.jezail.core.data.models.Availability
+import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.DiagnosticBackend
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
+import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
 import com.azzahid.jezail.core.data.models.ApkSignatureStatus
 import com.azzahid.jezail.core.data.models.ApkSignatureVerification
 import com.azzahid.jezail.core.data.models.BuildEntryFingerprint
@@ -141,6 +146,29 @@ class RecordEvidenceTest {
         val bare = RecordFixtures.stopped().lines("coverage")
         assertTrue(bare.contains("App trace · not available · no trace imported"))
         assertTrue(bare.contains("Logcat · not available · logcat capture not enabled"))
+    }
+
+    @Test fun `review shows the capability snapshot and why unavailable backends were excluded`() {
+        val report = DiagnosticCapabilities.resolve(
+            CapabilityInputs(
+                sdkInt = 34,
+                supportedAbis = listOf("arm64-v8a"),
+                targetBuildKind = DiagnosticBuildKind.ORDINARY_RELEASE,
+                accessibilityConnected = false,
+                notificationsAvailable = true,
+                rootAvailable = false,
+            )
+        )
+        val section = requireNotNull(
+            RecordFixtures.stopped().copy(capabilities = report).section("capabilities")
+        )
+        assertTrue(section.summary.contains("available"))
+        assertTrue(section.lines.contains("Android API 34"))
+        assertTrue(section.lines.contains("ABIs: arm64-v8a"))
+        assertTrue(section.lines.any { it == "UI metadata · unsupported · target is not a debuggable build" })
+        assertTrue(section.lines.any { it == "Live Simpleperf · unsupported · root is not available" })
+        assertTrue(section.lines.any { it.startsWith("Profile import · available ·") })
+        assertEquals(null, RecordFixtures.stopped().section("capabilities"))
     }
 
     @Test fun `the recording block counts what was seen and recovered sessions say so`() {
