@@ -1,47 +1,47 @@
-# Capability status (addendum to the audit)
+# Capability status
 
-[The capability audit](capability-audit.md) is a historical record and is not edited. This page restates its matrix against the current code. **Every row is verified only by JVM unit tests in CI; nothing has been run on a device or emulator.** Details and the commit at which each test last passed are in `tasks/todo.md`.
+This page is the current implementation-oriented companion to the historical [capability audit](capability-audit.md). The audit records an earlier baseline; use this page and the linked source/docs for the current design. Test code being present is not evidence that the current CI run passed.
 
-## Original requirements
+## Recorder and evidence
 
-| Capability | Audit status | Now | What changed, and what is still missing |
-|---|---|---|---|
-| Installed app selection | Implemented | Implemented | Unchanged. |
-| Record / Stop | Implemented | Implemented | Admission rules (`RecorderRules`) and the sampling loop (`SamplingLoop`) are separated from Android and tested with fakes; the foreground service and checkpoint file were not run. |
-| Java/Kotlin tracing | Partial | Partial | Cooperating debug apps only. Producer schema v5, named site factories for every category. No fixture app exercises it end to end. |
-| Argument and return values | Missing | Partial | Opt-in 64-bit digests of values the host passes, never the values; low-entropy values can be guessed from a digest. |
-| Native function tracing | Partial | Partial | Imported traces and offline symbol lookup; native libraries now list `DT_NEEDED` and imported symbol names. No live native tracing. |
-| Flutter AOT analysis | Partial | Partial | Unchanged. |
-| Network observations | Partial | Partial | Producer can attach HTTP status and byte count inside an observed network operation. |
-| Intents, broadcasts, services | Partial | Partial | Producer-side site factories only; nothing observes them automatically. |
-| Logcat | Partial | Partial | Opt-in, root, target PIDs only, redacted; the capture loop has never run on a device. |
-| Exceptions | Partial | Partial | Cooperating JVM exception stacks. |
-| File and database operations | Partial | Partial | Producer-side site factories only. |
-| Stack traces | Partial | Partial | JVM stacks and imported CPU profiles; frames can be retraced through an operator-supplied mapping. |
-| Execution timing | Partial | Partial | Cooperating instrumentation and process sampling. |
-| Automatic attachment | Missing | Missing | No live Simpleperf or Perfetto backend and no integrated instrumentation lifecycle. |
-| Searchable event timeline | Partial | Implemented in the export | One merged timeline (samples, UI events, logcat, captured calls, aligned trace events) and an MCP search with `source`, `from_ms` and `to_ms` filters. No timeline screen. |
-| Event filtering | Partial | Partial | MCP search filters; the screen filters profile labels only. |
-| JSON export | Implemented | Implemented | Schema-pinned by a test; includes evidence coverage, capabilities, redaction report, SBOM, comparisons. |
-| Sensitive-data protection | Partial | Partial | Redaction before anything is saved or exported (best effort, not guaranteed), an audit log, an authenticated server. |
-
-## Security findings
-
-| Audit finding | Now | Evidence |
+| Capability | Current implementation | Remaining verification |
 |---|---|---|
-| HTTP server auto-starts; authentication defaults off | Fixed in code | Starts only on request (or at boot if enabled); loopback unless LAN is turned on; authentication cannot be turned off (`ServerExposureTest`, `NoAuthOffSwitchTest`). |
-| Plain HTTP on the network | Fixed in code | With "Reachable from other devices" on, the bridge serves HTTPS only (`BridgeTls`): a P-256 self-signed certificate made on the device, stored in app-private storage, renewed 30 days before expiry. The fingerprint is shown on the Bridge screen. Not verified with a real browser or on a device; the Flutter web UI's own WebSocket and fetch URLs over HTTPS are untested. |
-| Frida listens on all interfaces | Fixed in code | Always loopback now, whatever the LAN switch says; stop by confirmed process id (`FridaManagerTest`). Loopback is still reachable by any app on the device, since the Frida server has no authentication: call capture uses the on-device injector, which needs no listener. |
-| Frida installation lacks integrity verification | Fixed in code | Pinned 17.31.1 with SHA-256 for arm64 and x86_64, checked before install and before every start. The digests were computed from the official assets, not cross-checked independently. |
-| Broad CORS with credentials | Fixed in code | CORS removed; foreign Origin and non-IP Host refused; `SameSite=Strict` cookie (`AllRoutesRequireAuthTest`). |
-| REST operations lack session-specific authorization | Partly | Every route needs the shared token except `/pair` and `/api/status`; PIN lockout; revocation ends Frida. One token is shared by all paired clients and never expires, by decision. |
-| No privileged-operation audit trail | Partly | Append-only, redacted, bounded audit log; there is no screen or API to read it. |
+| Explicit Record / Stop | Non-sticky foreground service, visible notification, package identity re-checks, generation-based lifecycle authority and bounded process sampler | New service-level instrumentation test must pass the current Android CI matrix; rooted-device and process-kill/recovery checks remain separate. |
+| Checkpoint recovery | AtomicFile checkpoint store, interrupted-session recovery, retryable read failure and single writer | Validate service destruction/process death and recovery on physical devices. |
+| Optional UI metadata | Explicit accessibility opt-in for debuggable targets; only event kind and elapsed time | Physical-device accessibility delivery and revocation checks. |
+| Target logcat | Explicit root-gated opt-in for target process IDs, bounded polling and best-effort redaction | Rooted-device validation and loss/rotation behavior. |
+| Frida call capture | Explicit root-gated opt-in, pinned injector, bounded event parsing and redaction | Real target attachment, capture, stop and cleanup on rooted devices. |
+| Live Simpleperf | Explicit one-recording opt-in, root-shell executable probe, selected main-process capture for a bounded 10-second interval, folded-profile parsing and temporary-file cleanup | Verify executable availability, libsu invocation and actual profile output on a rooted device. |
+| External profiling | Simpleperf folded-stack and Perfetto SQL stack-export import | Validate with real operator-produced artifacts. Raw Perfetto import and live Perfetto collection are not implemented. |
+| Trace import | Strict bounded reader for schemas 1–5, with v5 correlation IDs and opt-in value digests | New Android test imports a real producer-generated v5 document into a stopped recording; CI result pending. |
 
-## Not done
+## APK analysis and patch workspace
 
-- Anything on a device or emulator: the API and ABI matrix, fixture apps, service kill and recovery, resource use (P6, P5.1, P2.7). The post-release smoke test has run once: the published 2.0.10 release APK installed on an x86_64 emulator, launched and was still running 15 seconds later (central run 49473892140 on the `workflow-outcomes` branch). That shows it starts, not that anything works.
-- Live Simpleperf or Perfetto capture; allocation, lock-contention and ANR analysis; a call graph.
-- The CI changes in the central workflows repository, and a lint and emulator job (yours, D7).
-- A flame-graph screen; the export carries the data.
-- Installing a patched APK on a device, and manifest edits beyond the allowlisted flags, integers and strings, `<uses-permission>` and `<meta-data>` (no activities, services or intent filters).
-- Vulnerability data for the SBOM: no advisory feed is bundled and none is guessed.
+- Static artifact inspection covers supplied APKs and installed base/split APK sets, retaining per-artifact hashes and inventories.
+- DEX inventory includes bounded class-definition, class-data and method-instruction byte ranges with per-class digests. ABI inventory is derived from archive native-library entries.
+- Build comparison, manifest inspection, R8 mapping association, dependency metadata and native ELF metadata are available within their documented limits.
+- The native Patch workspace supports hash-bound patch sets, supported manifest operations, resource-backed edits, component and intent-filter edits, DEX/Smali changes, split merge and Frida Gadget injection.
+- Output signing uses a developer-supplied key. No original signing key is available to Rifling.
+- Device installation and behavior checks for patched output remain open. Some resource-table and real-world APK edge cases still need broader fixtures and CI confirmation.
+
+## Assistant and MCP
+
+- The local LFM3-1.7B abliterated model candidate is selected; signed Azphalt model acquisition, private storage, JNI inference and the bounded tool loop are implemented in source.
+- The model has no unrestricted shell, filesystem or network tool. Device-changing operations require the native approval path.
+- MCP exposes read-only, authenticated, loopback-only access to explicitly exported and checkpointed reports.
+- Model quality, memory, latency, thermal behavior and actual task success require physical-device benchmarks.
+
+## Build and platform verification
+
+The configured Android CI workflow runs JVM tests, builds the app and fixtures, compiles instrumentation tests, runs lint/release-configuration builds, and executes instrumentation on x86_64 emulators at API 24, 29, 31, 34 and 36. API 34 also runs fixture release/profileable/obfuscated variants. Arm64 devices are not covered by this emulator matrix.
+
+Check the current [Actions runs](https://github.com/HereLiesAz/rifling/actions) before describing any check as passing. The current source additions for the recorder service lifecycle and producer-generated trace-v5 import require a successful run before their verification status can be upgraded.
+
+## Outstanding device gates
+
+- Rooted-device Simpleperf, logcat and Frida capture, including stop and cleanup.
+- Service kill, reboot recovery, notification denial/revocation and checkpoint integrity.
+- LFM3 model acquisition, inference quality, latency, memory, cancellation and thermal behavior.
+- APK patch install/launch and resource, density, adaptive-icon and component behavior on target devices.
+- Arm64 device coverage and OEM-specific behavior.
+- Real trace/profile artifacts from independently controlled fixture apps and comparison against expected observations.
