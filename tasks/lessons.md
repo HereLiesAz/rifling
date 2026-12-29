@@ -278,7 +278,7 @@ Patterns that cost time once. Review at session start.
 
 
 ## Compose text-field instrumentation targets
-- When a component merges its label and child semantics, do not type into the label node. Find the actual editable descendant with `hasSetTextAction()` and `useUnmergedTree = true`, then perform text input on that node. A click on the merged label does not guarantee the child exposes `RequestFocus`.
+- When a component merges its label and child semantics, do not type into the label node. Find the actual editable descendant with `hasSetTextAction()` and `useUnmergedTree = true`. If that component does not expose `RequestFocus`, invoke `SemanticsActions.SetText` directly; `performTextInput` requires focus and will fail even when the editable action exists.
 
 
 ## R8 obfuscation fixtures
