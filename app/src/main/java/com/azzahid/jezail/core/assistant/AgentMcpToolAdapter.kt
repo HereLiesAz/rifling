@@ -1,11 +1,9 @@
 package com.azzahid.jezail.core.assistant
 
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
-import com.azzahid.jezail.core.data.DiagnosticArchiveStore
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.ArchiveEntry
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
