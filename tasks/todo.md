@@ -952,3 +952,11 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 - [x] Replace the server engine with Ktor Netty for both loopback HTTP and opt-in LAN HTTPS; retain the existing PKCS#12 certificate, fingerprint and no-cleartext-LAN guard.
 - [x] Add a regression test that starts the production LAN TLS server and asserts the TLS-capable Netty engine is running.
 - [ ] Verify JVM tests and Android build through GitHub Actions; do not mark the runtime fix verified until CI reports success.
+
+
+## Azphalt model catalog HTML response (2026-12-29)
+- [x] Confirm the catalog client used the `www.azphalt.store` hostname while Azphalt canonical Repository API examples and deployment verification use `https://azphalt.store`.
+- [x] Switch the catalog and package-detail client to the canonical API hostname.
+- [x] Reject non-JSON API responses with an endpoint-specific error and a bounded response preview instead of exposing a low-level JSON token error.
+- [x] Add regression coverage for valid JSON and an HTML storefront response.
+- [ ] Verify JVM tests and Android builds through GitHub Actions.

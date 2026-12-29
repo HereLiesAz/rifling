@@ -378,3 +378,9 @@ Patterns that cost time once. Review at session start.
 
 ## Ktor server TLS engine selection (2026-12-29)
 - Do not assume every Ktor server engine supports `sslConnector`. CIO's server engine rejects HTTPS at startup; select a TLS-capable engine such as Netty for any listener configured with TLS, and add a regression test that actually starts the production HTTPS server rather than inspecting connector configuration alone.
+
+
+## Cross-repository API integration: canonical host and response media type (2026-12-29)
+- Read the owning repository production API implementation and operational docs, not only the API shape. Use its canonical origin consistently; a storefront hostname can return an HTML shell even when the API hostname serves JSON.
+- Check response media type before JSON decoding. When an endpoint unexpectedly returns HTML, report the endpoint, content type and a short bounded preview rather than surfacing a generic JSON parser offset.
+- Add regression tests for both the expected JSON response and the observed wrong-content-type response.

@@ -12,19 +12,19 @@ import java.security.MessageDigest
 
 /** Direct client for Azphalt's public Repository API. */
 internal object AzphaltRepository {
-    private const val BASE = "https://www.azphalt.store"
+    private const val BASE = "https://azphalt.store"
     private const val MAX_PACKAGE_BYTES = 64L * 1024 * 1024
     private const val MAX_PAGES = 200
     private const val TIMEOUT_MS = 20_000
     private val json = Json { ignoreUnknownKeys = true }
 
     data class ModelPackage(val id: String, val name: String, val version: String, val description: String?)
-    private data class Response(val bytes: ByteArray)
+    internal data class Response(val bytes: ByteArray, val contentType: String?)
 
     private fun get(path: String): Response {
         require(path.startsWith("/") && !path.startsWith("//"))
         val uri = URI(BASE + path)
-        require(uri.scheme == "https" && uri.host == "www.azphalt.store")
+        require(uri.scheme == "https" && uri.host == "azphalt.store")
         val c = uri.toURL().openConnection() as HttpURLConnection
         try {
             c.requestMethod = "GET"
@@ -47,7 +47,7 @@ internal object AzphaltRepository {
                     out.write(buffer, 0, n)
                 }
             }
-            return Response(out.toByteArray())
+            return Response(out.toByteArray(), c.contentType)
         } finally {
             c.disconnect()
         }
@@ -64,7 +64,7 @@ internal object AzphaltRepository {
                 "kinds=asset,llm",
                 "page=$page",
             ).joinToString("&")
-            val root = json.parseToJsonElement(get("/packages?$query").bytes.decodeToString()).jsonObject
+            val root = parseJsonObject(get("/packages?$query"), "/packages")
             pages = root["pages"]?.jsonPrimitive?.intOrNull?.coerceIn(1, MAX_PAGES) ?: 1
             val items = root["packages"]?.jsonArray.orEmpty()
             for (item in items) {
@@ -87,7 +87,7 @@ internal object AzphaltRepository {
 
     suspend fun acquire(model: ModelPackage): AzphaltModel = withContext(Dispatchers.IO) {
         val id = enc(model.id)
-        val detail = json.parseToJsonElement(get("/packages/$id").bytes.decodeToString()).jsonObject
+        val detail = parseJsonObject(get("/packages/$id"), "/packages/$id")
         val version = detail["versions"]?.jsonArray.orEmpty()
             .firstOrNull { it.jsonObject["version"]?.jsonPrimitive?.contentOrNull == model.version }
             ?.jsonObject ?: throw IllegalStateException("Azphalt package version is no longer available")
@@ -99,6 +99,17 @@ internal object AzphaltRepository {
             .joinToString("") { "%02x".format(it) }
         check(actual == digest) { "Azphalt package failed repository SHA-256 verification" }
         AzphaltModelReader.read(ByteArrayInputStream(bytes), model.id, model.version)
+    }
+
+    /** Reject storefront HTML and other non-JSON responses before they reach the JSON parser. */
+    internal fun parseJsonObject(response: Response, endpoint: String): JsonObject {
+        val contentType = response.contentType.orEmpty().substringBefore(';').trim().lowercase()
+        if (contentType != "application/json" && !contentType.endsWith("+json")) {
+            val preview = String(response.bytes, Charsets.UTF_8).take(160)
+            throw java.io.IOException("Azphalt Repository " + endpoint + " returned " +
+                (contentType.ifBlank { "no content type" }) + " instead of JSON: " + preview)
+        }
+        return json.parseToJsonElement(String(response.bytes, Charsets.UTF_8)).jsonObject
     }
 
     private fun enc(value: String) = URLEncoder.encode(value, Charsets.UTF_8.name())
