@@ -747,14 +747,14 @@ The failed run 52392469317 exposed two restore assertions because the orchestrat
 
 
 ## Main emulator regression follow-up (2026-12-29)
-- [x] Diagnose the API 24/API 29 instrumentation failures from run [52413267623](https://github.com/HereLiesAz/rifling/actions/runs/52413267623): the empty-store test still asserted that the restore callback ran with a null checkpoint, contradicting the production restore contract; the bookmark UI test typed into a merged label node that had no `RequestFocus` action.
+- [x] Diagnose the API 24/29/31/34/36 instrumentation failures from run [52413267623](https://github.com/HereLiesAz/rifling/actions/runs/52413267623): the empty-store test still asserted that the restore callback ran with a null checkpoint, contradicting the production restore contract; the bookmark UI test typed into a merged label node that had no `RequestFocus` action.
 - [x] Keep the empty-store integration test aligned with the non-null apply contract: an empty store returns `EMPTY`, leaves lifecycle `IDLE`, and never invokes apply. This correction is already on main before the failing run's source SHA.
-- [x] Change the bookmark UI test to target the actual editable semantics descendant (`hasSetTextAction()`, unmerged tree) rather than the merged label node.
+- [x] Change the bookmark UI test to target the actual editable semantics descendant (`hasSetTextAction()`, unmerged tree) and invoke `SemanticsActions.SetText` directly, because this component does not expose `RequestFocus`.
 - [ ] Verify the corrected tests and the full emulator matrix on the new main CI run [52414397327](https://github.com/HereLiesAz/rifling/actions/runs/52414397327).
 
 ### Results review
 
-Run 52413267623's unit/build job passed, but emulator instrumentation failed on API 24 and API 29. The downloaded XML reports two failures: the stale empty-store callback assertion and bookmark text input against a node without `RequestFocus`. The first was already corrected in the restore integration test; the second is fixed in commit `e45900685df11d47ba9b028bab75281b78b4f75e`. The corrected run is pending; no pass is claimed.
+Run 52413267623's unit/build job passed, but emulator instrumentation failed on API 24 and API 29. The downloaded XML reports two failures: the stale empty-store callback assertion and bookmark text input against a node without `RequestFocus`. The first was already corrected in the restore integration test; the second is fixed in commit `e45900685df11d47ba9b028bab75281b78b4f75e`. The same two failures occurred on all five API levels (24/29/31/34/36). The corrected UI test now uses the editable descendant's SetText semantics action rather than `performTextInput`, which requires a focus action this component does not expose. The corrected run is pending; no pass is claimed.
 
 
 ## R8 fixture ground-truth follow-up (2026-12-29)
