@@ -2,6 +2,10 @@ package com.azzahid.jezail
 
 import com.azzahid.jezail.core.api.AuthPlugin
 import com.azzahid.jezail.core.api.authBypassPaths
+import com.azzahid.jezail.core.api.auditMalformedPairingAttempt
+import com.azzahid.jezail.core.api.auditLockedOutPairingAttempt
+import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.data.AuditLog
 import com.azzahid.jezail.core.data.models.Failure
 import com.azzahid.jezail.core.data.models.Success
 import com.azzahid.jezail.core.utils.AnySerializer
@@ -40,6 +44,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
+import org.junit.Assert.assertTrue
+import java.nio.file.Files
 import kotlin.reflect.KClass
 
 class AuthRoutesTest {
@@ -86,7 +92,13 @@ class AuthRoutesTest {
                 }.getOrNull()
                 val pin = body?.get("pin")?.jsonPrimitive?.content
                 if (pin == null) {
+                    auditMalformedPairingAttempt(if (body == null) "invalid_json" else "missing_or_non_string_pin")
                     call.respond(HttpStatusCode.BadRequest, Failure(error = "Missing pin"))
+                    return@post
+                }
+                if (AuthManager.isLockedOut(call.request.origin.remoteHost)) {
+                    auditLockedOutPairingAttempt()
+                    call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts"))
                     return@post
                 }
                 val result = AuthManager.pair(pin)
@@ -145,6 +157,39 @@ class AuthRoutesTest {
             setBody("""{"pin":"000000"}""")
         }
         assertEquals(HttpStatusCode.Forbidden, response.status)
+    }
+
+    @Test
+    fun `malformed and route-level locked-out pairing attempts are audited`() {
+        val file = Files.createTempFile("rifling-pair-audit", ".jsonl").toFile()
+        val log = AuditLog(file, clock = { 100L })
+        Audit.override = log
+        try {
+            testApplication {
+                every { AuthManager.isEnabled() } returns true
+                every { AuthManager.isLockedOut(any()) } returns true
+                application { authTestModule() }
+
+                val malformed = client.post("/pair") {
+                    header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    setBody("not-json")
+                }
+                assertEquals(HttpStatusCode.BadRequest, malformed.status)
+
+                val locked = client.post("/pair") {
+                    header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    setBody("""{"pin":"123456"}""")
+                }
+                assertEquals(HttpStatusCode.TooManyRequests, locked.status)
+            }
+            val entries = log.entries(10).joinToString("\n")
+            assertTrue(entries.contains("denied-malformed"))
+            assertTrue(entries.contains("denied-locked-out"))
+            assertTrue(entries.contains("invalid_json"))
+        } finally {
+            Audit.override = null
+            file.delete()
+        }
     }
 
     @Test
