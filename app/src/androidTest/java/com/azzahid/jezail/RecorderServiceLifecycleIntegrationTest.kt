@@ -3,6 +3,7 @@ package com.azzahid.jezail
 import android.Manifest
 import android.net.Uri
 import android.os.Build
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.azzahid.jezail.core.data.DiagnosticCheckpointStore
@@ -40,6 +41,7 @@ class RecorderServiceLifecycleIntegrationTest {
         val traceFile = File.createTempFile("rifling-trace-v5-", ".json", context.cacheDir)
         var sessionWasInitiallyEmpty = false
         var startedSessionId: String? = null
+        var activityScenario: ActivityScenario<MainActivity>? = null
 
         try {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -49,6 +51,7 @@ class RecorderServiceLifecycleIntegrationTest {
                 )
             }
 
+            activityScenario = ActivityScenario.launch(MainActivity::class.java)
             withTimeout(30_000) { recorder.restoring.first { !it } }
             assertNull("CI fixture must start without a prior diagnostic session", recorder.session.value)
             sessionWasInitiallyEmpty = true
@@ -141,6 +144,7 @@ class RecorderServiceLifecycleIntegrationTest {
                     }
                 }
             }
+            activityScenario?.close()
             traceFile.delete()
         }
     }
