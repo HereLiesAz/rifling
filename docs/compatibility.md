@@ -56,3 +56,14 @@ A target's build kind is detected from Android's public debuggable flag and, on 
 ## Physical-device validation still required
 
 Use the [rooted-device verification checklist](device-verification.md). In particular, verify rooted shell behavior, Frida injection/call capture, live Simpleperf, service kill/recovery, real model installation/inference, APK patch install/launch, thermal/resource use, and behavior on arm64 hardware before treating those paths as production-certified.
+
+
+## Profileable release verification
+
+The app now has a `profileableRelease` build type. It inherits the ordinary
+release configuration, is not debuggable, and merges
+`src/profileableRelease/AndroidManifest.xml` with
+`<profileable android:shell="true" />`. Android CI builds it and runs
+`ProfileableBuildVariantTest` on the API 34 x86_64 emulator. This verifies
+the manifest contract on an emulator; physical-device profiling and OEM
+behavior remain separate checks.
