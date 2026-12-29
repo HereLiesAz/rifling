@@ -323,3 +323,6 @@ Patterns that cost time once. Review at session start.
 
 
 - When a Compose action gains a new parameter, update every instrumentation-test action stub as part of the same change. JVM compilation does not compile AndroidTest sources; the emulator matrix is the first guard for Screen callback arity and must remain enabled on every API lane.
+
+
+- When adding a new Android build type that reads a generated source-set directory, wire its producer task to every matching asset-merge task. Explicit dependencies on only `mergeDebugAssets` and `mergeReleaseAssets` leave new variants with Gradle implicit-dependency validation failures. Keep the variant assemble task in CI so this cannot regress.
