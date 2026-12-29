@@ -40,6 +40,12 @@ class McpDiagnosticProtocolTest {
         assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "contention_events", 0))
         assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "anr_evidence", 0))
         assertNull(McpDiagnosticProtocol.rowAt(report, "anr_evidence", 0))
+        val summary = McpDiagnosticProtocol.summary(evidence)
+        val coverage = summary["coverage"]!!.jsonArray
+        assertTrue(coverage.any {
+            it.jsonObject["source"]!!.jsonPrimitive.content == "ALLOCATIONS" &&
+                it.jsonObject["status"]!!.jsonPrimitive.content == "IMPORTED"
+        })
     }
 
     @Test fun initializeAndListOnlyReadOnlyTools() = runBlocking {
