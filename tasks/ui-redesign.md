@@ -10,7 +10,7 @@ Rifling's primary interface is a native Jetpack Compose Android application. The
 2. **Device** — device information and management tools.
 3. **Patch** — APK selection, inspection, patch configuration, build, signing and provenance.
 4. **Record** — target selection, explicit diagnostic recording, evidence review, import and export.
-5. **Assistant** — local LFM3 assistant and bounded agent workflows.
+5. **Assistant** — local LFM3 assistant and bounded agent workflows, with an optional signed HTTPS direct-chat endpoint that has no device tools.
 6. **Settings** — permissions, security, storage, retention and application settings.
 
 The embedded browser interface is a separate Flutter web build packaged into the APK. It supplements the native app; it is not the primary UI and is not required for native APK patching. See [UI.md](../UI.md).
