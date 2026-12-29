@@ -38,7 +38,7 @@ class FridaLifecycleInjectorTest {
         val patched = FridaLifecycleInjector.validateAndInject(listOf("classes.dex" to dex), setOf(hook)).getValue("classes.dex")
         val method = DexBackedDexFile(Opcodes.forApi(28), patched).classes
             .single { it.type == hook.classDescriptor }.methods.single { it.name == "onCreate" }
-        val opcodes = method.implementation!!.instructions.map { it.opcode.name }
+        val opcodes = method.implementation!!.instructions.map { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) }
         val superCall = opcodes.indexOfFirst { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" }
         val moveResult = opcodes.indexOf("MOVE_RESULT")
         val gadgetString = opcodes.indexOfFirst { it == "CONST_STRING" || it == "CONST_STRING_JUMBO" }
