@@ -46,6 +46,8 @@ data class SettingsActions(
     val onExportAudit: () -> Unit = {},
     val onSaveAuditRetention: (Int) -> Unit = {},
     val onSaveRedactionPatterns: (String) -> Unit = {},
+    val onToggleTraceSymbolRedaction: (Boolean) -> Unit = {},
+    val onToggleStaticMappingRedaction: (Boolean) -> Unit = {},
 )
 
 /** Settings: what the app needs, how long it keeps recordings, where its endpoints are, and what it is. No Heroic action here. */
@@ -60,7 +62,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
         item { RetentionSection(state.retention, actions) }
         item { ComparisonToleranceSection(state.comparisonTolerance, actions) }
         item { AuditSection(state.auditEntries, state.auditRetentionCount, actions) }
-        item { RedactionSection(state.redactionPatterns, actions) }
+        item { RedactionSection(state, actions) }
         item { EndpointsSection(state, actions) }
         item { UpdatesSection(state, actions) }
         item { AboutSection(state) }
@@ -149,7 +151,8 @@ private fun AuditSection(entries: List<String>, retentionCount: Int, actions: Se
 }
 
 @Composable
-private fun RedactionSection(patterns: String, actions: SettingsActions) {
+private fun RedactionSection(state: SettingsUiState, actions: SettingsActions) {
+    val patterns = state.redactionPatterns
     var draft by rememberSaveable(patterns) { mutableStateOf(patterns) }
     val count = draft.lineSequence().count { it.isNotBlank() }
     val valid = com.azzahid.jezail.core.data.RedactionPatternInput.parse(draft) != null
@@ -163,6 +166,18 @@ private fun RedactionSection(patterns: String, actions: SettingsActions) {
             maxLength = com.azzahid.jezail.core.data.RedactionPatternInput.MAX_TOTAL_CHARS,
         )
         Hint(if (valid) "$count custom patterns ready." else "Invalid regular expression or pattern limit exceeded. Nothing has been saved.")
+        SwitchRow(
+            title = "Redact trace symbols and stack frames",
+            hint = "Removes supplied symbol names from future persisted/exported traces. Site ids, timing, correlation and value digests remain. Symbol-based trace analysis becomes less useful.",
+            checked = state.redactTraceSymbols,
+            onCheckedChange = actions.onToggleTraceSymbolRedaction,
+        )
+        SwitchRow(
+            title = "Redact static mapping names",
+            hint = "Removes original and obfuscated names from future persisted/exported mappings. Mapping association and retracing are disabled for those reports.",
+            checked = state.redactStaticMappingSymbols,
+            onCheckedChange = actions.onToggleStaticMappingRedaction,
+        )
         if (draft != patterns) {
             RiflingOffer("Save redaction patterns", OfferLabels("Save"), { actions.onSaveRedactionPatterns(draft) }, blocked = !valid)
         }
