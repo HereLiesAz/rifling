@@ -4,7 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 
 /** Where an observation in a session came from. */
-enum class EvidenceSource { PROCESS_SAMPLES, UI_EVENTS, TRACE, PROFILE, STATIC_ARTIFACT, BUILD_COMPARISON, LOGCAT, CALLS }
+enum class EvidenceSource { PROCESS_SAMPLES, UI_EVENTS, TRACE, PROFILE, STATIC_ARTIFACT, BUILD_COMPARISON, LOGCAT, CALLS, ALLOCATIONS, CONTENTION, ANR }
 
 /**
  * How Rifling holds a source: [COLLECTED] by Rifling itself during the session, [IMPORTED] from a document
@@ -70,6 +70,15 @@ object DiagnosticCoverage {
                     (if (session.callsDropped > 0) "; ${session.callsDropped} dropped by the rate limit" else "")
             )
         } ?: EvidenceCoverage(EvidenceSource.CALLS, EvidenceStatus.UNAVAILABLE, note = "call capture not enabled"),
+        session.allocationEvidence?.let {
+            EvidenceCoverage(EvidenceSource.ALLOCATIONS, EvidenceStatus.IMPORTED, it.entries.size, "normalized external allocation evidence from ${it.source}")
+        } ?: EvidenceCoverage(EvidenceSource.ALLOCATIONS, EvidenceStatus.UNAVAILABLE, note = "no allocation evidence imported"),
+        session.contentionEvidence?.let {
+            EvidenceCoverage(EvidenceSource.CONTENTION, EvidenceStatus.IMPORTED, it.entries.size, "normalized external lock-contention evidence from ${it.source}")
+        } ?: EvidenceCoverage(EvidenceSource.CONTENTION, EvidenceStatus.UNAVAILABLE, note = "no contention evidence imported"),
+        session.anrEvidence?.let {
+            EvidenceCoverage(EvidenceSource.ANR, EvidenceStatus.IMPORTED, it.stack.size, "normalized external ANR evidence from ${it.source}")
+        } ?: EvidenceCoverage(EvidenceSource.ANR, EvidenceStatus.UNAVAILABLE, note = "no ANR evidence imported"),
     )
 }
 
