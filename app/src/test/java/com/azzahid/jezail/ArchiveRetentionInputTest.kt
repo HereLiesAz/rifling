@@ -20,6 +20,16 @@ class ArchiveRetentionInputTest {
         }
     }
 
+    @Test fun `aggregate archive quota accepts bounded MiB values`() {
+        assertEquals(64, ArchiveRetentionInput.parseTotalMiB("64"))
+        assertEquals(512, ArchiveRetentionInput.parseTotalMiB(" 512 "))
+        assertEquals(4096, ArchiveRetentionInput.parseTotalMiB("4096"))
+        assertEquals(64L * 1024 * 1024, ArchiveRetentionInput.totalBytes(64))
+        for (bad in listOf("", "63", "4097", "-1", "1.5", "10000", "  ")) {
+            assertNull("'$bad'", ArchiveRetentionInput.parseTotalMiB(bad))
+        }
+    }
+
     @Test fun `the age limit accepts whole days up to ten years and zero means none`() {
         assertEquals(0, ArchiveRetentionInput.parseDays("0"))
         assertEquals(30, ArchiveRetentionInput.parseDays(" 30 "))
