@@ -318,21 +318,13 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
             try {
                 val recorder = DiagnosticRecorder.get(getApplication())
                 val executor = AgentToolExecutor { call ->
-                    suspend fun mcpTool(name: String, arguments: JsonObject): JsonObject? {
-                        val request = buildJsonObject {
-                            put("jsonrpc", "2.0"); put("id", 1); put("method", "tools/call")
-                            put("params", buildJsonObject { put("name", name); put("arguments", arguments) })
-                        }
-                        val response = withContext(Dispatchers.Default) {
-                            McpDiagnosticProtocol.handle(
-                                request.toString(),
-                                loadArchived = { id -> withContext(Dispatchers.IO) { recorder.loadArchivedSession(id) } },
-                                listArchived = { withContext(Dispatchers.IO) { recorder.archivedEntries() } },
-                                loadReport = { evidenceSession },
-                            )
-                        }
-                        return response?.get("result")?.jsonObject?.get("structuredContent")?.jsonObject
-                    }
+                    val mcpAdapter = AgentMcpToolAdapter(
+                        loadReport = { evidenceSession },
+                        loadArchived = { id -> withContext(Dispatchers.IO) { recorder.loadArchivedSession(id) } },
+                        listArchived = { withContext(Dispatchers.IO) { recorder.archivedEntries() } },
+                    )
+                    suspend fun mcpTool(name: String, arguments: JsonObject): JsonObject? =
+                        withContext(Dispatchers.Default) { mcpAdapter.call(name, arguments) }
                     fun bounded(value: JsonObject): String =
                         if (value.toString().length <= AgentLoop.MAX_TOOL_RESULT_CHARS) value.toString()
                         else """{"ok":false,"error":"The result is too large. Narrow the search or request fewer rows."}"""
