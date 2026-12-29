@@ -735,3 +735,13 @@ The Assistant now queries Azphalt's public Repository API directly with Rifling'
 ### Results review
 
 Run `52378238707` exposed stale tests after `RecorderRules.captureRefusal` changed from `String?` to `CaptureRefusal?`, a missing `()` in a backtick-named test declaration, and a non-suspend AtomicFile fixture invoking suspend restore orchestration. The four source repairs are committed directly to `main`; CI verification is pending.
+
+
+## Recorder restore and sampler CI follow-up (2026-12-28)
+- [x] Make checkpoint restore apply callbacks non-null and invoke them only when a checkpoint was actually recovered; empty stores must return to IDLE without a spurious apply.
+- [x] Correct the sampling-loop test's active-check script to account for the post-publication stop-race guard while retaining the intended two samples and termination during the third query.
+- [ ] Verify Android CI and emulator instrumentation on the resulting main commits. No local tests were run.
+
+### Results review
+
+The failed run 52392469317 exposed two restore assertions because the orchestration called apply with null for an empty store, and one sampler assertion because its scripted active-check count predated the additional post-record stop check. The production restore API now makes absence explicit by skipping apply and accepting only a recovered checkpoint; the sampler test still checks the stop-during-third-query behavior with the correct check count. CI verification is pending.
