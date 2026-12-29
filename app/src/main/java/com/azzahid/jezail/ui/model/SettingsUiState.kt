@@ -21,4 +21,6 @@ data class SettingsUiState(
     val version: String,
     val updates: UpdateSettingsUi = UpdateSettingsUi(),
     val comparisonTolerance: ComparisonToleranceUi = ComparisonToleranceUi(com.azzahid.jezail.core.data.ComparisonToleranceInput.DEFAULT_PERCENT),
+    /** Newest redacted JSONL audit entries, bounded by the audit store. */
+    val auditEntries: List<String> = emptyList(),
 )
