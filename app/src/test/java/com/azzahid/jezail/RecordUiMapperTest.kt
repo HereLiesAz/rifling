@@ -201,13 +201,13 @@ class RecordUiMapperTest {
 
     private fun rows(i: RecordInputs) = map(i).sources.associateBy { it.id }
 
-    @Test fun `seven sources in two groups appear once a recording is stopped`() {
+    @Test fun `ten sources in two groups appear once a recording is stopped`() {
         val sources = map(reviewing).sources
         assertEquals(
-            listOf("BUILD_APK", "MAPPING", "COMPARISON_APK", "INSTALLED_APK_SET", "CPU_PROFILE", "TRACE", "SCENARIO"),
+            listOf("BUILD_APK", "MAPPING", "COMPARISON_APK", "INSTALLED_APK_SET", "CPU_PROFILE", "TRACE", "SCENARIO", "ALLOCATION_EVIDENCE", "CONTENTION_EVIDENCE", "ANR_EVIDENCE"),
             sources.map { it.id },
         )
-        assertEquals(listOf("Build", "Build", "Build", "Build", "Runtime", "Runtime", "Runtime"), sources.map { it.group })
+        assertEquals(listOf("Build", "Build", "Build", "Build", "Runtime", "Runtime", "Runtime", "Runtime", "Runtime", "Runtime"), sources.map { it.group })
         assertTrue(sources.all { it.title.isNotBlank() && it.hint.isNotBlank() })
         assertEquals(ImportKind.entries.map { it.name }.toSet(), sources.map { it.id }.toSet())
         // Not while recording or idle.
@@ -218,7 +218,7 @@ class RecordUiMapperTest {
     @Test fun `sources are shown in all three review phases`() {
         val stopped = RecordFixtures.stopped()
         for (i in listOf(quiet.copy(session = stopped), quiet.copy(session = stopped, exporting = true), quiet.copy(session = stopped, exported = true))) {
-            assertEquals(7, map(i).sources.size)
+            assertEquals(10, map(i).sources.size)
         }
     }
 
