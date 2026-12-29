@@ -279,3 +279,7 @@ Patterns that cost time once. Review at session start.
 
 ## Compose text-field instrumentation targets
 - When a component merges its label and child semantics, do not type into the label node. Find the actual editable descendant with `hasSetTextAction()` and `useUnmergedTree = true`, then perform text input on that node. A click on the merged label does not guarantee the child exposes `RequestFocus`.
+
+
+## R8 obfuscation fixtures
+- An unreferenced class is eligible for shrinking as well as obfuscation. A missing class in `mapping.txt` does not prove the obfuscator failed; it may have removed the class entirely. Use a narrowly scoped `-keep,allowobfuscation` rule to preserve the fixture type and members while still requiring renamed output, then assert both the class and method mappings exist in CI.
