@@ -63,3 +63,9 @@ Unit tests cover tool parsing, unknown names, argument shape, duplicate paramete
 - [Vortecks abliterated GGUF variants](https://huggingface.co/Vortecks/LFM3-1.7B-Heretic-Abliterated-GGUF)
 - [Liquid AI LFM3 tool-use format](https://docs.liquid.ai/lfm/key-concepts/tool-use)
 - [Liquid AI LFM3 chat template](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/main/chat_template.jinja)
+
+
+The report section allowlist also includes `allocation_events`,
+`contention_events` and `anr_evidence` when the operator imports the
+corresponding normalized evidence. These sections are read-only; the agent
+cannot create or synthesize runtime evidence.
