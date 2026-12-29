@@ -52,6 +52,24 @@ class DiagnosticArchiveStoreTest {
     }
 
     @Test
+    fun `archive distinguishes stopped local sessions from explicitly exported reports`() {
+        val local = store.save(session(1), exported = false)
+        assertEquals(false, local.exported)
+        assertEquals(false, store.list().single().exported)
+        val exported = store.save(session(1), exported = true)
+        assertEquals(true, exported.exported)
+        assertEquals(true, store.list().single().exported)
+    }
+
+    @Test
+    fun `legacy archive indexes without export metadata remain visible as exported`() {
+        store.save(session(1))
+        val index = File(dir, "index.json")
+        index.writeText(index.readText().replace(",\\\"exported\\\":true", ""))
+        assertEquals(null, store.list().single().exported)
+    }
+
+    @Test
     fun `only completed, identified sessions are archived`() {
         assertThrows(IllegalArgumentException::class.java) { store.save(session(1, stopped = false)) }
         assertThrows(IllegalArgumentException::class.java) { store.save(session(1).copy(sessionId = null)) }
