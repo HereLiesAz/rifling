@@ -52,6 +52,17 @@ class AndroidScenarioEnvironmentTest {
     }
 
     @Test
+    fun launchIntentAvailabilityIsCheckedWithoutLaunching() = runBlocking {
+        val environment = AndroidScenarioEnvironment(
+            context,
+            context.packageName,
+            context.applicationInfo.uid,
+        ) { true }
+
+        assertEquals(StepOutcome.PASSED, environment.perform(ScenarioOperation.Assert("launch_intent_available")))
+    }
+
+    @Test
     fun unknownAssertionsFailClosed() = runBlocking {
         val environment = AndroidScenarioEnvironment(
             context,
