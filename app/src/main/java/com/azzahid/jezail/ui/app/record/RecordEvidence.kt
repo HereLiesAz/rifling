@@ -77,6 +77,9 @@ object RecordEvidence {
             safe("trace-correlations", "Related events") { traceCorrelations(analysis.value) },
             safe("trace-stacks", "Trace stack traces") { traceStacks(session, analysis.value) },
             safe("trace-recent", "Latest trace events") { traceRecent(session) },
+            safe("allocations", "Allocation evidence") { allocations(session) },
+            safe("contention", "Lock contention evidence") { contention(session) },
+            safe("anr", "ANR evidence") { anr(session) },
         )
     }
 
@@ -127,6 +130,9 @@ object RecordEvidence {
         EvidenceSource.BUILD_COMPARISON -> "Build comparison"
         EvidenceSource.LOGCAT -> "Logcat"
         EvidenceSource.CALLS -> "Captured calls"
+        EvidenceSource.ALLOCATIONS -> "Allocation evidence"
+        EvidenceSource.CONTENTION -> "Lock contention"
+        EvidenceSource.ANR -> "ANR evidence"
     }
 
     private fun coverage(s: DiagnosticSession): EvidenceSectionUi {
@@ -284,6 +290,38 @@ object RecordEvidence {
             RecordFormat.count(entries.size, "call") + if (s.callsTruncated) " · stopped at the limit of 5000" else "",
             lines,
         )
+    }
+
+    // ---- Imported runtime evidence ---------------------------------------------------------------------------------------------
+
+    private fun allocations(s: DiagnosticSession): EvidenceSectionUi? {
+        val report = s.allocationEvidence ?: return null
+        val totalCount = report.entries.sumOf { it.allocationCount }
+        val totalBytes = report.entries.sumOf { it.allocatedBytes }
+        val lines = report.entries.sortedByDescending { it.allocatedBytes }.take(10).map {
+            "${it.className} · ${it.allocationCount} allocations · ${it.allocatedBytes} bytes · ${RecordFormat.elapsed(it.elapsedMillis)}"
+        }
+        return section("allocations", "Allocation evidence",
+            "${RecordFormat.count(report.entries.size, "class record")} · $totalCount allocations · $totalBytes bytes · ${report.source}",
+            lines)
+    }
+
+    private fun contention(s: DiagnosticSession): EvidenceSectionUi? {
+        val report = s.contentionEvidence ?: return null
+        val lines = report.entries.sortedByDescending { it.durationNanos }.take(10).map {
+            "${it.lockClass} · ${it.durationNanos} ns · owner ${it.ownerThread ?: "unknown"} · waiter ${it.waiterThread ?: "unknown"}"
+        }
+        val totalNanos = report.entries.sumOf { it.durationNanos }
+        return section("contention", "Lock contention evidence",
+            "${RecordFormat.count(report.entries.size, "contention event")} · $totalNanos ns total · ${report.source}",
+            lines)
+    }
+
+    private fun anr(s: DiagnosticSession): EvidenceSectionUi? {
+        val report = s.anrEvidence ?: return null
+        return section("anr", "ANR evidence",
+            "${report.reason} · main thread ${report.mainThread} · ${report.source}",
+            report.stack.take(10))
     }
 
     // ---- Timeline -------------------------------------------------------------------------------------------------------------
