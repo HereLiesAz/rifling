@@ -248,7 +248,8 @@ internal object McpDiagnosticProtocol {
             "trace" to report.traceReport?.let { mapOf(
                 "schemaVersion" to it.schemaVersion, "startedAtEpochMillis" to it.startedAtEpochMillis,
                 "startedAtElapsedRealtimeMillis" to it.startedAtElapsedRealtimeMillis,
-                "artifactSha256" to it.artifactSha256
+                "artifactSha256" to it.artifactSha256,
+                "symbolsRedacted" to it.symbolsRedacted
             ) },
             "baseline" to report.staticArtifact?.let { mapOf(
                 "sha256" to it.sha256, "truncated" to it.truncated,
@@ -257,7 +258,9 @@ internal object McpDiagnosticProtocol {
             "candidate" to report.comparisonCandidate?.let { mapOf(
                 "sha256" to it.sha256, "entryListComplete" to it.entryListComplete
             ) },
-            "mapping" to report.staticMapping?.let { mapOf("sha256" to it.sha256, "truncated" to it.truncated) },
+            "mapping" to report.staticMapping?.let { mapOf(
+                "sha256" to it.sha256, "truncated" to it.truncated, "symbolsRedacted" to it.symbolsRedacted
+            ) },
             "profile" to report.foldedProfile?.let { mapOf("sha256" to it.sha256,
                 "source" to (it.source?.name ?: "SIMPLEPERF_FOLDED"), "totalWeight" to it.totalWeight) },
             "sections" to sections
