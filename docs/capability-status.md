@@ -12,7 +12,7 @@ This page is the current implementation-oriented companion to the historical [ca
 | Target logcat | Explicit root-gated opt-in for target process IDs, bounded polling and best-effort redaction | Rooted-device validation and loss/rotation behavior. |
 | Frida call capture | Explicit root-gated opt-in, pinned injector, bounded event parsing and redaction | Real target attachment, capture, stop and cleanup on rooted devices. |
 | Live Simpleperf | Explicit one-recording opt-in, root-shell executable probe, selected main-process capture for a bounded 10-second interval, folded-profile parsing and temporary-file cleanup | Verify executable availability, libsu invocation and actual profile output on a rooted device. |
-| External profiling | Simpleperf folded-stack and Perfetto SQL stack-export import | Validate with real operator-produced artifacts. Raw Perfetto import and live Perfetto collection are not implemented. |
+| External profiling and evidence imports | Simpleperf folded-stack and Perfetto SQL stack-export import; bounded normalized JSON import for allocation, contention and ANR evidence | Raw Perfetto traces, heap dumps/HPROF and Android bugreports are not accepted as source formats. Live Perfetto collection is not implemented. Do not claim raw-format compatibility without authentic collector-produced fixtures and parser coverage. |
 | Trace import | Strict bounded reader for schemas 1–5, with v5 correlation IDs and opt-in value digests | New Android test imports a real producer-generated v5 document into a stopped recording; CI result pending. |
 
 ## APK analysis and patch workspace
