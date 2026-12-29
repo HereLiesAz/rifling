@@ -766,3 +766,7 @@ Run 52413267623's unit/build job passed, but emulator instrumentation failed on 
 ### Results review
 
 The first artifact proves all four APK variants and the native AAR build, and the fixture JVM report was generated. It also exposed a flaw in the fixture itself: R8 tree-shook the supposedly obfuscated class. The new keep-but-allow-obfuscation rule and explicit mapping verification address the root cause. No R8 mapping values have been invented; the corrected artifact is required before filling the contract.
+
+
+## Frida trace dependency security update (2026-12-29)
+- [ ] Resolve the `minimatch` advisories in `tools/frida/trace`. Dependabot run [52414625990](https://github.com/HereLiesAz/rifling/actions/runs/52414625990) reports the lock resolves `frida@17.32.0`, which requires `minimatch@^10.0.1`; the lowest non-vulnerable version reported is `11.0.10`, outside that range. Dependabot's alternate resolution would downgrade `frida-compile` from 19.1.0 to 18.0.0, so it correctly refuses the update. Do not force a major override without a CI-verified Frida compiler build; track the upstream dependency constraint and re-evaluate when a compatible Frida release is available.
