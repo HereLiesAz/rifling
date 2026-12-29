@@ -39,12 +39,32 @@ class FridaGadgetConfigTest {
     }
 
     @Test
+    fun `non-default loopback configuration is serialized exactly`() {
+        val root = Json.parseToJsonElement(FridaGadgetConfig.generate(
+            FridaGadgetSettings(
+                address = "::1", port = 28000, onPortConflict = "pick-next",
+                onLoad = "resume", teardown = "full", runtime = "qjs",
+            )
+        ).toString(Charsets.UTF_8)).jsonObject
+        val interaction = root.getValue("interaction").jsonObject
+        assertEquals("::1", interaction.getValue("address").jsonPrimitive.content)
+        assertEquals(28000, interaction.getValue("port").jsonPrimitive.content.toInt())
+        assertEquals("pick-next", interaction.getValue("on_port_conflict").jsonPrimitive.content)
+        assertEquals("resume", interaction.getValue("on_load").jsonPrimitive.content)
+        assertEquals("full", root.getValue("teardown").jsonPrimitive.content)
+        assertEquals("qjs", root.getValue("runtime").jsonPrimitive.content)
+    }
+
+    @Test
     fun `invalid settings are rejected before writing`() {
         assertThrows(IllegalArgumentException::class.java) {
             FridaGadgetConfig.generate(FridaGadgetSettings(port = 70000))
         }
         assertThrows(IllegalArgumentException::class.java) {
             FridaGadgetConfig.generate(FridaGadgetSettings(onLoad = "block"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FridaGadgetConfig.generate(FridaGadgetSettings(address = "0.0.0.0"))
         }
     }
 
