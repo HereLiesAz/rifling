@@ -303,3 +303,13 @@ Patterns that cost time once. Review at session start.
 
 ## Emulator-runner script input
 - The configured ReactiveCircus emulator runner executes its `script` input through `sh -c`. A multiline conditional block was observed to arrive as only the opening `if` line, leaving the shell with an unterminated conditional after the Gradle command. Keep conditional emulator-runner scripts on one physical line (or move the logic into a checked-in script file) and verify the full command in the job log.
+
+
+## 2026-12-29: Scope and integration checks for multi-file changes
+
+- When adding a facade API to a file with both a concrete class and a process-wide object, anchor the insertion to the exact enclosing declaration. A matching method name alone can silently place the new methods in the wrong type and create duplicate overloads. Review the full class/object boundaries after every insertion.
+- A value computed in a foreground preflight function is not in scope inside the later coroutine/request handler. Recompute state at the handler boundary after promotion, then use that one snapshot consistently for validation and capability reporting. The root probe now has a pure precedence test.
+- A new screen callback must be traced end-to-end through Screen -> Route -> ViewModel -> service. Do not wire a screen directly to a service method that the ViewModel does not expose. Add a route/viewmodel compile check in CI.
+- A profileable-build instrumentation test also runs in the debug test variant unless explicitly gated. Skip the assertion for debuggable targets, then assert the profileable contract only on the profileable release target.
+- Shared protocol adapters should be extracted into a testable class and exercised with fake report/archive providers; parser tests alone do not prove the production dispatcher wiring.
+- After any such change, inspect the exact GitHub compiler/test logs, not just the run conclusion, and record the fixed failure class before adding more scope.
