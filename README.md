@@ -69,7 +69,7 @@ The default bridge port is `8080`; the port can be changed in the app.
 | `/api/json` | OpenAPI document |
 | `/api/mcp` | Local, authenticated, read-only MCP diagnostics endpoint |
 
-Protected API calls require the bearer token returned by pairing. For example:
+Protected API calls require the bearer token returned by pairing. The OpenAPI JSON and Swagger UI routes are available on Android 12 (API 31) and newer; the app returns an explicit unsupported response on older versions. For example:
 
 ```bash
 curl -H "Authorization: Bearer $RIFLING_TOKEN" \
