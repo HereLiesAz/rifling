@@ -2,6 +2,7 @@ package com.azzahid.jezail
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -174,8 +175,7 @@ class ScreensTest {
         )
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
-        compose.onNodeWithText("Label for this moment").performClick()
-        compose.onNodeWithText("Label for this moment").performTextInput("opened checkout")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true).performTextInput("opened checkout")
         compose.onNodeWithText("Add bookmark (0 of 32)").performClick()
         compose.runOnIdle { assertEquals(listOf("opened checkout"), added) }
         assertEquals(emptyList<String>(), violations)
