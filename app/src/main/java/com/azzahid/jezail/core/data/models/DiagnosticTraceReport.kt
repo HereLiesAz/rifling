@@ -74,7 +74,9 @@ data class DiagnosticTraceReport(
     val startedAtElapsedRealtimeMillis: Long? = null,
     val artifactSha256: String? = null,
     /** Version 5: the app opted in to value digests. Digests may appear only when this is true. */
-    val valuesObserved: Boolean = false
+    val valuesObserved: Boolean = false,
+    /** True when optional symbol-name redaction was applied before persistence/export. */
+    val symbolsRedacted: Boolean = false
 )
 
 /**
