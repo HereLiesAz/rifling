@@ -96,7 +96,7 @@ class AuthRoutesTest {
                     call.respond(HttpStatusCode.BadRequest, Failure(error = "Missing pin"))
                     return@post
                 }
-                if (AuthManager.isLockedOut(call.request.origin.remoteHost)) {
+                if (AuthManager.isLockedOut("127.0.0.1")) {
                     auditLockedOutPairingAttempt()
                     call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts"))
                     return@post
