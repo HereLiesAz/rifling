@@ -266,6 +266,12 @@ internal object McpDiagnosticProtocol {
             ) },
             "profile" to report.foldedProfile?.let { mapOf("sha256" to it.sha256,
                 "source" to (it.source?.name ?: "SIMPLEPERF_FOLDED"), "totalWeight" to it.totalWeight) },
+            "coverage" to DiagnosticCoverage.of(report).map { row -> mapOf(
+                "source" to row.source.name,
+                "status" to row.status.name,
+                "count" to row.count,
+                "note" to row.note,
+            ) },
             "sections" to sections
         )) as JsonObject
     }
