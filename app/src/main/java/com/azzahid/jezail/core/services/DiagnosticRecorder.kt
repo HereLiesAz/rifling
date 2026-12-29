@@ -382,6 +382,41 @@ internal class DiagnosticRecorder private constructor(private val application: A
         archive.list().firstOrNull { it.sessionId == sessionId && it.exported != false }?.let { archive.load(sessionId) }
     }.getOrNull()
 
+    /**
+     * Open a saved session into the single-session review workspace. Refuse to replace any current or in-flight session.
+     * Archive bytes are verified before becoming the recovery checkpoint.
+     */
+    fun openArchived(sessionId: String) {
+        if (_session.value != null || _starting.value || _serviceActive.value || _restoring.value ||
+            _saving.value || _exporting.value || _importing.value
+        ) {
+            _message.value = "Finish or discard the current session before opening an archived recording."
+            return
+        }
+        scope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { archive.load(sessionId) }
+                val entry = withContext(Dispatchers.IO) { archive.list().firstOrNull { it.sessionId == sessionId } }
+                    ?: error("No such archived recording.")
+                check(_session.value == null && !_starting.value && !_serviceActive.value) {
+                    "A recording started before the archived session could be opened."
+                }
+                _session.value = loaded
+                _exported.value = entry.exported != false
+                _exportFailed.value = false
+                _exportError.value = null
+                _message.value = "Opened saved recording for ${loaded.packageName}."
+                Audit.record("archive.open", "success", mapOf("package" to loaded.packageName))
+                queueCheckpoint()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Audit.record("archive.open", "failure")
+                _message.value = "Could not open that saved recording: ${e.message?.take(120) ?: "archive error"}"
+            }
+        }
+    }
+
     /** Delete one archived session and its file; the audit log records that it happened. */
     fun deleteArchived(sessionId: String) {
         scope.launch {
