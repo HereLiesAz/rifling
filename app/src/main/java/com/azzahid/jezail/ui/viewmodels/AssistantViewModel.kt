@@ -4,7 +4,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.assistant.ActionApprovals
 import com.azzahid.jezail.core.assistant.ActionProposals
 import com.azzahid.jezail.core.assistant.AgentApkSummary
