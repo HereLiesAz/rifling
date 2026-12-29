@@ -6,7 +6,10 @@ enum class PermissionGrant { Granted, NotGranted, Requested, PermanentlyDenied }
 data class PermissionUi(val id: String, val name: String, val why: String, val grant: PermissionGrant)
 
 /** Archived-session limits. Zero age means never expire by age. */
-data class RetentionUi(val keepCount: Int, val maxAgeDays: Int, val archivedCount: Int)
+data class RetentionUi(
+    val keepCount: Int, val maxAgeDays: Int, val archivedCount: Int,
+    val maxTotalMiB: Int = com.azzahid.jezail.core.data.ArchiveRetentionInput.DEFAULT_TOTAL_MIB,
+)
 
 /** The session-comparison relative tolerance, as a whole percentage (how much a metric may differ before it is flagged). */
 data class ComparisonToleranceUi(val percent: Int)
