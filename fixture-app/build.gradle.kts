@@ -68,7 +68,7 @@ tasks.register("verifyObfuscatedReleaseMapping") {
         val obfuscatedClass = classLine.substringAfter(" -> ").removeSuffix(":").trim()
         check(obfuscatedClass != originalClass) { "R8 did not obfuscate $originalClass" }
         val classIndex = lines.indexOf(classLine)
-        val memberLines = lines.drop(classIndex + 1).takeWhile { it.startsWith("    ") || it.startsWith("\\t") }
+        val memberLines = lines.drop(classIndex + 1).takeWhile { it.startsWith("    ") }
         val methodLine = memberLines.firstOrNull { it.contains("sumOfSquares(") && " -> " in it }
             ?: error("R8 mapping is missing ObfuscationTarget.sumOfSquares")
         val obfuscatedMethod = methodLine.substringAfterLast(" -> ").trim()
