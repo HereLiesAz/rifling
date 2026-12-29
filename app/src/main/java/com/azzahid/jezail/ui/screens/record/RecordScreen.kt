@@ -75,6 +75,7 @@ data class RecordActions(
     val onDiscard: () -> Unit,
     val onRetryRestore: () -> Unit,
     val onDeleteArchived: (id: String) -> Unit,
+    val onOpenArchived: (id: String) -> Unit = {},
     /** Set the exported session as the comparison baseline, or null to go back to the default (always the newest). */
     val onSetComparisonBaseline: (id: String?) -> Unit = {},
     /** Save the claim of which build a CPU profile came from (blank clears it). */
@@ -533,6 +534,7 @@ private fun LazyListScope.historyTab(state: RecordUiState, actions: RecordAction
 
 @Composable
 private fun HistoryRow(entry: HistoryEntryUi, actions: RecordActions) {
+    RiflingOffer("Open saved recording: ${entry.label}", OfferLabels("Open"), { actions.onOpenArchived(entry.id) })
     RiflingCard {
         TitleText(entry.label)
         KeyValueRow("Saved", entry.whenText)
