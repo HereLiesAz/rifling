@@ -256,7 +256,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val outcome = try {
             withContext(Dispatchers.IO) {
                 archive.save(redacted(snapshot).session, exported = exported)
-                archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays))
+                archive.enforceRetention(
+                    Preferences.archiveRetentionCount,
+                    ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays),
+                    ArchiveRetentionInput.totalBytes(Preferences.archiveMaxTotalMiB),
+                )
             }
             "success"
         } catch (e: CancellationException) {
@@ -347,7 +351,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
         Preferences.archiveRetentionCount = count
         scope.launch {
             val deleted = withContext(Dispatchers.IO) {
-                runCatching { archive.enforceRetention(count).size }.getOrNull()
+                runCatching { archive.enforceRetention(
+                    count,
+                    ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays),
+                    ArchiveRetentionInput.totalBytes(Preferences.archiveMaxTotalMiB),
+                ).size }.getOrNull()
             }
             Audit.record("archive.retention", if (deleted == null) "failure" else "success",
                 mapOf("keep" to count.toString(), "deleted" to (deleted ?: 0).toString()))
@@ -365,10 +373,35 @@ internal class DiagnosticRecorder private constructor(private val application: A
         Preferences.archiveMaxAgeDays = days
         scope.launch {
             val deleted = withContext(Dispatchers.IO) {
-                runCatching { archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(days)).size }.getOrNull()
+                runCatching { archive.enforceRetention(
+                    Preferences.archiveRetentionCount,
+                    ArchiveRetentionInput.ageMillis(days),
+                    ArchiveRetentionInput.totalBytes(Preferences.archiveMaxTotalMiB),
+                ).size }.getOrNull()
             }
             Audit.record("archive.retention", if (deleted == null) "failure" else "success",
                 mapOf("max_age_days" to days.toString(), "deleted" to (deleted ?: 0).toString()))
+            refreshArchive()
+        }
+        return true
+    }
+
+    /** Set and immediately enforce the aggregate archive quota in MiB. */
+    fun setArchiveMaxTotalMiB(text: String): Boolean {
+        val mib = ArchiveRetentionInput.parseTotalMiB(text) ?: return false
+        Preferences.archiveMaxTotalMiB = mib
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                runCatching {
+                    archive.enforceRetention(
+                        Preferences.archiveRetentionCount,
+                        ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays),
+                        ArchiveRetentionInput.totalBytes(mib),
+                    ).size
+                }.getOrNull()
+            }
+            Audit.record("archive.retention", if (deleted == null) "failure" else "success",
+                mapOf("max_total_mib" to mib.toString(), "deleted" to (deleted ?: 0).toString()))
             refreshArchive()
         }
         return true
