@@ -282,11 +282,9 @@ val extractRefrida = tasks.register<Copy>("extractRefrida") {
 }
 
 afterEvaluate {
-    tasks.named("mergeDebugAssets") {
-        dependsOn(brandWebAssets, extractRefrida)
-    }
-
-    tasks.named("mergeReleaseAssets") {
+    // Every app variant merges the generated branding and verified Refrida assets, including
+    // profileableRelease and future build types. Wire the producer dependency to every merge task.
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
         dependsOn(brandWebAssets, extractRefrida)
     }
 
