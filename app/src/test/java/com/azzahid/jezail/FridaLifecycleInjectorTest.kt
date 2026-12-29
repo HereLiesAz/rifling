@@ -24,9 +24,9 @@ class FridaLifecycleInjectorTest {
         hooks.forEach { hook ->
             val method = activity.methods.single { it.name == hook.kind.methodName }
             val opcodes = method.implementation!!.instructions.map { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) }
-            assertTrue("missing Gadget load in ${hook.kind}", opcodes.any { it == "CONST_STRING" || it == "CONST_STRING_JUMBO" })
-            assertTrue("missing static load in ${hook.kind}", opcodes.any { it == "INVOKE_STATIC" || it == "INVOKE_STATIC_RANGE" })
-            assertTrue("missing superclass call in ${hook.kind}", opcodes.any { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" })
+            assertTrue("missing Gadget load in ${hook.kind}; decoded opcodes=$opcodes", opcodes.any { it == "CONST_STRING" || it == "CONST_STRING_JUMBO" })
+            assertTrue("missing static load in ${hook.kind}; decoded opcodes=$opcodes", opcodes.any { it == "INVOKE_STATIC" || it == "INVOKE_STATIC_RANGE" })
+            assertTrue("missing superclass call in ${hook.kind}; decoded opcodes=$opcodes", opcodes.any { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" })
         }
     }
 
@@ -43,11 +43,11 @@ class FridaLifecycleInjectorTest {
         val moveResult = opcodes.indexOf("MOVE_RESULT")
         val gadgetString = opcodes.indexOfFirst { it == "CONST_STRING" || it == "CONST_STRING_JUMBO" }
         val gadgetLoad = opcodes.indexOfFirst { it == "INVOKE_STATIC" || it == "INVOKE_STATIC_RANGE" }
-        assertTrue(superCall >= 0)
-        assertEquals(superCall + 1, moveResult)
-        assertTrue(gadgetString > moveResult)
-        assertTrue(gadgetLoad > gadgetString)
-        assertTrue(opcodes.last() == "RETURN")
+        assertTrue("missing ContentProvider superclass call; decoded opcodes=$opcodes", superCall >= 0)
+        assertEquals("superclass result must be consumed immediately; decoded opcodes=$opcodes", superCall + 1, moveResult)
+        assertTrue("Gadget string must follow the superclass result; decoded opcodes=$opcodes", gadgetString > moveResult)
+        assertTrue("Gadget load must follow its string; decoded opcodes=$opcodes", gadgetLoad > gadgetString)
+        assertTrue("boolean hook must return its captured value; decoded opcodes=$opcodes", opcodes.last() == "RETURN")
     }
 
     @Test fun discoversAndInjectsInheritedClassesAcrossDexFiles() {
@@ -66,7 +66,7 @@ class FridaLifecycleInjectorTest {
         assertEquals(setOf("classes2.dex"), output.keys)
         val method = DexBackedDexFile(Opcodes.forApi(28), output.getValue("classes2.dex"))
             .classes.single { it.type == candidate.classDescriptor }.methods.single { it.name == "onStart" }
-        assertTrue(method.implementation!!.instructions.any { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "INVOKE_STATIC" })
+        assertTrue("inherited hook is missing static Gadget load; decoded opcodes=${method.implementation!!.instructions.map { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) }}", method.implementation!!.instructions.any { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "INVOKE_STATIC" })
     }
 
     private fun assemble(classes: Map<String, String>): ByteArray {
