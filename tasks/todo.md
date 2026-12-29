@@ -821,43 +821,51 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 - [x] Share the MCP report section allowlist with the local agent tool schema.
 - [x] Expose archived-report listing, bounded report pagination and bounded literal report search to LFM3 through typed tools.
 - [x] Dispatch through the same `McpDiagnosticProtocol` used by HTTP, including stopped-report checks, report-id validation, archive SHA-256 verification, section allowlist and bounded results.
-- [x] Add parser/schema regression tests and document the tools.
+- [x] Extract the in-process MCP adapter and add adapter, parser and schema regression tests.
+- [x] Keep package inspection, recording status, patch-catalog search and approval-gated proposals in the existing typed local tool registry; no generic route proxy or unrestricted MCP client.
 - [ ] Verify the expanded tool schema, dispatcher and tests in GitHub CI.
-- [ ] Add typed read-only capability/device status tools only where a concrete existing production API provides useful data; no generic route proxy or unrestricted MCP client.
 - [ ] Verify LFM3 model installation/inference/tool-call reliability on physical devices.
 
 ### 2. CI and recorder/trace verification
 - [x] Replace the emulator-runner multiline shell conditional with a single-line script. The previous script failed after the Gradle test tasks had completed because the shell received an unterminated `if`.
 - [x] Make the R8 fixture method reachable from its manifest Activity so the mapping check measures a real retained method.
+- [x] Add a non-debuggable `profileableRelease` app variant and API-34 instrumentation assertion for `isProfileableByShell`.
 - [ ] Verify the corrected shell script across all API matrix jobs and API-34 release/profileable/obfuscated fixture runs.
 - [ ] Verify the R8 mapping assertion on GitHub CI.
 - [ ] Verify recorder foreground-service lifecycle and producer-generated trace-v5 import on the full matrix.
 - [ ] Resolve any remaining failures without weakening assertions.
 
 ### 3. Audit logging, redaction and archives
-- [ ] Add a native audit-log viewer and export with bounded reads, safe display and no credential leakage.
-- [ ] Add configurable audit retention and complete pairing-attempt auditing.
-- [ ] Add native editing/validation for operator redaction patterns and per-field policies.
-- [ ] Define and test redaction behavior for static mappings, trace symbols and each evidence field before persistence/export.
-- [ ] Add archived-session open/view flow, consistent archive-on-stop behavior and aggregate storage quotas.
+- [x] Add a native audit-log viewer, bounded JSONL export and configurable event-count retention.
+- [ ] Complete pairing-attempt audit coverage across every success, failure, refusal and lockout path.
+- [x] Add native editing/validation for bounded operator redaction patterns and opt-in trace-symbol/static-mapping per-field policies.
+- [x] Redact imported allocation, contention and ANR labels; record when trace/mapping symbol names were redacted and suppress invalid retracing/association.
+- [x] Archive stopped sessions automatically as redacted local-only entries; only explicit exports are visible through MCP, including after index recovery.
+- [x] Add native reopening of archived sessions and aggregate archive byte quotas alongside count and age retention.
+- [ ] Verify audit, redaction and archive regression tests in GitHub CI and inspect the native UI on emulator.
 
 ### 4. Capability reporting and live scenarios
-- [ ] Add typed explanations for unavailable capabilities, a Perfetto availability probe and stronger root-state detection.
+- [x] Add a non-invasive Perfetto executable probe and distinguish binary availability from unsupported live capture.
+- [x] Improve root-state detection when libsu has not initialized its cached shell yet.
+- [x] Add three bounded live scenarios with launch-intent/process assertions, deadlines and cancellation on stop.
+- [x] Add a shell-profileable release variant and instrumentation check (also listed under CI).
 - [ ] Consolidate sampler and optional capture orchestration behind the existing backend lifecycle boundary.
-- [ ] Implement a live scenario runner against the fixture app with safe operation allowlists, deadlines, cancellation and observable results.
-- [ ] Add a profileable build variant and test the real profileable-shell detection path.
+- [ ] Verify capability probes and live scenarios on physical devices; emulator visibility is not proof of OEM/root behavior.
 
 ### 5. Patch catalog and Frida Gadget
-- [ ] Resolve catalog dependencies/conflicts before patch preparation, with actionable incompatibility explanations.
-- [ ] Add native controls for supported non-default Gadget options and persist selected settings into provenance.
-- [ ] Expand and validate injection candidates across the supported Application, Activity and ContentProvider lifecycle hooks.
-- [ ] Add regression coverage for provider return-register preservation, multiple hooks per class, ABI packaging, configuration and provenance.
+- [x] Add pre-build patch dependency/conflict validation for duplicate manifest targets, alias removal/filter conflicts and alias creation ordering.
+- [x] Add native controls for non-default Gadget loopback address, port, conflict policy, on-load behavior, teardown and runtime; persist non-secret settings in provenance.
+- [x] Keep Gadget listeners loopback-only; reject non-loopback addresses.
+- [x] Candidate discovery already covers the six supported Application/Activity/ContentProvider lifecycle hooks and inherited app classes.
+- [ ] Add regression coverage for ContentProvider return-register preservation, multiple hooks on one class, ABI packaging, configuration and provenance; verify it in CI.
+- [ ] Device-check all supported lifecycle hooks, controller attachment, single-load behavior and install/signature/alignment on real apps.
 
 ### 6. Diagnostic evidence and analysis
-- [ ] Add accurate memory trends with VSZ clearly labeled and avoid presenting virtual size as resident memory.
-- [ ] Add bounded importers for allocation, contention and ANR evidence with provenance and explicit unknown/unsupported states.
-- [ ] Improve correlation between trace, process, UI and call evidence, including clock alignment and uncertainty.
-- [ ] Extend fixture coverage, report export and MCP sections for the new evidence.
+- [x] Accurate virtual-memory trend reporting already exists and explicitly labels values as virtual size, not memory in use.
+- [x] Add bounded, package-bound normalized allocation, contention and ANR JSON importers with strict schemas, provenance, redaction, Review sections, export and MCP sections.
+- [x] Correlation and clock-alignment reporting already exists for trace/process/UI/call evidence, including unaligned trace events.
+- [x] Extend MCP section coverage and add parser/section regression tests for imported evidence.
+- [ ] Verify all new evidence importers and report sections in GitHub CI; add real collector-produced fixtures before claiming compatibility with raw Perfetto, heap-dump or bugreport formats.
 
 ### Results review
-The first implementation slice adds three read-only report tools to the on-device LFM3 agent, reusing the existing MCP protocol rather than duplicating report access logic. CI repair changes were also committed. All new test claims remain pending until GitHub reports the corresponding jobs green. Remaining workstreams are open; emulator results cannot close device-only acceptance gates.
+The implementation now includes the local LFM3 MCP adapter, audit/redaction/archive controls, capability probes and live scenarios, patch preflight and Gadget settings, profileable build verification, and normalized allocation/contention/ANR imports. Regression tests and documentation were added. **No new CI checks are marked passed yet.** Physical-device gates remain open. The remaining code-owned work is the optional-capture lifecycle consolidation, complete pairing-attempt audit coverage, and additional Frida lifecycle preservation tests.
