@@ -113,3 +113,14 @@ The patcher requires `android.permission.INTERNET` in the resulting manifest bec
 Regression tests cover lifecycle discovery, indirect and cross-DEX inheritance, manifest component filtering, all six hook types, method injection, result preservation, and refusal cases. Test source being present is not evidence that it passed: consult the [main-branch Actions runs](https://github.com/HereLiesAz/rifling/actions) for the current CI result.
 
 Device validation is a separate requirement. Startup behavior for each hook, controller attachment and resume, single-load behavior in real processes, APK install/signature compatibility, and 16 KiB native-library alignment on target devices must be checked on-device before treating the integration as production-verified.
+
+
+## Native configuration controls
+
+The Patch screen exposes the supported non-secret Gadget configuration:
+loopback listen address (`127.0.0.1` or `::1` only), port, port-conflict
+policy, on-load behavior, teardown policy and runtime (`default`, `qjs`
+or `v8`). The generated config and selected values are included in patch
+provenance. Non-loopback listen addresses are rejected so a Gadget listener
+cannot be exposed on the device's network interface. Optional token, origin,
+certificate and asset-root fields are not collected by the current native UI.
