@@ -88,6 +88,7 @@ data class RecordActions(
     val onToggleCallNetwork: (Boolean) -> Unit = {},
     val onInstallInjector: () -> Unit = {},
     val onRunLaunchSmokeScenario: () -> Unit = {},
+    val onRunLiveScenario: (String) -> Unit = {},
 )
 
 enum class RecordTab(val label: String) { Record("Record"), Review("Review"), History("History") }
@@ -356,7 +357,11 @@ private fun RecordingCard(rec: RecordingUi, checkpoint: CheckpointUi, actions: R
                 .conveyYield(ConveyYield.Determinate(progress), fillColor = RiflingPalette.OnSurface, shape = RoundedCornerShape(4.dp)),
         )
         Hint("Stops by itself at ${rec.maxSamples} samples.")
-        RiflingOffer("Run a live launch smoke check", OfferLabels("Run launch check"), actions.onRunLaunchSmokeScenario)
+        SectionHeader("Live scenarios")
+        Hint("Runs only while recording. These pre-reviewed checks launch the selected app, wait and inspect process visibility; they do not send arbitrary intents or change device settings.")
+        RiflingOffer("Launch visibility", OfferLabels("Run"), { actions.onRunLiveScenario("launch_visibility") })
+        RiflingOffer("Repeated launch", OfferLabels("Run"), { actions.onRunLiveScenario("relaunch_visibility") })
+        RiflingOffer("Settled launch", OfferLabels("Run"), { actions.onRunLiveScenario("settled_launch") })
         if (checkpoint == CheckpointUi.Failed) Hint(checkpointText(checkpoint))
         RiflingOffer(
             purpose = "Stop recording",
