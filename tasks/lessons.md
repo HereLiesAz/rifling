@@ -343,3 +343,10 @@ Patterns that cost time once. Review at session start.
 - Capture the actual `mapping.txt` bytes from the corrected CI artifact, compute the digest over those exact bytes (including the final newline), and commit the snapshot beside the independent expected contract.
 - Test both artifact identity (SHA-256) and behavior (real MappingRetracer output). A hand-authored mapping fixture alone cannot prove the expected names came from the intended R8 build.
 - For line-range mappings that collapse to one original source line, assert that exact source line; do not assume a one-to-one line offset.
+
+
+## 2026-12-29: Diagnose the exact test and variant before changing production code
+- A Frida opcode test can still fail after two related tests are fixed: normalize every test's opcode names, including the ContentProvider boolean-return fixture. Keep the DEX reader API aligned with the fixture's DEX 039 header.
+- A profileability test runs against the debug target in the ordinary emulator suite as well as the profileable release target. Return without asserting for debug targets and API levels below 31; reserve the actual contract assertion for profileableRelease on API 34. Avoid treating expected variant skips as test failures.
+- ConveyField exposes SetText semantics but no RequestFocus action. Drive it with the SetText semantics action, then assert the field's resulting text before clicking a control whose enabled state depends on that value. Do not use performTextInput where the component does not expose the focus behavior it requires.
+- A centralized release workflow's target file must match the repository-ID registry source exactly. Do not restore legacy dispatch proxies or reintroduce WORKFLOWS_GATEWAY_URL when the controller uses the registered webhook and tracker architecture.
