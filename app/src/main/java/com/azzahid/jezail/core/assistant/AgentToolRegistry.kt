@@ -1,5 +1,6 @@
 package com.azzahid.jezail.core.assistant
 
+import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import kotlinx.serialization.json.*
 
 /** Typed request from the model. It is not itself executable authority. */
@@ -8,6 +9,12 @@ internal sealed interface AgentToolCall {
     data object GetExportedReportSummary : AgentToolCall
     data class SearchPatchCatalog(val query: String) : AgentToolCall
     data object GetRecordingStatus : AgentToolCall
+    data object ListArchivedReports : AgentToolCall
+    data class ReadReportPage(val reportId: String, val section: String, val offset: Int, val limit: Int) : AgentToolCall
+    data class SearchReport(
+        val reportId: String, val section: String, val query: String, val source: String?,
+        val fromMs: Long?, val toMs: Long?, val offset: Int, val limit: Int,
+    ) : AgentToolCall
     data class InspectDebuggableApk(val packageName: String) : AgentToolCall
     data class ProposeStartRecording(val packageName: String, val captureUi: Boolean, val captureLogcat: Boolean) : AgentToolCall
     data class ProposeAnalyzeInstalledApks(val packageName: String) : AgentToolCall
@@ -37,6 +44,23 @@ internal object AgentToolRegistry {
         definition("get_exported_report_summary", "Read the exported diagnostic report summary only when the operator has attached that evidence.", emptyMap()),
         definition("search_patch_catalog", "Search the Rifling patch catalog and return implemented native editors, patch-set-only operations, planned features and explicit exclusions. This tool only reads the catalog; it does not prepare or apply patches.", mapOf("query" to stringProperty(120)), listOf("query")),
         definition("get_recording_status", "Read the current Rifling recording and evidence status.", emptyMap()),
+        definition("list_archived_reports", "List completed, redacted diagnostic reports available for read-only analysis.", emptyMap()),
+        definition("read_report_page", "Read a small page of evidence from the attached or archived report identified by report_id. Sections are explicitly allowlisted.", mapOf(
+            "report_id" to stringProperty(64),
+            "section" to sectionProperty(),
+            "offset" to integerProperty(0, 100000),
+            "limit" to integerProperty(1, 8),
+        ), listOf("report_id", "section")),
+        definition("search_report", "Search literal text in a bounded window of an attached or archived report section. Use next_offset to continue.", mapOf(
+            "report_id" to stringProperty(64),
+            "section" to sectionProperty(),
+            "query" to stringProperty(160),
+            "source" to stringProperty(160),
+            "from_ms" to integerProperty(0, Long.MAX_VALUE),
+            "to_ms" to integerProperty(0, Long.MAX_VALUE),
+            "offset" to integerProperty(0, 100000),
+            "limit" to integerProperty(1, 8),
+        ), listOf("report_id", "section", "query")),
         definition("inspect_debuggable_apk", "Read installed APK package metadata, requested permissions and declared components for an installed debuggable app.", mapOf("package_name" to stringProperty()), listOf("package_name")),
         definition("propose_start_recording", "Propose recording a debuggable package. User approval is required; this does not start recording.",
             mapOf("package_name" to stringProperty(), "capture_ui" to booleanProperty(), "capture_logcat" to booleanProperty()),
@@ -54,7 +78,7 @@ internal object AgentToolRegistry {
 
     fun systemPrompt(): String =
         "You are Rifling's on-device Android diagnostic agent. Use the listed tools to inspect installed debuggable apps " +
-            "and an exported diagnostic report only if the operator attached it. Read current recording status, inspect APK metadata only for installed debuggable apps, and search patch capabilities without preparing or applying changes. Search the patch catalog to distinguish available editors from planned or restricted features; catalog search never applies a patch. " +
+            "and an exported diagnostic report only if the operator attached it. Read current recording status, inspect APK metadata only for installed debuggable apps, and search patch capabilities without preparing or applying changes. It can list archived reports, read bounded pages and search bounded report sections. Report tools are read-only and require an exact report id. Search the patch catalog to distinguish available editors from planned or restricted features; catalog search never applies a patch. " +
             "You may propose opening the Patch workspace only for an implemented native editor; approval is required before the existing bounded APK extractor runs, and no patch is generated or applied automatically. Use only tool results as facts. Never claim a tool succeeded without its result. " +
             "Device-changing actions are proposals only and always require explicit operator approval. If a tool is unavailable or " +
             "returns an error, explain that limitation. Do not invent package names, evidence or results.\n\n" + promptBlock()
@@ -92,6 +116,21 @@ internal object AgentToolRegistry {
         }
         require(argsText.substring(consumed).isBlank()) { "Malformed parameter block" }
         fun exact(vararg names: String) = require(args.keys == names.toSet()) { "Unexpected tool arguments" }
+        fun exactOptional(required: Set<String>, optional: Set<String>) {
+            require(args.keys.containsAll(required) && args.keys.all { it in required || it in optional }) { "Unexpected tool arguments" }
+        }
+        fun reportId() = args["report_id"]?.takeIf { it.isNotBlank() && it.length <= 64 && it.none(Char::isISOControl) }
+            ?: throw IllegalArgumentException("Invalid report id")
+        fun section() = args["section"]?.takeIf { it in McpDiagnosticProtocol.sectionNames() }
+            ?: throw IllegalArgumentException("Invalid report section")
+        fun integer(name: String, default: Int, range: IntRange): Int {
+            val value = args[name] ?: return default
+            return value.toIntOrNull()?.takeIf { it in range } ?: throw IllegalArgumentException("Invalid $name")
+        }
+        fun long(name: String): Long? {
+            val value = args[name] ?: return null
+            return value.toLongOrNull()?.takeIf { it >= 0 } ?: throw IllegalArgumentException("Invalid $name")
+        }
         fun packageName() = args["package_name"]?.takeIf(packagePattern::matches)
             ?: throw IllegalArgumentException("Invalid package name")
         fun flag(name: String) = when (args[name]) {
@@ -104,6 +143,24 @@ internal object AgentToolRegistry {
             "get_exported_report_summary" -> { exact(); AgentToolCall.GetExportedReportSummary }
             "search_patch_catalog" -> { exact("query"); AgentToolCall.SearchPatchCatalog(args["query"]?.takeIf { it.length <= 120 } ?: throw IllegalArgumentException("Invalid catalog query")) }
             "get_recording_status" -> { exact(); AgentToolCall.GetRecordingStatus }
+            "list_archived_reports" -> { exact(); AgentToolCall.ListArchivedReports }
+            "read_report_page" -> {
+                exactOptional(setOf("report_id", "section"), setOf("offset", "limit"))
+                AgentToolCall.ReadReportPage(reportId(), section(),
+                    integer("offset", 0, 0..100000), integer("limit", 4, 1..8))
+            }
+            "search_report" -> {
+                exactOptional(setOf("report_id", "section", "query"),
+                    setOf("source", "from_ms", "to_ms", "offset", "limit"))
+                val query = args["query"]?.takeIf { it.isNotBlank() && it.length <= 160 && it.none(Char::isISOControl) }
+                    ?: throw IllegalArgumentException("Invalid report query")
+                val source = args["source"]?.takeIf { it.isNotBlank() && it.length <= 160 && it.none(Char::isISOControl) }
+                val from = long("from_ms")
+                val to = long("to_ms")
+                require(from == null || to == null || from <= to) { "Invalid time range" }
+                AgentToolCall.SearchReport(reportId(), section(), query, source, from, to,
+                    integer("offset", 0, 0..100000), integer("limit", 4, 1..8))
+            }
             "inspect_debuggable_apk" -> { exact("package_name"); AgentToolCall.InspectDebuggableApk(packageName()) }
             "propose_start_recording" -> {
                 exact("package_name", "capture_ui", "capture_logcat")
@@ -161,6 +218,20 @@ internal object AgentToolRegistry {
                 val samples = recording?.get("samples")?.jsonPrimitive?.intOrNull ?: 0
                 "Recording state: " + status + "; " + samples + " process samples."
             }
+            AgentToolCall.ListArchivedReports -> {
+                val count = (value["reports"] as? JsonArray)?.size ?: 0
+                "Listed " + count + " archived diagnostic reports."
+            }
+            is AgentToolCall.ReadReportPage -> {
+                val page = value["page"]?.jsonObject
+                val count = (page?.get("items") as? JsonArray)?.size ?: 0
+                "Read " + count + " rows from " + call.section + "."
+            }
+            is AgentToolCall.SearchReport -> {
+                val page = value["results"]?.jsonObject
+                val count = (page?.get("matches") as? JsonArray)?.size ?: 0
+                "Found " + count + " matches in " + call.section + "."
+            }
             is AgentToolCall.InspectDebuggableApk -> {
                 val apk = value["apk"]?.jsonObject
                 val permissions = (apk?.get("requested_permissions") as? JsonArray)?.size ?: 0
@@ -188,5 +259,12 @@ internal object AgentToolRegistry {
         })
     }
     private fun stringProperty(maxLength: Int = 255) = buildJsonObject { put("type", "string"); put("maxLength", maxLength) }
+    private fun integerProperty(minimum: Long, maximum: Long) = buildJsonObject {
+        put("type", "integer"); put("minimum", minimum); put("maximum", maximum)
+    }
+    private fun sectionProperty() = buildJsonObject {
+        put("type", "string")
+        put("enum", JsonArray(McpDiagnosticProtocol.sectionNames().map(::JsonPrimitive)))
+    }
     private fun booleanProperty() = buildJsonObject { put("type", "boolean") }
 }
