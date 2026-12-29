@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.ComparisonToleranceInput
 import com.azzahid.jezail.core.data.Preferences
 import com.azzahid.jezail.core.services.DiagnosticRecorder
@@ -32,11 +33,12 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     private val facts = MutableStateFlow(readFacts())
     private val progress = MutableStateFlow(PermissionProgress())
     private val limits = MutableStateFlow(readLimits())
+    private val auditEntries = MutableStateFlow(Audit.entries(100))
     private val version = versionLabel(readVersionName())
 
-    val state: StateFlow<SettingsUiState> = combine(facts, progress, limits, recorder.archived) { f, p, l, archived ->
-        build(f, p, l, archived.size)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, build(facts.value, progress.value, limits.value, recorder.archived.value.size))
+    val state: StateFlow<SettingsUiState> = combine(facts, progress, limits, recorder.archived, auditEntries) { f, p, l, archived, audit ->
+        build(f, p, l, archived.size, audit)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, build(facts.value, progress.value, limits.value, recorder.archived.value.size, auditEntries.value))
 
     init {
         recorder.refreshArchive()
@@ -44,13 +46,14 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private data class Limits(val keepCount: Int, val maxAgeDays: Int, val tolerancePercent: Int)
 
-    private fun build(f: List<PermissionFact>, p: PermissionProgress, l: Limits, archivedCount: Int) = SettingsUiState(
+    private fun build(f: List<PermissionFact>, p: PermissionProgress, l: Limits, archivedCount: Int, audit: List<String>) = SettingsUiState(
         permissions = permissionRows(f, p),
         runtimePermissions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         retention = RetentionUi(l.keepCount, l.maxAgeDays, archivedCount),
         bridgeAddress = null,
         version = version,
         comparisonTolerance = ComparisonToleranceUi(l.tolerancePercent),
+        auditEntries = audit,
     )
 
     private fun readFacts(): List<PermissionFact> =
@@ -82,7 +85,16 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         refreshPermissions()
         limits.value = readLimits()
         recorder.refreshArchive()
+        refreshAudit()
     }
+
+    /** Refresh the newest redacted audit rows after a user-requested refresh. */
+    fun refreshAudit() {
+        auditEntries.value = Audit.entries(100)
+    }
+
+    /** Export a bounded set of the newest redacted audit rows as JSONL. */
+    fun exportAudit(): String = Audit.export(500)
 
     /** False, changing nothing, when [count] is outside 0 to 200. */
     fun saveKeepCount(count: Int): Boolean = recorder.setArchiveRetention(count.toString()).also { limits.value = readLimits() }
