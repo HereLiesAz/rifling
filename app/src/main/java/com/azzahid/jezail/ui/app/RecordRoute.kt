@@ -100,6 +100,7 @@ fun RecordRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         onDiscard = model::discard,
         onRetryRestore = model::restoreCheckpoint,
         onDeleteArchived = model::deleteArchived,
+        onOpenArchived = model::openArchived,
         onSetComparisonBaseline = model::setComparisonBaseline,
         onClaimProfileBuild = model::claimBuild,
         onClearComparison = model::clearComparisonChecked,
