@@ -46,7 +46,7 @@ internal object AgentToolRegistry {
         definition("get_recording_status", "Read the current Rifling recording and evidence status.", emptyMap()),
         definition("list_archived_reports", "List completed, redacted diagnostic reports available for read-only analysis.", emptyMap()),
         definition("read_report_page", "Read a small page of evidence from the attached or archived report identified by report_id. Sections are explicitly allowlisted.", mapOf(
-            "report_id" to stringProperty(64),
+            "report_id" to stringProperty(512),
             "section" to sectionProperty(),
             "offset" to integerProperty(0, 100000),
             "limit" to integerProperty(1, 8),
@@ -119,7 +119,7 @@ internal object AgentToolRegistry {
         fun exactOptional(required: Set<String>, optional: Set<String>) {
             require(args.keys.containsAll(required) && args.keys.all { it in required || it in optional }) { "Unexpected tool arguments" }
         }
-        fun reportId() = args["report_id"]?.takeIf { it.isNotBlank() && it.length <= 64 && it.none(Char::isISOControl) }
+        fun reportId() = args["report_id"]?.takeIf { it.isNotBlank() && it.length <= 512 && it.none(Char::isISOControl) }
             ?: throw IllegalArgumentException("Invalid report id")
         fun section() = args["section"]?.takeIf { it in McpDiagnosticProtocol.sectionNames() }
             ?: throw IllegalArgumentException("Invalid report section")
