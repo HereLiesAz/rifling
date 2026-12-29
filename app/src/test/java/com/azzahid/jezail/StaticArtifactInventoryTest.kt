@@ -37,7 +37,7 @@ class StaticArtifactInventoryTest {
     private fun classBytesDex(): ByteArray {
         val data = ByteArray(212)
         val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        "dex\\n035\\u0000".toByteArray().copyInto(data)
+        "dex\n035\u0000".toByteArray().copyInto(data)
         b.putInt(32, data.size); b.putInt(36, 112); b.putInt(40, 0x12345678)
         b.putInt(56, 1); b.putInt(60, 112)
         b.putInt(64, 1); b.putInt(68, 116)
