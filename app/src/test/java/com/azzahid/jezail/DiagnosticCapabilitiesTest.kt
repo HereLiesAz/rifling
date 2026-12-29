@@ -83,6 +83,15 @@ class DiagnosticCapabilitiesTest {
     }
 
     @Test
+    fun `Perfetto executable availability is reported independently from live capture`() {
+        assertEquals(Availability.UNKNOWN, availability(inputs(), DiagnosticBackend.PERFETTO_EXECUTABLE))
+        assertEquals(Availability.AVAILABLE, availability(inputs().copy(perfettoAvailable = true), DiagnosticBackend.PERFETTO_EXECUTABLE))
+        assertEquals(Availability.UNSUPPORTED, availability(inputs().copy(perfettoAvailable = false), DiagnosticBackend.PERFETTO_EXECUTABLE))
+        assertTrue(DiagnosticCapabilities.resolve(inputs().copy(perfettoAvailable = true))
+            .backends.single { it.backend == DiagnosticBackend.PERFETTO_EXECUTABLE }.reason.contains("live collection is not implemented"))
+    }
+
+    @Test
     fun `logcat needs root`() {
         assertEquals(Availability.AVAILABLE, availability(inputs(root = true), DiagnosticBackend.LOGCAT))
         assertEquals(Availability.UNSUPPORTED, availability(inputs(root = false), DiagnosticBackend.LOGCAT))
