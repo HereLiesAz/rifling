@@ -2,6 +2,8 @@ package com.azzahid.jezail
 
 import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.data.models.ArtifactRole
+import com.azzahid.jezail.core.data.models.ApplicationClassAnalysis
+import com.azzahid.jezail.core.data.models.DexClassInfo
 import com.azzahid.jezail.core.data.models.DexClassBytes
 import com.azzahid.jezail.core.data.models.DiagnosticCoverage
 import com.azzahid.jezail.core.data.models.DiagnosticExport
