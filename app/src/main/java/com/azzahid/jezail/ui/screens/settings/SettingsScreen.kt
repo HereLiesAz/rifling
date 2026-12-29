@@ -20,6 +20,7 @@ import com.azzahid.jezail.ui.components.KeyValueRow
 import com.azzahid.jezail.ui.components.MonoText
 import com.azzahid.jezail.ui.components.OfferLabels
 import com.azzahid.jezail.ui.components.RiflingCard
+import com.azzahid.jezail.ui.components.RiflingTextArea
 import com.azzahid.jezail.ui.components.RiflingOffer
 import com.azzahid.jezail.ui.components.SectionHeader
 import com.azzahid.jezail.ui.components.SwitchRow
@@ -44,6 +45,7 @@ data class SettingsActions(
     val onRefreshAudit: () -> Unit = {},
     val onExportAudit: () -> Unit = {},
     val onSaveAuditRetention: (Int) -> Unit = {},
+    val onSaveRedactionPatterns: (String) -> Unit = {},
 )
 
 /** Settings: what the app needs, how long it keeps recordings, where its endpoints are, and what it is. No Heroic action here. */
@@ -58,6 +60,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
         item { RetentionSection(state.retention, actions) }
         item { ComparisonToleranceSection(state.comparisonTolerance, actions) }
         item { AuditSection(state.auditEntries, state.auditRetentionCount, actions) }
+        item { RedactionSection(state.redactionPatterns, actions) }
         item { EndpointsSection(state, actions) }
         item { UpdatesSection(state, actions) }
         item { AboutSection(state) }
@@ -142,6 +145,27 @@ private fun AuditSection(entries: List<String>, retentionCount: Int, actions: Se
         RiflingOffer("Refresh audit log", OfferLabels("Refresh"), actions.onRefreshAudit)
         RiflingOffer("Copy redacted audit log", OfferLabels("Copy"), actions.onExportAudit, blocked = entries.isEmpty())
         entries.asReversed().take(20).forEach { MonoText(it) }
+    }
+}
+
+@Composable
+private fun RedactionSection(patterns: String, actions: SettingsActions) {
+    var draft by rememberSaveable(patterns) { mutableStateOf(patterns) }
+    val count = draft.lineSequence().count { it.isNotBlank() }
+    val valid = com.azzahid.jezail.core.data.RedactionPatternInput.parse(draft) != null
+    RiflingCard {
+        SectionHeader("Redaction")
+        Hint("One Java regular expression per line. Up to 20 patterns, 200 characters each, 4000 characters total. Patterns run with a per-field time budget; timed-out fields are withheld. Changes apply to future checkpoints and exports, not existing archives.")
+        RiflingTextArea(
+            value = draft,
+            onValueChange = { draft = it },
+            label = "Custom redaction patterns",
+            maxLength = com.azzahid.jezail.core.data.RedactionPatternInput.MAX_TOTAL_CHARS,
+        )
+        Hint(if (valid) "$count custom patterns ready." else "Invalid regular expression or pattern limit exceeded. Nothing has been saved.")
+        if (draft != patterns) {
+            RiflingOffer("Save redaction patterns", OfferLabels("Save"), { actions.onSaveRedactionPatterns(draft) }, blocked = !valid)
+        }
     }
 }
 
