@@ -18,12 +18,8 @@ data class DiagnosticRedactionPolicy(
 )
 
 /**
- * Applies a [TextRedactor] to the free-form text a session persists: process names, folded-profile labels and
- * logcat tags and messages (messages get the stricter free-text detectors).
- *
- * Out of scope on purpose: trace symbol names and static symbols are not rewritten, because offline native
- * matching and mapping lookups depend on exact names; they come from typed, bounded readers and are
- * documented as not secret-scanned. The input session is never modified.
+ * Applies a [TextRedactor] to persisted free-form text. Optional field policies can additionally redact trace
+ * symbols and static mapping names; those choices are recorded in [RedactionReport]. The input session is never modified.
  */
 object DiagnosticRedaction {
     private const val CALL_SUMMARY_LIMIT = 1500
@@ -115,7 +111,7 @@ object DiagnosticRedaction {
         }
         val anr = session.anrEvidence?.let { report ->
             report.copy(
-                reason = redactor.redact(report.reason, TextRedactor.Mode.TEXT),
+                reason = redactor.redact(report.reason, TextRedactor.Mode.FREE_TEXT),
                 mainThread = redactor.redact(report.mainThread, TextRedactor.Mode.SYMBOL),
                 stack = report.stack.map { redactor.redact(it, TextRedactor.Mode.SYMBOL) },
             )
