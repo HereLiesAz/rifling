@@ -1,5 +1,5 @@
 {
-  "_comment": "Schema for a future R8 retrace/deobfuscation fixture test. Specified independently of any collector so the test's expectations don't come from the same code path it verifies. Values below are placeholders, not real build output: generating real content needs an actual Gradle/R8 build (the obfuscatedRelease build type added for this fixture), which this environment cannot run. Fill in buildType.mappingFileSha256 and each entry's obfuscatedName/obfuscatedMethodName from a real mapping.txt once one exists, then this file becomes real ground truth instead of a schema.",
+  "_comment": "Ground-truth contract for the obfuscatedRelease R8 output, specified independently of any collector. The first CI mapping omitted ObfuscationTarget because R8 removed the unreferenced class. A narrowly scoped -keep,allowobfuscation rule now preserves it while permitting renaming; fill the remaining nulls only from the corrected CI mapping artifact.",
   "buildType": "obfuscatedRelease",
   "mappingFileSha256": null,
   "classes": [
@@ -11,7 +11,7 @@
     {
       "originalName": "com.hereliesaz.rifling.fixtureapp.ObfuscationTarget",
       "obfuscatedName": null,
-      "_note": "Not referenced anywhere outside its own package; nothing keeps it. Expected to be renamed by R8 in a real obfuscatedRelease build -- this is the actual ground truth a retrace test checks.",
+      "_note": "Preserved by fixture-app/proguard-rules.pro with allowobfuscation so R8 cannot remove it but must still rename it.",
       "methods": [
         {
           "originalName": "sumOfSquares",
