@@ -1,0 +1,15 @@
+# compiler: R8
+# compiler_version: 9.4.24
+# min_api: 24
+# common_typos_disable
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+# pg_map_id: 93799b997b5e4669986c78f1b29779643e57017701ae0105e7e1e2efa0e0970b
+# pg_map_hash: SHA-256 93799b997b5e4669986c78f1b29779643e57017701ae0105e7e1e2efa0e0970b
+com.hereliesaz.rifling.fixtureapp.FixtureActivity -> com.hereliesaz.rifling.fixtureapp.FixtureActivity:
+# {"id":"sourceFile","fileName":"FixtureActivity.kt"}
+    1:4:void <init>():11:11 -> <init>
+    1:4:void onCreate(android.os.Bundle):13:13 -> onCreate
+com.hereliesaz.rifling.fixtureapp.ObfuscationTarget -> a:
+# {"id":"sourceFile","fileName":"ObfuscationTarget.kt"}
+    1:4:void <init>():9:9 -> <init>
+    1:4:int sumOfSquares(int,int):10:10 -> a
