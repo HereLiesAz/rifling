@@ -1,62 +1,58 @@
 # Compatibility and limitations
 
-See also [capability status](capability-status.md) for the audit matrix against the current code.
-
-This page states what the build configuration and the code support, and what has actually been verified. It does not certify behaviour on any device: **no capability below has been verified on a device or emulator beyond three observations: the published release APK installs, launches and stays up on an x86_64 emulator (post-release smoke test, 2.0.10); the few instrumented tests pass on an API 34 x86_64 emulator; and the owner's screenshots of the app running on a rooted device (2026-12-15) show the Bridge screen rendering with services stopped until root is granted.** Unit tests run in CI on the JVM. **D7 decided 2026-12-28: instrumented tests now run automatically on every push and pull request, across every supported API level (24, 29, 31, 34, 36) on the x86_64 emulator**, accepting the added CI time; arm64 is still not covered (no arm64 emulator exists on CI runners).
+This page distinguishes build declarations, automated test coverage and physical-device evidence. A declared ABI or passing JVM test is not proof that every device-dependent feature works.
 
 ## Build configuration
 
-| Item | Value | Source |
+| Item | Current configuration | Source |
 |---|---|---|
-| minSdk / targetSdk / compileSdk | 24 / 36 / 37 | `app/build.gradle.kts` |
-| Native library ABIs (`rifling_llama`) | `arm64-v8a`, `x86_64` | `abiFilters` |
-| Other ABIs (`armeabi-v7a`, `x86`) | Not supported: the APK ships only `arm64-v8a` and `x86_64` native libraries, so Android refuses to install it (INSTALL_FAILED_NO_MATCHING_ABIS) | no native build, no pinned Frida build |
-| Root | Required for the HTTP server controls, ADB, Frida and most inherited tooling | libsu |
+| Minimum Android | API 24 (Android 7.0) | `app/build.gradle.kts` |
+| Target Android | API 36 | `app/build.gradle.kts` |
+| Compile SDK | API 37 | `app/build.gradle.kts` |
+| Native ABIs | `arm64-v8a`, `x86_64` | NDK ABI filters |
+| Native inference | llama.cpp JNI for the two packaged ABIs | `app/src/main/cpp` |
+| Root | Required per privileged feature, not for installing or using every local feature | libsu-backed operations |
 
-## Supported-matrix status
+Devices using only `armeabi-v7a` or `x86` are not supported by the current APK's native ABI configuration.
 
-| Android version | arm64-v8a | x86_64 | Verified |
+## Automated coverage
+
+The repository's Android CI workflow runs JVM tests, debug and fixture builds, instrumentation APK compilation, lint and a release-configuration build. Its emulator job runs Android instrumentation on x86_64 images at API levels **24, 29, 31, 34 and 36**. API 34 also runs the fixture app's release, profileable-release and obfuscated-release instrumentation variants.
+
+The emulator matrix does not cover arm64 devices. Consult [GitHub Actions](https://github.com/HereLiesAz/rifling/actions) for the actual status of the latest run. A queued or in-progress run is not a pass. The exact test suite and current gaps are tracked in [tasks/todo.md](../tasks/todo.md).
+
+## Root and feature requirements
+
+| Feature | Root requirement | Target/build requirement | Validation caveat |
 |---|---|---|---|
-| 7.0 (API 24) to 16 (API 36) | Declared supported by minSdk/targetSdk; no arm64 emulator exists on CI runners | Declared supported by minSdk/targetSdk | **Runs automatically on every push and pull request (API 24, 29, 31, 34, 36 x x86_64), since D7 (2026-12-28).** arm64 is not covered by CI at all. |
+| Native app screens and local process-session UI | No | Android API 24+ | Device behavior can differ by Android release and OEM. |
+| Process sampling | No general root requirement | Installed target; process visibility is platform-dependent | A sample reports observation or unavailability, not proof of app use. |
+| Accessibility event metadata | No root; user must enable Rifling's accessibility service and opt in | Debbugable target; event types only | No text, view hierarchy, input contents or screenshots are collected. Physical behavior still needs device checks. |
+| Cooperating-app trace producer | No root | Producer must run inside a debuggable host app | Explicit source instrumentation only; no automatic hooks. |
+| Imported trace/profile/APK analysis | No general root requirement for supplied files | Supported bounded formats | Imports are operator-supplied and not independently authenticated. |
+| Installed base/split APK acquisition | Root for the installed-app acquisition path | Selected installed package | Package identity is not a signature or provenance proof. |
+| Target logcat | Yes | Opt-in, target process IDs | Best-effort redaction and polling can omit lines. |
+| Frida server and call capture | Yes | Pinned assets support arm64 and x86_64; call capture is opt-in | Real injector/server behavior requires physical-device validation. |
+| Live Simpleperf | Yes | Explicit one-recording opt-in; selected app's main process; verified `/system/bin/simpleperf` | Capture is bounded to 10 seconds. The root-shell path and real output still require rooted-device validation. |
+| Perfetto | No live collector in Rifling | Import an operator-produced SQL stack export | Raw Perfetto traces and live collection are not implemented. |
+| Local LFM3 inference | No root | Signed model asset; sufficient RAM; arm64-v8a or x86_64 | Model load, speed, accuracy and thermal behavior require device benchmarks. |
+| Local MCP diagnostics | No root | Bridge running; loopback peer; paired bearer token; stopped exported/checkpointed report | Read-only and loopback-only. |
 
-## What each target build type can provide
+A target's build kind is detected from Android's public debuggable flag and, on API 31+, `ApplicationInfo.isProfileableByShell()`. On older versions, profileability is unknown rather than assumed false.
 
-Rifling reports this per session as `capabilities` in the export (see `DiagnosticCapabilities`). Summary:
+## Evidence limitations
 
-| Evidence path | Debuggable build | Profileable release | Ordinary release | Unknown build type |
-|---|---|---|---|---|
-| Process-name sampling | Yes | Yes | Yes | Yes |
-| Accessibility UI metadata (opt-in, needs the accessibility service) | Yes | No | No | Unknown |
-| Cooperating-app trace import (the producer refuses to run in a non-debuggable app) | Yes | No | No | Unknown |
-| Imported Simpleperf / Perfetto profile (operator-supplied) | Yes | Yes | Yes | Yes |
-| Static analysis of a supplied APK | Yes | Yes | Yes | Yes |
-| Target logcat (opt-in, root) | Yes | Yes | Yes | Yes |
-| Live Simpleperf / Perfetto capture | Not implemented | Not implemented | Not implemented | Not implemented |
-| Frida server (pinned 17.31.1) | Root and arm64 or x86_64 only; started by the bridge, not used by call capture | same | same | same |
-| Call capture (opt-in, root, pinned frida-inject, on the device) | Root and arm64 or x86_64; not run on a device | same | same | same |
+- Process observations indicate that a process was visible to the query. They do not prove foreground use, user interaction, successful task completion or that no short-lived process was missed.
+- UI event metadata stores event type and elapsed time only. Delivery latency means temporal proximity is not causation.
+- Trace documents are self-reported by a cooperating app. Their package name, clock origin, correlation identifiers and artifact digest are claims, not authentication.
+- Version-5 value digests are short, unsalted and potentially guessable for low-entropy values. Enable them only for values that are acceptable to expose as digests.
+- Folded-profile weights and Perfetto sample counts are profiler-specific quantities; they are not method invocation counts or guaranteed durations.
+- Logcat and call-capture text is redacted on a best-effort basis. Review sensitive output before sharing.
+- A supplied mapping can be checked for plausible overlap with an APK but cannot be proven to belong to it from names alone.
+- Split APK inventories preserve per-artifact identity and hashes. They do not prove that the supplied files came from a trusted store or the same signed release.
+- APK patching preserves the input and writes a separate output. A successful build and signature check do not prove that the patched app installs or behaves correctly.
+- The Frida asset digests are pinned to published release assets; they have not been independently cross-checked against a second publisher channel.
 
-A profileable release build is classified from the public `isProfileableByShell` flag (API 31+); on older Android versions it is reported as unknown, not false.
+## Physical-device validation still required
 
-## What an ordinary release build cannot provide
-
-An ordinary (non-debuggable, non-profileable) release build is analysed from the outside only:
-
-| Not available | Why | What remains |
-|---|---|---|
-| UI event metadata | Needs an authorised debuggable target | Process-name samples |
-| Cooperating-app traces | The producer refuses a non-debuggable app | Importing a profile or static analysis of the APK |
-| Live Simpleperf or Perfetto capture | Not implemented for any build type; shell profiling needs a debuggable or profileable target | Import of an operator-produced folded or Perfetto SQL profile |
-| Method-level names in obfuscated code | The release is shrunk and renamed | An operator-supplied mapping (checked for plausible overlap, not proven) |
-| Anything that needs protection to be bypassed | Rifling attempts no hidden API or protection bypass | Declared manifest flags, DEX class and method names, native `DT_NEEDED` and imports, declared dependencies |
-
-## Known limitations
-
-- Imported traces, profiles and artifacts are operator-supplied and not independently authenticated.
-- Folded-profile weights are sample counts with no timestamps; they are not method call counts or durations.
-- Memory trend data is virtual size (VSZ), not resident or heap memory.
-- Process observations show a process name was present, not that the app was used or tested.
-- Free-form text is redacted on a best-effort basis before it is saved or exported; trace symbol names and static symbols are not rewritten.
-- Logcat is collected only when the operator opts in, with root, for the target's own processes; busy apps can lose lines between polls (rotation), the text is redacted best-effort, and the path has not been run on a device. It is a separate Rifling-collected source: cooperating-app trace documents do not accept or carry log-message text.
-- Obfuscated builds need an operator-supplied mapping; lookup is by name. The export's `mappingAssociation` reports how many of the APK's DEX class names appear in the mapping, which makes a mismatched mapping visible but does not prove the mapping belongs to that build.
-- A supplied APK is analysed on its own. The installed base and split APKs of the recorded package can be analysed together (root required): each keeps its own name, role, digest and inventory and the set has a combined digest. Operator-supplied split documents, cross-artifact comparison and per-artifact build fingerprints are not implemented. Package identity of a set is a claim that its APKs share one install directory and that the base matches the package name; it is not a signature check.
-- The Frida pin supports `arm64` and `x86_64` only. The pinned digests were computed from the official release assets and not cross-checked against an independent source.
+Use the [rooted-device verification checklist](device-verification.md). In particular, verify rooted shell behavior, Frida injection/call capture, live Simpleperf, service kill/recovery, real model installation/inference, APK patch install/launch, thermal/resource use, and behavior on arm64 hardware before treating those paths as production-certified.
