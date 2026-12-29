@@ -348,7 +348,7 @@ Patterns that cost time once. Review at session start.
 ## 2026-12-29: Diagnose the exact test and variant before changing production code
 - A Frida opcode test can still fail after two related tests are fixed: normalize every test's opcode names, including the ContentProvider boolean-return fixture. Keep the DEX reader API aligned with the fixture's DEX 039 header.
 - A profileability test runs against the debug target in the ordinary emulator suite as well as the profileable release target. Return without asserting for debug targets and API levels below 31; reserve the actual contract assertion for profileableRelease on API 34. Avoid treating expected variant skips as test failures.
-- ConveyField exposes no RequestFocus semantics action, but its labelled parent Box handles taps by calling the field's FocusRequester. Click the visible label/field to focus it, then use performTextInput so the real onValueChange path runs. A SetText semantics action can make the displayed semantics look populated without updating the controlled state in this test. Assert the submitted callback value.
+- ConveyField exposes no RequestFocus semantics action, but its labelled parent Box handles taps by calling the field's FocusRequester. Inject a real tap on the visible label/field with `performTouchInput { click() }` to focus it, then use `performTextInput` so the real onValueChange path runs. The parent handles pointer input but does not expose a semantics `OnClick` action, so `performClick()` is not the right driver. A SetText semantics action can make the displayed semantics look populated without updating the controlled state in this test. Assert the submitted callback value.
 - A centralized release workflow's target file must match the repository-ID registry source exactly. Do not restore legacy dispatch proxies or reintroduce WORKFLOWS_GATEWAY_URL when the controller uses the registered webhook and tracker architecture.
 
 
@@ -370,3 +370,7 @@ Patterns that cost time once. Review at session start.
 
 ## Compose interaction tests should use the component's real focus path (2026-12-29)
 - If a custom field has no RequestFocus semantics action, inspect its pointer/focus behavior before choosing an input strategy. ConveyField's parent tap handler requests focus; test it by clicking the labelled parent and then using `performTextInput`. The SetText semantics action was insufficient to update the controlled bookmark state even though the semantics node displayed the text.
+
+
+## Custom pointer-input focus targets need touch injection in Compose tests (2026-12-29)
+- A custom parent may handle taps with `pointerInput/detectTapGestures` without publishing a semantics `OnClick` action. Use `performTouchInput { click() }` to exercise that path, assert the child editor is focused, then type. Do not use `performClick()` unless the node exposes the semantics click action.
