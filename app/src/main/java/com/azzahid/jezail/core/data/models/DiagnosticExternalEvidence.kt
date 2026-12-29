@@ -154,6 +154,8 @@ object DiagnosticExternalEvidenceReader {
     private fun number(value: JsonObject, key: String, range: LongRange): Long {
         val item = value[key] as? JsonPrimitive ?: error("Missing $key number.")
         require(!item.isString) { "$key must be a number." }
-        return item.content.toLongOrNull()?.takeIf { it in range } ?: error("Invalid $key.")
+        val parsed = item.content.toLongOrNull() ?: throw IllegalArgumentException("Invalid $key.")
+        require(parsed in range) { "Invalid $key." }
+        return parsed
     }
 }
