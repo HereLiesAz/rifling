@@ -774,3 +774,8 @@ The first artifact proves all four APK variants and the native AAR build, and th
 
 ## Release hand-off configuration blocker (2026-12-29)
 - [ ] Restore the repository Actions variable `WORKFLOWS_GATEWAY_URL` required by `.github/workflows/android-github-release.yml`. The release hand-off runs [52415121587](https://github.com/HereLiesAz/rifling/actions/runs/52415121587), [52415135472](https://github.com/HereLiesAz/rifling/actions/runs/52415135472) and [52415205399](https://github.com/HereLiesAz/rifling/actions/runs/52415205399) failed before dispatch with `Repository variable WORKFLOWS_GATEWAY_URL is not configured`. This is repository configuration, not an application build failure; the correct endpoint cannot be inferred or safely invented. Re-run release hand-off after the variable is restored.
+
+
+## Current main CI queue (2026-12-29)
+- [ ] Android CI run [52415675976](https://github.com/HereLiesAz/rifling/actions/runs/52415675976) targets the current source test set at `4241fb89` and is pending. It includes the DEX class-byte range/digest/truncation tests, split Application hierarchy and multi-ABI tests, JSON/MCP class-byte provenance tests, R8 mapping verification, and the recorder bookmark semantics correction. Earlier run [52414688377](https://github.com/HereLiesAz/rifling/actions/runs/52414688377) remains in progress and is holding the queue; no result is claimed for the current run.
+- [x] Frida dependency override/lockfile verified by [Frida Trace Build 52415548371](https://github.com/HereLiesAz/rifling/actions/runs/52415548371); clean install and agent compilation succeeded.
