@@ -894,7 +894,7 @@ The implementation now includes the local LFM3 MCP adapter, audit/redaction/arch
 - [x] Restore the Android release workflow to the exact centralized tracker source recorded in the repository-ID registry. Remove the stale copied proxy that required the retired `WORKFLOWS_GATEWAY_URL` variable.
 - [x] Normalize the ContentProvider lifecycle test's opcode names, matching the Activity and inherited-hook tests and production validation.
 - [x] Keep the profileability assertion out of the ordinary debug instrumentation target and API levels below 31; retain the actual assertion when CI installs `profileableRelease` on API 34.
-- [x] Assert the bookmark field accepted the entered label before submitting it, using the field's SetText semantics action.
+- [x] Superseded: SetText semantics changed the displayed text but did not update the controlled bookmark value. The current regression test now drives the actual pointer-input focus path and types through the editor.
 - [ ] Verify the latest main Android CI run across JVM tests, all five emulator API levels, lint and release-configuration builds. Do not mark CI complete until GitHub reports success.
 - [ ] Re-check the producer-generated trace-v5 import and foreground-service lifecycle tests in that same run.
 
@@ -904,7 +904,7 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 ## R8 mapping verifier correction (2026-12-29)
 - [x] Fix `verifyObfuscatedReleaseMapping` to tolerate R8 mapping-v2 metadata comments between a class header and its member entries. The prior parser stopped at the first `#` metadata line, falsely reporting the retained `sumOfSquares` method as missing.
 - [x] Verify the corrected verifier through the successful `build-test` job in Android CI run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715). That job completed the full Gradle command, including JVM tests, fixture variants and `:fixture-app:verifyObfuscatedReleaseMapping`.
-- [ ] Complete a fully green Android CI run. The same run's five emulator lanes failed only the bookmark semantics test selector; the next selector correction is queued in run [52504784344](https://github.com/HereLiesAz/rifling/actions/runs/52504784344).
+- [ ] Complete a fully green Android CI run. Run [52504784344](https://github.com/HereLiesAz/rifling/actions/runs/52504784344) confirmed the field text could appear while the controlled callback remained empty. The next run [52506599974](https://github.com/HereLiesAz/rifling/actions/runs/52506599974) uses a real touch on the labelled parent, asserts focus, and types with `performTextInput`.
 
 
 ## Central release tracker correction (2026-12-29)
@@ -915,7 +915,7 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 
 ## Android instrumentation failure diagnosis (2026-12-29)
 - [x] Inspect all five emulator report artifacts from Android CI run [52448211380](https://github.com/HereLiesAz/rifling/actions/runs/52448211380). Every API lane failed the same single test: `ScreensTest.recordingBookmarkFieldSubmitsTheLabelAndClearsAfterward`, where the bookmark callback received an empty label. The JVM report artifact had no failures.
-- [ ] Re-run Android CI after targeting the bookmark field by its merged label semantics node rather than the first unmerged `hasSetTextAction()` match. Keep the behavioral assertion that the callback receives the exact entered label.
+- [x] Superseded by the labelled-editor selector and real input-path corrections below. The merged label parent itself does not expose the editor's `SetText` action.
 - [ ] Re-check all five emulator lanes, the R8 mapping task, fixture builds and full JVM tests. Do not treat the earlier cancelled build-test job as a build failure; it was cancelled after the fail-fast emulator failure and its follow-up artifact upload then had no files.
 
 
@@ -929,12 +929,12 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 - [x] Fix the central controller's tracker generator so target workflows preserve their trigger contract but contain only an inert `hand-off` job with no proxy marker, OIDC permission, gateway call or polling. Controller regression run [52503722940](https://github.com/HereLiesAz/workflows/actions/runs/52503722940) passed, including the release-centralization regression.
 - [x] Trigger the documented target repository re-sync. Controller sync [52504017803](https://github.com/HereLiesAz/workflows/actions/runs/52504017803) completed successfully and wrote target commit `46097360f3aa89c0cbd875e14e6d1154ef476544`. The current managed workflow was re-read and confirmed to contain only the inert hand-off job, with no `WORKFLOWS_GATEWAY_URL` or proxy marker.
 - [x] Verify the post-correction central release run [52504159692](https://github.com/HereLiesAz/workflows/actions/runs/52504159692) reaches a terminal result and is reflected in target commit `46097360f3aa89c0cbd875e14e6d1154ef476544` status and Check Run. The central build/release and APK smoke test both passed.
-- [ ] Verify the bookmark semantics correction and all existing recorder/Gadget regressions in the current Android CI run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715).
+- [x] Inspect the first bookmark semantics correction in Android CI run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715). JVM tests, R8 verifier, fixture builds and build-test passed; all emulator lanes exposed the same incorrect SetText test interaction.
 
 
 ## Bookmark semantics test follow-up (2026-12-29)
 - [x] Inspect API 36 report from run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715): the merged label parent does not expose `SetText`; the failed action was in the test selector, not the production bookmark callback.
-- [ ] Re-run Android CI after selecting the unmerged `SetText` child through its visible label sibling. Confirm the callback receives `opened checkout` across all five emulator APIs, then inspect any remaining failures and the R8/build/lint jobs.
+- [x] Superseded: the sibling selector found the intended editor, but SetText still did not update the controlled bookmark state. The current test now uses touch injection and real text input.
 
 - [x] Verify that a later controller re-sync recognizes the generated tracker and preserves the original registry source hash. Sync [52505914333](https://github.com/HereLiesAz/workflows/actions/runs/52505914333) succeeded; registry source SHA-256 remained `28da03bee80979b975e8dd8f5d9d278de59957a9b31e665638038b1bd48f426d` and the target tracker was regenerated without the temporary comment or gateway proxy.
 - [ ] Verify the follow-up central release run [52506077496](https://github.com/HereLiesAz/workflows/actions/runs/52506077496) reaches a terminal outcome on the re-sync-triggering commit.
@@ -942,6 +942,6 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 
 ## Bookmark callback test interaction correction (2026-12-29)
 - [x] API 29/31 reports after the sibling selector showed the visible text changed but the controlled bookmark callback remained empty. The SetText semantics action did not exercise the component's real controlled-value path.
-- [ ] Re-run CI using the field's actual focus path: click the labelled parent (which calls FocusRequester) and type with `performTextInput`; keep the callback assertion and verify all five API levels.
+- [x] Superseded: the labelled parent handles pointer input without exposing a semantics OnClick action, so the test must use `performTouchInput { click() }`, not `performClick()`.
 
-- [ ] Use real touch injection for ConveyField's pointer-input focus target (`performTouchInput { click() }`), assert focus, then type through `performTextInput`; verify the production bookmark callback on all emulator APIs in the next CI run.
+- [ ] Verify real touch injection for ConveyField's pointer-input focus target in Android CI run [52506599974](https://github.com/HereLiesAz/rifling/actions/runs/52506599974): `performTouchInput { click() }`, assert focus, then type through `performTextInput`; verify the production bookmark callback on all five emulator APIs.
