@@ -295,3 +295,5 @@ Patterns that cost time once. Review at session start.
 ## Repository workflow policy
 
 - Keep the repository's single local Android CI workflow as the entry point for project checks. Add a new build verification as a job/step in that workflow instead of creating a second local workflow; update its path filters and workflow documentation together.
+
+- On Android 12+, keep the app's real Activity resumed during a foreground-service instrumentation test. Running only from an instrumentation context may not satisfy the platform's foreground-service start exemption; still assert the real notification and service state.
