@@ -299,3 +299,7 @@ Patterns that cost time once. Review at session start.
 - On Android 12+, keep the app's real Activity resumed during a foreground-service instrumentation test. Running only from an instrumentation context may not satisfy the platform's foreground-service start exemption; still assert the real notification and service state.
 
 - Kotlin resolves ByteArrayOutputStream.toString against the Charset overload in this toolchain. Do not pass Charsets.UTF_8.name() (a String); decode explicitly with String(bytes, Charsets.UTF_8). Apply the same rule in app and fixture instrumentation tests.
+
+
+## Emulator-runner script input
+- The configured ReactiveCircus emulator runner executes its `script` input through `sh -c`. A multiline conditional block was observed to arrive as only the opening `if` line, leaving the shell with an unterminated conditional after the Gradle command. Keep conditional emulator-runner scripts on one physical line (or move the logic into a checked-in script file) and verify the full command in the job log.
