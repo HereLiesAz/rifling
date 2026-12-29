@@ -283,3 +283,15 @@ Patterns that cost time once. Review at session start.
 
 ## R8 obfuscation fixtures
 - An unreferenced class is eligible for shrinking as well as obfuscation. A missing class in `mapping.txt` does not prove the obfuscator failed; it may have removed the class entirely. Use a narrowly scoped `-keep,allowobfuscation` rule to preserve the fixture type and members while still requiring renamed output, then assert both the class and method mappings exist in CI.
+
+
+## End-to-end recorder service and trace-v5 tests
+
+- A lifecycle state-machine unit test is not a foreground-service integration test. Exercise the production DiagnosticRecorder.start path, let Android promote the real service, wait for actual sampler output, stop through the recorder, and verify the final AtomicFile checkpoint and service teardown.
+- Android 13+ instrumentation installs may have notifications denied by default. A foreground-service test must grant POST_NOTIFICATIONS through UiAutomation when that permission exists, then still assert that the production notification-availability gate is respected.
+- Do not hand-author a JSON document and call it a producer integration test. Generate the schema-v5 bytes through the shipped PassiveTrace implementation, assert raw values are absent, import those bytes through the real stopped-session DiagnosticRecorder.importTrace path, and verify the checkpoint retains the parsed correlation/digest fields.
+- Fixture-app instrumentation is shared across debug, release, profileable and obfuscated variants. Gate producer execution to the debuggable variant; keep variant-classification tests independent so release instrumentation does not try to start the debug-only producer.
+
+## Repository workflow policy
+
+- Keep the repository's single local Android CI workflow as the entry point for project checks. Add a new build verification as a job/step in that workflow instead of creating a second local workflow; update its path filters and workflow documentation together.
