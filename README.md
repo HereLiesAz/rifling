@@ -2,7 +2,7 @@
 
 **An Android security-testing and diagnostic toolkit.**
 
-Rifling is a native Android pentesting suite for dissecting the calls and processes of devices and apps. It combines a local device bridge, an embedded browser interface, Android device-management tools, diagnostic recording, APK analysis and patching, Frida integration, and a bounded on-device assistant. [Based on zahidaz's Jezail](https://github.com/zahidaz/jezail) (a 19th-century long-barreled rifle from Afghanistan).
+Rifling is a native Android pentesting suite for dissecting the calls and processes of devices and apps. It combines a local device bridge, an embedded browser interface, Android device-management tools, diagnostic recording, APK analysis and patching, Frida integration, and a bounded on-device assistant. [Based on zahidaz's Jezail](https://github.com/zahidaz/jezail) ("Jezail" is a 19th-century long-barreled rifle from Afghanistan, so now you get my wordplay).
 
 [![License](https://img.shields.io/github/license/HereLiesAz/rifling)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
