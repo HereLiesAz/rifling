@@ -77,6 +77,21 @@ object RecordImports {
             "A JSON file of expectations the recording is checked against. The results appear under What was captured.",
             listOf("application/json", "text/plain", "application/octet-stream"),
         ),
+        Spec(
+            ImportKind.ALLOCATION_EVIDENCE, GROUP_RUNTIME, "Allocation evidence",
+            "A normalized rifling-allocation-1 JSON report with class allocation counts and bytes. Raw addresses and heap contents are not accepted.",
+            listOf("application/json", "text/plain"),
+        ),
+        Spec(
+            ImportKind.CONTENTION_EVIDENCE, GROUP_RUNTIME, "Lock contention evidence",
+            "A normalized rifling-contention-1 JSON report with lock class, thread labels and wait duration.",
+            listOf("application/json", "text/plain"),
+        ),
+        Spec(
+            ImportKind.ANR_EVIDENCE, GROUP_RUNTIME, "ANR evidence",
+            "A normalized rifling-anr-1 JSON report with reason, main thread and a bounded stack.",
+            listOf("application/json", "text/plain"),
+        ),
     )
 
     fun spec(kind: ImportKind): Spec = specs.first { it.kind == kind }
@@ -102,6 +117,12 @@ object RecordImports {
                 "Needs root to copy the installed APKs. Grant root, then try again."
             kind == ImportKind.TRACE && session.traceReport != null ->
                 "A trace cannot be replaced. Discard the recording to start over."
+            kind == ImportKind.ALLOCATION_EVIDENCE && session.allocationEvidence != null ->
+                "Allocation evidence cannot be replaced. Discard the recording to start over."
+            kind == ImportKind.CONTENTION_EVIDENCE && session.contentionEvidence != null ->
+                "Contention evidence cannot be replaced. Discard the recording to start over."
+            kind == ImportKind.ANR_EVIDENCE && session.anrEvidence != null ->
+                "ANR evidence cannot be replaced. Discard the recording to start over."
             ctx.importing && ctx.importKind != kind -> "Wait for the current import to finish."
             else -> null
         }
@@ -137,6 +158,15 @@ object RecordImports {
         }
         ImportKind.TRACE -> session.traceReport?.let { "${RecordFormat.count(it.events.size, "event")} · cannot be replaced" }
         ImportKind.SCENARIO -> session.scenario?.let { "Scenario ${it.id} · ${RecordFormat.count(it.assertions.size, "expectation")}" }
+        ImportKind.ALLOCATION_EVIDENCE -> session.allocationEvidence?.let {
+            "${RecordFormat.count(it.entries.size, "class record")} · ${it.source}"
+        }
+        ImportKind.CONTENTION_EVIDENCE -> session.contentionEvidence?.let {
+            "${RecordFormat.count(it.entries.size, "contention event")} · ${it.source}"
+        }
+        ImportKind.ANR_EVIDENCE -> session.anrEvidence?.let {
+            "${RecordFormat.count(it.stack.size, "stack frame")} · ${it.source}"
+        }
     }
 
     /** The row for [kind]: its status from what is attached, what is running and what failed last. */
@@ -191,6 +221,8 @@ object RecordImportErrors {
             "That is not a rifling-scenario-1 JSON document (up to 64 KiB)."
         ImportKind.INSTALLED_APK_SET ->
             "The installed APKs could not be copied and read. Root is needed to copy them."
+        ImportKind.ALLOCATION_EVIDENCE, ImportKind.CONTENTION_EVIDENCE, ImportKind.ANR_EVIDENCE ->
+            "That is not a bounded rifling-* evidence JSON document for the recorded package (up to 1 MiB)."
     }
 
     /** [detail] on one line, cut to a readable length and ended with a full stop; null when there is none worth showing. */
