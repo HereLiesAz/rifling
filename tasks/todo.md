@@ -755,3 +755,14 @@ The failed run 52392469317 exposed two restore assertions because the orchestrat
 ### Results review
 
 Run 52413267623's unit/build job passed, but emulator instrumentation failed on API 24 and API 29. The downloaded XML reports two failures: the stale empty-store callback assertion and bookmark text input against a node without `RequestFocus`. The first was already corrected in the restore integration test; the second is fixed in commit `e45900685df11d47ba9b028bab75281b78b4f75e`. The corrected run is pending; no pass is claimed.
+
+
+## R8 fixture ground-truth follow-up (2026-12-29)
+- [x] Inspect the first real `obfuscatedRelease` artifact from Android CI run [52413267623](https://github.com/HereLiesAz/rifling/actions/runs/52413267623). The APK and mapping were produced, but `ObfuscationTarget` was absent from `mapping.txt`: R8 had removed the unreferenced class instead of renaming it. The previous null placeholders were therefore not yet safe to populate.
+- [x] Add a narrowly scoped `-keep,allowobfuscation` rule so R8 retains the fixture class and method while remaining free to rename them; add `:fixture-app:verifyObfuscatedReleaseMapping` to fail if either mapping is missing or unchanged.
+- [ ] Populate `fixture-app/expected.json` with the real mapping-file digest and obfuscated names from the corrected CI artifact, then add the independent retrace regression against those fixed expectations.
+- [ ] Verify the new R8 mapping task and Android CI run on main.
+
+### Results review
+
+The first artifact proves all four APK variants and the native AAR build, and the fixture JVM report was generated. It also exposed a flaw in the fixture itself: R8 tree-shook the supposedly obfuscated class. The new keep-but-allow-obfuscation rule and explicit mapping verification address the root cause. No R8 mapping values have been invented; the corrected artifact is required before filling the contract.
