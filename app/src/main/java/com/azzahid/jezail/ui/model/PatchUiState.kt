@@ -44,6 +44,16 @@ data class ResourceValueUi(val packageName: String, val type: String, val name: 
     val key: String get() = "$packageName:$type/$name [$qualifiers]"
 }
 
+/** Non-secret, operator-selected Frida Gadget settings. Secrets are deliberately not persisted in UI state. */
+data class GadgetSettingsUi(
+    val address: String = "127.0.0.1",
+    val port: String = "27042",
+    val onPortConflict: String = "fail",
+    val onLoad: String = "wait",
+    val teardown: String = "minimal",
+    val runtime: String = "default",
+)
+
 /** What a successful build produced. Hashes are for reproducing and auditing, so they are shown in full, in monospace. */
 data class PatchResultUi(
     val changes: Int,
