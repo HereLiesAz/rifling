@@ -34,7 +34,7 @@ Remote chat has no device tools, shell, MCP dispatch or patch execution. Agent m
 
 Agent mode uses a role-aware multi-turn LFM3 conversation and a bounded tool loop. Kotlin owns the allowlist, argument validation, package checks, dispatch, cancellation, step/output/time budgets and audit events. Tool results are produced by real Kotlin handlers and returned with the tool role; the model cannot invent a successful result.
 
-The current allowlist is documented in [Agent architecture](agent.md). It includes read-only package and report inspection, patch-catalog search, recording status, and approval proposals for narrowly scoped workflows. Device-changing work is not executed merely because the model requests it. The existing one-shot, expiring, fingerprint-bound approval mechanism is required before an approved action proceeds.
+The current allowlist is documented in [Agent architecture](agent.md). It includes read-only package inspection, report summary, archive listing, bounded report pagination/search, patch-catalog search and recording status, plus approval proposals for narrowly scoped workflows. Device-changing work is not executed merely because the model requests it. The existing one-shot, expiring, fingerprint-bound approval mechanism is required before an approved action proceeds.
 
 The agent has no general-purpose shell, arbitrary root command, unrestricted filesystem access, unrestricted network client, APK installation, silent patching or direct destructive action. An approved Patch workspace handoff selects and copies an eligible installed debuggable APK into private scratch storage and opens the native editor; the operator still configures and builds the patch.
 
