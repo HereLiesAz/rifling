@@ -18,7 +18,12 @@ internal class DiagnosticCaptureLifecycle(private val scope: CoroutineScope) {
     private var logcat: LogcatCollector? = null
 
     fun begin(logcatCollector: LogcatCollector?, capture: FridaCapture?) {
-        stopAll()
+        stopSimpleperf()
+        logcat = null
+        val previous = takeCapture()
+        if (previous != null && previous !== capture) {
+            scope.launch(Dispatchers.IO) { runCatching { previous.stop() } }
+        }
         logcat = logcatCollector
         fridaCapture = capture
     }
