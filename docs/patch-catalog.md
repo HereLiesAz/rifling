@@ -355,3 +355,16 @@ Version name/code and supported SDK metadata are represented by existing patch o
 Android version; show touches; show app info notification; Logcat viewer; show memory info; perform Garbage Collection; make test only.
 
 App-local diagnostic overlays and test-only manifest settings are candidates. Falsifying platform version or concealing diagnostics is not a goal. Garbage collection is advisory and does not guarantee memory reclamation.
+
+
+## Pre-build dependency and conflict resolution
+
+Every imported or generated patch set now runs a semantic preflight before build.
+It rejects duplicate writes to the same manifest attribute, repeated
+permission/metadata/component/alias targets, repeated intent-filter targets,
+filters attached to an alias removed by the same set, and filters that appear
+before the alias they depend on. Errors identify the exact target and the
+required ordering. This complements, rather than replaces, the patcher's
+source-hash, target-existence, hierarchy, resource and DEX validation. The
+resolver never guesses missing APK facts or silently rewrites the operator's
+patch set.
