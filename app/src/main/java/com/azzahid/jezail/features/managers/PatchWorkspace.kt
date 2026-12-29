@@ -49,6 +49,7 @@ internal object PatchWorkspace {
                 gadget.abis.sorted().forEach { abi ->
                     add("Frida Gadget ${abi} release archive SHA-256: ${FridaGadgetAssets.assetFor(abi).sha256}.")
                 }
+                add("Gadget configuration: address=${gadget.settings.address}, port=${gadget.settings.port}, on_port_conflict=${gadget.settings.onPortConflict}, on_load=${gadget.settings.onLoad}, teardown=${gadget.settings.teardown}, runtime=${gadget.settings.runtime}.")
                 add("Gadget configuration is libgadget.config.so using the documented listen mode.")
             }
         )
