@@ -488,8 +488,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
         _exportError.value = null
         _importFailed.value = false
         _importFailure.value = null
-        _message.value = if (request.captureSimpleperf && simpleperfAvailable != true) {
-            "Live Simpleperf is unavailable: root or /system/bin/simpleperf is not available."
+        _message.value = if (request.captureSimpleperf) {
+            RecorderRules.simpleperfRefusal(simpleperfAvailable)?.message.orEmpty()
         } else ""
         var simpleperfAttempted = false
         var simpleperfAttachPolls = 0
