@@ -68,8 +68,14 @@ tasks.register("verifyObfuscatedReleaseMapping") {
         val obfuscatedClass = classLine.substringAfter(" -> ").removeSuffix(":").trim()
         check(obfuscatedClass != originalClass) { "R8 did not obfuscate $originalClass" }
         val classIndex = lines.indexOf(classLine)
-        val memberLines = lines.drop(classIndex + 1).takeWhile { it.startsWith("    ") }
-        val methodLine = memberLines.firstOrNull { it.contains("sumOfSquares(") && " -> " in it }
+        // R8 mapping v2 inserts metadata comments (for example sourceFile) between the class header and members.
+        // Keep scanning through those comments, but stop at the next top-level class entry.
+        val classBlock = lines.drop(classIndex + 1).takeWhile { line ->
+            line.isBlank() || line.startsWith(" ") || line.startsWith("#")
+        }
+        val methodLine = classBlock.firstOrNull {
+            it.startsWith("    ") && it.contains("sumOfSquares(") && " -> " in it
+        }
             ?: error("R8 mapping is missing ObfuscationTarget.sumOfSquares")
         val obfuscatedMethod = methodLine.substringAfterLast(" -> ").trim()
         check(obfuscatedMethod != "sumOfSquares") { "R8 did not obfuscate ObfuscationTarget.sumOfSquares" }
