@@ -77,8 +77,20 @@ class RecorderCheckpointRestoreIntegrationTest {
             assertEquals(RecorderPhase.RESTORE_FAILED, lifecycle.phase)
             assertFalse(applied)
             assertEquals("{broken", file.readText())
-            assertTrue(lifecycle.beginRestore())
-            lifecycle.failRestore()
+
+            // Repair the same AtomicFile-backed store and retry through the production orchestration.
+            val active = DiagnosticCheckpoint(session = DiagnosticSession("example.app", 456L), exported = false)
+            store.write(active)
+            var recovered: DiagnosticCheckpoint? = null
+            val retry = RecorderCheckpointRestore.restore(
+                lifecycle = lifecycle,
+                read = { DiagnosticCheckpointStore(file).read() },
+                apply = { recovered = it },
+            )
+            assertEquals(CheckpointRestoreOutcome.RESTORED, retry)
+            assertEquals(RecorderPhase.STOPPED, lifecycle.phase)
+            assertTrue(recovered!!.session.interrupted)
+            assertTrue(recovered!!.session.stopped)
         }
     }
 
