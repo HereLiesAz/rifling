@@ -4,7 +4,7 @@ package com.azzahid.jezail.core.services
  * The kinds of evidence that can be added to a stopped recording. Each import names its kind, so a failure can say which source it
  * was and the screen can show it on that source's row. Plain values, so they are usable without Android.
  */
-enum class ImportKind { BUILD_APK, MAPPING, COMPARISON_APK, INSTALLED_APK_SET, CPU_PROFILE, TRACE, SCENARIO }
+enum class ImportKind { BUILD_APK, MAPPING, COMPARISON_APK, INSTALLED_APK_SET, CPU_PROFILE, TRACE, SCENARIO, ALLOCATION_EVIDENCE, CONTENTION_EVIDENCE, ANR_EVIDENCE }
 
 /**
  * Why the last import failed: which kind, and the reader's own message when it gave one (`null` when the exception had none). The text
