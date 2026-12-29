@@ -26,4 +26,6 @@ data class SettingsUiState(
     val auditRetentionCount: Int = com.azzahid.jezail.core.data.Preferences.DEFAULT_AUDIT_RETENTION,
     /** Operator-supplied newline-separated redaction patterns. */
     val redactionPatterns: String = "",
+    val redactTraceSymbols: Boolean = false,
+    val redactStaticMappingSymbols: Boolean = false,
 )
