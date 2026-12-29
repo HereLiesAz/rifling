@@ -100,11 +100,11 @@ class AuditLogTest {
         val log = AuditLog(file, clock = { 42L }, maxEntries = 3)
         repeat(5) { log.record("event", "success", mapOf("n" to it.toString())) }
         assertEquals(3, log.entries(100).size)
-        assertTrue(log.entries().first().contains("\\\"n\\\":\\\"2\\\""))
+        assertTrue(log.entries().first().contains("\"n\":\"2\""))
         val exported = log.export(2)
         assertEquals(2, exported.lineSequence().count { it.isNotBlank() })
-        assertTrue(exported.contains("\\\"n\\\":\\\"4\\\""))
-        assertFalse(exported.contains("\\\"n\\\":\\\"1\\\""))
+        assertTrue(exported.contains("\"n\":\"4\""))
+        assertFalse(exported.contains("\"n\":\"1\""))
     }
 
     @Test
