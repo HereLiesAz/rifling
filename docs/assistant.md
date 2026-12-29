@@ -10,7 +10,7 @@ This is a candidate for device benchmarking, not a claim that inference quality,
 
 ## Model acquisition and storage
 
-The in-app catalog queries the Azphalt Repository API using Rifling's host application identity and the model asset package kinds. It filters for the selected LFM3 abliterated family and follows repository pagination. The app does not require launching an external Azphalt Store activity to browse or select the local model asset.
+The in-app catalog queries the Azphalt Repository API using Rifling's host application identity and the model asset package kinds. It queries both asset and llm package kinds, filters for the selected LFM3 abliterated family, and follows repository pagination. Asset packages provide local weights for agent mode; signed llm packages may describe the separate remote text-chat endpoint below. The app does not require launching an external Azphalt Store activity to browse or select the local model asset.
 
 The selected package is downloaded only after an explicit user action. Rifling verifies the repository-published file digest, then independently validates the signed AZP archive, pinned Ed25519 signer, manifest, compatibility, model identity, license metadata and declared asset details. The model asset must identify a remote HTTPS model file and provide a SHA-256 digest and byte size. The GGUF header is checked before installation.
 
