@@ -22,7 +22,7 @@ internal class DiagnosticCaptureLifecycle(private val scope: CoroutineScope) {
         stopSimpleperf()
         logcat = null
         val previous = takeCapture()
-        if (previous != null && previous !== capture) stopCapture(previous)
+        if (previous != null) stopCapture(previous)
         logcat = logcatCollector
         fridaCapture = capture
     }
