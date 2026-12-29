@@ -859,7 +859,10 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 - [x] Keep Gadget listeners loopback-only; reject non-loopback addresses.
 - [x] Candidate discovery already covers the six supported Application/Activity/ContentProvider lifecycle hooks and inherited app classes.
 - [x] Add regression coverage for ContentProvider return-register preservation, multiple hooks on one class, and inherited lifecycle hooks spanning multiple DEX files. Correct opcode normalization and DEX-version decoding in these assertions.
-- [ ] Add regression coverage for ABI packaging, Gadget configuration and provenance; verify all Gadget coverage in CI.
+- [x] ABI packaging regression: APK patch fixtures now retain both supported runtime ABIs and assert 16 KiB alignment for each stored native library.
+- [x] Gadget configuration regression: exercise all four explicitly supported ABI directories, full optional-setting serialization, deterministic config bytes, replacement of an existing config and staging-file cleanup.
+- [x] Provenance regression: assert signed output records input/output hashes, per-patch before/after hashes, signer certificate fingerprint, signature verification status and an injected timestamp.
+- [ ] Verify all Gadget, ABI packaging and provenance regression tests in GitHub CI.
 - [ ] Device-check all supported lifecycle hooks, controller attachment, single-load behavior and install/signature/alignment on real apps.
 
 ### 6. Diagnostic evidence and analysis
@@ -877,3 +880,11 @@ The implementation now includes the local LFM3 MCP adapter, audit/redaction/arch
 
 - [x] Repair the three failing `FridaLifecycleInjectorTest` cases: opcode assertions now use the same canonical normalization as the production injector, and the ContentProvider fixture is decoded using the DEX 039/API-28 version it actually assembles.
 - [ ] Confirm the repaired JVM suite and Android emulator matrix in GitHub Actions. No CI pass is claimed until the run reports success.
+
+
+### Patch workspace and Gadget regression coverage (2026-12-29)
+
+- [x] Extend the APK fixture to include both supported packaged ABIs and assert 16 KiB alignment for both native libraries after patching.
+- [x] Verify Gadget configuration is emitted identically to all four explicitly supported ABI directories, including every optional documented setting; verify replacement leaves no temporary or backup files.
+- [x] Verify signed provenance serialization includes artifact hashes, patch before/after hashes, signer fingerprint, signature verification and deterministic test timestamp.
+- [ ] Confirm the expanded regression suite in GitHub Actions. No local tests were run and no CI pass is claimed.
