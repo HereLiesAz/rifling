@@ -48,7 +48,7 @@ class SamplingLoopTest {
         val env = Fake(activeFor = 100)
         var checks = 0
         val counting = object : SamplingEnvironment by env {
-            override fun active() = checks++ < 7 // loop head, after query, before pause: three per sample
+            override fun active() = checks++ < 9 // four checks per completed sample, then stop during the third query
         }
         val end = SamplingLoop("example.app", startedAt = 1000, env = counting).run()
         assertEquals(SamplingEnd.SESSION_ENDED, end)
