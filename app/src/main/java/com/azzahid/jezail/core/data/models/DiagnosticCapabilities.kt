@@ -4,7 +4,7 @@ import com.azzahid.jezail.features.managers.FridaPin
 
 /** Evidence paths Rifling can offer. Presence here describes the device and target, not that data was collected. */
 enum class DiagnosticBackend {
-    PROCESS_ACCOUNTING, UI_METADATA, COOPERATING_TRACE, PROFILE_IMPORT, STATIC_ANALYSIS, LIVE_PROFILING, LOGCAT, FRIDA_SERVER, PERFETTO_EXECUTABLE
+    PROCESS_ACCOUNTING, UI_METADATA, COOPERATING_TRACE, PROFILE_IMPORT, STATIC_ANALYSIS, LIVE_PROFILING, LOGCAT, PERFETTO_EXECUTABLE, FRIDA_SERVER
 }
 
 enum class Availability { AVAILABLE, UNSUPPORTED, UNKNOWN }
