@@ -1,21 +1,38 @@
-## User Interface (`jezail_ui`)
+# Embedded browser interface
 
-The Jezail UI is a separate Flutter web project embedded within the APK during the build process. It is compiled into static web assets served by Jezail’s internal HTTP server, providing a responsive and interactive browser-based interface.
+Rifling is a native Android application. Its primary screens are implemented in the Android app; the browser interface is a separately maintained Flutter web project whose compiled static assets are embedded into the APK and served by Rifling's local HTTP server.
 
-### Features
-- Flutter-based web UI compiled to static assets
-- Embedded in `assets/` folder of Jezail APK
-- Served locally via internal HTTP server (default port `8080`)
-- Interacts with Jezail REST API for dynamic control
-- Accessible from any device on the same network
+The embedded interface is an additional control surface, not a separate Android app and not an independently hosted service.
 
-### Development Workflow
-1. Clone [`jezail_ui`](https://github.com/zahidaz/jezail_ui)
-2. Build using `flutter build web --release`
-3. Copy output files into `app/src/main/assets/web/` (the build normally downloads the pinned web assets itself; do this only to test a local build of the web UI)
-4. Rebuild Jezail APK to embed updated UI
+## Access
 
-Access the UI by navigating to:  
-```
-http://<device-ip>:8080/
-```
+1. Open Rifling and start the bridge from the **Bridge** screen.
+2. For local access from a development computer, forward the bridge port:
+
+   ```bash
+   adb forward tcp:8080 tcp:8080
+   ```
+
+3. Complete PIN pairing at `http://localhost:8080/pair`.
+4. Open `http://localhost:8080/` for the browser interface.
+
+The default listener is loopback-only. LAN access must be explicitly enabled in the app; it uses HTTPS with a device-generated certificate. Verify the fingerprint displayed by Rifling before trusting that certificate. Protected API routes require a bearer token issued by pairing.
+
+## Embedded assets
+
+The app build downloads the pinned web-asset release from the external `jezail_ui` project. The current pin is declared in `app/build.gradle.kts` by `jezailUiVersion`, `jezailUiSha256`, and `jezailUiDownloadUrl`. Gradle verifies the downloaded archive before adding the generated assets to the app build.
+
+The source for the browser UI is maintained separately:
+
+- [jezail_ui source repository](https://github.com/zahidaz/jezail_ui)
+- [Rifling releases](https://github.com/HereLiesAz/rifling/releases)
+
+## Updating the embedded UI dependency
+
+1. Review the candidate `jezail_ui` release and its contents.
+2. Obtain the SHA-256 digest of the exact release asset from the downloaded bytes; do not copy a digest from a different archive or tag.
+3. Update the version, download URL and digest together in `app/build.gradle.kts`.
+4. Build and inspect the generated assets and verify the browser interface against the current REST API.
+5. Confirm the Android CI result before treating the update as complete.
+
+Do not manually copy arbitrary web output into the APK. The pinned release and checksum are the build's source of truth. The embedded web UI may lag native screens; consult the native feature documentation when a capability is not represented in the browser interface.
