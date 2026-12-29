@@ -80,6 +80,8 @@ a bridge token. It exposes `rifling_report_summary`,
 `get_exported_report_summary`, `list_archived_reports`,
 `read_report_page` and `search_report`.
 
+Stopped sessions are archived locally on stop as redacted, local-only entries; the MCP archive list and report loaders expose only entries explicitly exported by the operator. Export upgrades the same archive entry to exported without creating a duplicate. The native History tab can reopen either kind after the current session is cleared. Archive count, age and aggregate-byte quotas are enforced independently.
+
 The agent's page/search limit is at most eight rows and its complete tool
 result budget is 4 KiB. A result that exceeds the budget is rejected with a
 request to narrow the query; it is never silently truncated into malformed
