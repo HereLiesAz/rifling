@@ -11,5 +11,6 @@ import android.os.Bundle
 class FixtureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        check(ObfuscationTarget().sumOfSquares(3, 4) == 25)
     }
 }
