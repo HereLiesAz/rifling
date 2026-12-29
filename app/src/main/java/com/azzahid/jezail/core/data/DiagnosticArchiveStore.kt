@@ -78,15 +78,29 @@ class DiagnosticArchiveStore(
 
     /** Drop sessions older than [maxAgeMillis] (when set), then the oldest beyond [maxCount]. Returns the deleted ids. */
     @Synchronized
-    fun enforceRetention(maxCount: Int, maxAgeMillis: Long? = null): List<String> {
-        require(maxCount >= 0)
+    fun enforceRetention(
+        maxCount: Int,
+        maxAgeMillis: Long? = null,
+        maxTotalBytes: Long = MAX_TOTAL_BYTES,
+    ): List<String> {
+        require(maxCount >= 0 && maxTotalBytes >= 0)
         val now = clock()
         val newestFirst = list()
         val tooOld = newestFirst.filter { maxAgeMillis != null && now - it.savedAtEpochMillis > maxAgeMillis }
         val tooMany = newestFirst.drop(maxCount)
-        val doomed = (tooOld + tooMany).map { it.sessionId }.distinct()
-        doomed.forEach { delete(it) }
-        return doomed
+        val deleted = linkedSetOf<String>()
+        (tooOld + tooMany).map { it.sessionId }.distinct().forEach { if (delete(it)) deleted += it }
+        var total = list().sumOf { it.sizeBytes }
+        if (total > maxTotalBytes) {
+            for (entry in list().sortedBy { it.savedAtEpochMillis }) {
+                if (total <= maxTotalBytes) break
+                if (delete(entry.sessionId)) {
+                    deleted += entry.sessionId
+                    total -= entry.sizeBytes
+                }
+            }
+        }
+        return deleted.toList()
     }
 
     private fun readIndex(): List<ArchiveEntry> {
@@ -130,6 +144,7 @@ class DiagnosticArchiveStore(
 
     companion object {
         const val MAX_BYTES = 32L * 1024 * 1024
+        const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
         private val idPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
         /** Identifiers become file names, so only a canonical UUID is accepted. */
