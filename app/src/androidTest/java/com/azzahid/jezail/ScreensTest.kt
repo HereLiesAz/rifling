@@ -28,12 +28,14 @@ import com.azzahid.jezail.ui.model.PickedFile
 import com.azzahid.jezail.ui.model.RecordOptionsUi
 import com.azzahid.jezail.ui.model.RecordPhase
 import com.azzahid.jezail.ui.model.RecordUiState
+import com.azzahid.jezail.ui.model.HistoryEntryUi
 import com.azzahid.jezail.ui.screens.assistant.AssistantActions
 import com.azzahid.jezail.ui.screens.assistant.AssistantScreen
 import com.azzahid.jezail.ui.screens.patch.PatchActions
 import com.azzahid.jezail.ui.screens.patch.PatchScreen
 import com.azzahid.jezail.ui.screens.record.RecordActions
 import com.azzahid.jezail.ui.screens.record.RecordScreen
+import com.azzahid.jezail.ui.screens.record.RecordTab
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -132,6 +134,29 @@ class ScreensTest {
         scrollTo("Hide flame-graph outline")
         compose.onNodeWithText("Hide flame-graph outline").performClick()
         compose.onNodeWithText("Show flame-graph outline").assertExists()
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test fun historyBaselineControlsSelectAnArchivedSessionAndRestoreNewestDefault() {
+        val selected = mutableListOf<String?>()
+        val state = record(phase = RecordPhase.Exported).copy(
+            history = listOf(
+                HistoryEntryUi("baseline-id", "One", "today", "12 KiB", "abcdef123456", "com.example.one", isBaseline = true),
+                HistoryEntryUi("candidate-id", "Two", "yesterday", "9 KiB", "123456abcdef", "com.example.two"),
+            )
+        )
+        val actions = RecordActions(
+            onRefreshApps = {}, onSelectApp = {}, onToggleLogcat = {}, onToggleUiEvents = {},
+            onOpenAccessibilitySettings = {}, onRecord = {}, onStop = {}, onAddBookmark = {},
+            onImport = {}, onExport = {}, onDiscard = {}, onRetryRestore = {}, onDeleteArchived = {},
+            onSetComparisonBaseline = { selected += it },
+        )
+        show { RecordScreen(state, actions, initialTab = RecordTab.History) }
+        scrollTo("Use the newest instead")
+        compose.onNodeWithText("Use the newest instead").performClick()
+        scrollTo("Use as comparison baseline")
+        compose.onNodeWithText("Use as comparison baseline").performClick()
+        compose.runOnIdle { assertEquals(listOf(null, "candidate-id"), selected) }
         assertEquals(emptyList<String>(), violations)
     }
 
