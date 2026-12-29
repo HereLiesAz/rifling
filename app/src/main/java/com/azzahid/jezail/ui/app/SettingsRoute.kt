@@ -84,6 +84,10 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
             if (export.isBlank()) notice.done("The audit log is empty.")
             else copyAndNotify(context, notice, "Redacted audit log", export)
         },
+        onSaveAuditRetention = { count ->
+            if (vm.saveAuditRetention(count)) notice.done("Saved. The newest $count audit events will be kept.")
+            else notice.problem("Enter a whole number from 100 to 10000.")
+        },
     )
 
     PublishMessage(
