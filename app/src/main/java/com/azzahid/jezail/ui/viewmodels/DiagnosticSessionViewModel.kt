@@ -423,6 +423,8 @@ class DiagnosticSessionViewModel(application: Application, private val saved: Sa
 
     // ---- The recorder's own operations ----------------------------------------------------------------------------------------
 
+    fun openArchived(sessionId: String) = recorder.openArchived(sessionId)
+
     fun deleteArchived(sessionId: String) = recorder.deleteArchived(sessionId)
 
     /** Set the session-comparison baseline, or clear it (null) to go back to the default: always the newest archived session. */
