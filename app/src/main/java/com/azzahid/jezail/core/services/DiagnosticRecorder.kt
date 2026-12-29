@@ -687,7 +687,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
      * Run a small, explicit live smoke scenario against the package currently being recorded.
      * The positive process assertion means "visible to the process query", not "the only process that exists".
      */
-    fun runLaunchSmokeScenario() {
+    fun runLaunchSmokeScenario() = runLiveScenario("launch_visibility")
+
+    /** Run one finite, pre-reviewed live scenario against the currently recorded target. */
+    fun runLiveScenario(scenarioId: String) {
+        val definition = LiveScenarioCatalog.find(scenarioId) ?: run {
+            _message.value = "That live scenario is not supported."
+            return
+        }
         val current = _session.value?.takeIf { !it.stopped } ?: run {
             _message.value = "Start a recording before running a scenario."
             return
@@ -706,24 +713,20 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 _session.value?.let { !it.stopped && it.packageName == current.packageName } == true &&
                 installedTarget(current.packageName) == target
         }
-        val scenario = Scenario(
-            "Launch smoke check",
-            listOf(
-                ScenarioStep(ScenarioOperation.Launch, timeoutMillis = 10_000),
-                ScenarioStep(ScenarioOperation.Wait(1_500), timeoutMillis = 2_500),
-                ScenarioStep(ScenarioOperation.Assert("process_visible"), timeoutMillis = 5_000),
-            ),
-        )
-        _message.value = "Running launch smoke check."
+        _message.value = "Running ${definition.title}."
         scenarioJob = scope.launch {
-            val result = ScenarioRunner(environment).run(scenario)
-            if (!lifecycle.isRecording(runGeneration)) return@launch
-            _message.value = when {
-                result.end == ScenarioEnd.CANCELLED -> "Scenario cancelled because recording ended."
-                result.passed -> "Launch smoke check passed: the target process was visible."
-                result.steps.lastOrNull()?.step?.operation is ScenarioOperation.Assert ->
-                    "Launch smoke check could not confirm a visible target process. Android may restrict process visibility."
-                else -> "Launch smoke check failed at step ${result.steps.size}: ${result.steps.lastOrNull()?.outcome ?: "not run"}."
+            try {
+                val result = ScenarioRunner(environment).run(definition.scenario)
+                if (!lifecycle.isRecording(runGeneration)) return@launch
+                _message.value = when {
+                    result.end == ScenarioEnd.CANCELLED -> "${definition.title} cancelled because recording ended."
+                    result.passed -> "${definition.title} passed: the selected app's process was visible."
+                    result.steps.lastOrNull()?.step?.operation is ScenarioOperation.Assert ->
+                        "${definition.title} could not confirm the expected state. Android may restrict process visibility."
+                    else -> "${definition.title} failed at step ${result.steps.size}: ${result.steps.lastOrNull()?.outcome ?: "not run"}."
+                }
+            } finally {
+                if (scenarioJob?.isActive == true) scenarioJob = null
             }
         }
     }
@@ -791,6 +794,8 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Stop without launching or modifying the target application. */
     fun stop() {
+        scenarioJob?.cancel()
+        scenarioJob = null
         simpleperfJob?.cancel()
         simpleperfJob = null
         val stoppedRecording = lifecycle.stop()
