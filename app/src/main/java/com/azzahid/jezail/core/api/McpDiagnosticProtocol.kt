@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.api
 import com.azzahid.jezail.core.data.ArchiveEntry
 import com.azzahid.jezail.core.data.models.BuildComparison
 import com.azzahid.jezail.core.data.models.DiagnosticSession
+import com.azzahid.jezail.core.data.models.DiagnosticCoverage
 import com.azzahid.jezail.core.data.models.DiagnosticSymbolAnalysis
 import com.azzahid.jezail.core.data.models.DiagnosticTimeline
 import com.google.gson.Gson
