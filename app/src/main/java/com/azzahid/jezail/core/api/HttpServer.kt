@@ -190,13 +190,18 @@ fun Application.configureRouting() {
             val body = runCatching {
                 Json.parseToJsonElement(call.receiveText()).jsonObject
             }.getOrNull()
-            val pin = body?.get("pin")?.jsonPrimitive?.content
+            val pin = (body?.get("pin") as? kotlinx.serialization.json.JsonPrimitive)
+                ?.takeIf { it.isString }?.content
             if (pin == null) {
+                Audit.record("auth.pair", "denied-malformed", mapOf(
+                    "reason" to if (body == null) "invalid_json" else "missing_or_non_string_pin"
+                ))
                 call.respond(BadRequest, Failure(error = "Missing pin"))
                 return@post
             }
             val peer = call.request.origin.remoteHost
             if (AuthManager.isLockedOut(peer)) {
+                Audit.record("auth.pair", "denied-locked-out")
                 call.respond(HttpStatusCode.TooManyRequests, Failure(error = "Too many attempts; try again later"))
                 return@post
             }
