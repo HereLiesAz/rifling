@@ -37,7 +37,7 @@ class DiagnosticArchiveStore(
         val id = requireNotNull(session.sessionId) { "Only identified sessions can be archived" }
         require(isValidId(id)) { "Invalid session identifier" }
         require(session.stopped) { "Only completed sessions can be archived" }
-        val bytes = gson.toJson(session).toByteArray(Charsets.UTF_8)
+        val bytes = gson.toJson(session.copy(archiveExported = exported)).toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_BYTES) { "Session exceeds the archive size limit" }
         dir.mkdirs()
         writeAtomically(fileFor(id), bytes)
@@ -123,7 +123,10 @@ class DiagnosticArchiveStore(
             runCatching {
                 val bytes = file.readBytes()
                 val session = gson.fromJson(String(bytes, Charsets.UTF_8), DiagnosticSession::class.java)
-                ArchiveEntry(id, session.packageName, session.startedAtEpochMillis, file.lastModified(), bytes.size.toLong(), sha256(bytes))
+                ArchiveEntry(
+                    id, session.packageName, session.startedAtEpochMillis, file.lastModified(),
+                    bytes.size.toLong(), sha256(bytes), session.archiveExported,
+                )
             }.getOrNull()
         }
         if (rebuilt.isNotEmpty()) writeIndex(rebuilt)
