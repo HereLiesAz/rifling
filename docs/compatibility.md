@@ -27,7 +27,7 @@ The emulator matrix does not cover arm64 devices. Consult [GitHub Actions](https
 |---|---|---|---|
 | Native app screens and local process-session UI | No | Android API 24+ | Device behavior can differ by Android release and OEM. |
 | Process sampling | No general root requirement | Installed target; process visibility is platform-dependent | A sample reports observation or unavailability, not proof of app use. |
-| Accessibility event metadata | No root; user must enable Rifling's accessibility service and opt in | Debbugable target; event types only | No text, view hierarchy, input contents or screenshots are collected. Physical behavior still needs device checks. |
+| Accessibility event metadata | No root; user must enable Rifling's accessibility service and opt in | Debuggable target; event types only | No text, view hierarchy, input contents or screenshots are collected. Physical behavior still needs device checks. |
 | Cooperating-app trace producer | No root | Producer must run inside a debuggable host app | Explicit source instrumentation only; no automatic hooks. |
 | Imported trace/profile/APK analysis | No general root requirement for supplied files | Supported bounded formats | Imports are operator-supplied and not independently authenticated. |
 | Installed base/split APK acquisition | Root for the installed-app acquisition path | Selected installed package | Package identity is not a signature or provenance proof. |
