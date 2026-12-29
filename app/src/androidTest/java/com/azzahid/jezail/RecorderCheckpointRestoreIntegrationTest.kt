@@ -91,12 +91,12 @@ class RecorderCheckpointRestoreIntegrationTest {
             val outcome = RecorderCheckpointRestore.restore(
                 lifecycle = lifecycle,
                 read = { store.read() },
-                apply = { applied = true; assertEquals(null, it) },
+                apply = { applied = true },
             )
 
             assertEquals(CheckpointRestoreOutcome.EMPTY, outcome)
             assertEquals(RecorderPhase.IDLE, lifecycle.phase)
-            assertTrue(applied)
+            assertFalse("an empty store must not invoke the apply callback", applied)
         }
     }
 }
