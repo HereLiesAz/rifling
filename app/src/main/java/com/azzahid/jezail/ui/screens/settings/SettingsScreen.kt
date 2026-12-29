@@ -145,7 +145,7 @@ private fun LimitEditor(label: String, hint: String, current: Int, range: IntRan
 private fun AuditSection(entries: List<String>, retentionCount: Int, actions: SettingsActions) {
     RiflingCard {
         SectionHeader("Audit log")
-        Hint("The newest ${entries.size} redacted events are shown. The export contains up to 500 newest JSONL entries. Prompts, report contents and credentials are not recorded.")
+        Hint("Loaded ${entries.size} newest redacted events; the 20 newest are displayed. Export copies up to 500 JSONL entries. Prompts, report contents and credentials are not recorded.")
         LimitEditor("Audit events to keep", "100 to 10000 newest events.", retentionCount,
             100..10000, actions.onSaveAuditRetention)
         RiflingOffer("Refresh audit log", OfferLabels("Refresh"), actions.onRefreshAudit)
