@@ -118,6 +118,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun saveRedactionPatterns(text: String): Boolean {
         val parsed = RedactionPatternInput.parse(text) ?: return false
         Preferences.redactionPatterns = parsed
+        recorder.reapplyRedactionPolicy()
         Audit.record("redaction.patterns", "updated", mapOf("count" to parsed.size.toString()))
         refreshAudit()
         return true
