@@ -144,7 +144,7 @@ dependencies {
     implementation(libs.libsu.nio)
     implementation(libs.xz)
 
-    implementation(libs.ktor.server.cio)
+    implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.server.content.negotiation)

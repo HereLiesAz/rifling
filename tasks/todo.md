@@ -945,3 +945,10 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 - [x] Superseded: the labelled parent handles pointer input without exposing a semantics OnClick action, so the test must use `performTouchInput { click() }`, not `performClick()`.
 
 - [ ] Verify real touch injection for ConveyField's pointer-input focus target in Android CI run [52506599974](https://github.com/HereLiesAz/rifling/actions/runs/52506599974): `performTouchInput { click() }`, assert focus, then type through `performTextInput`; verify the production bookmark callback on all five emulator APIs.
+
+
+## Ktor LAN HTTPS engine correction (2026-12-29)
+- [x] Confirm the startup failure's root cause: `buildServer` configured `sslConnector` on CIO, whose server engine does not implement HTTPS.
+- [x] Replace the server engine with Ktor Netty for both loopback HTTP and opt-in LAN HTTPS; retain the existing PKCS#12 certificate, fingerprint and no-cleartext-LAN guard.
+- [x] Add a regression test that starts the production LAN TLS server and asserts the TLS-capable Netty engine is running.
+- [ ] Verify JVM tests and Android build through GitHub Actions; do not mark the runtime fix verified until CI reports success.

@@ -35,12 +35,11 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.install
-import io.ktor.server.cio.CIO
-import io.ktor.server.cio.CIOApplicationEngine
-import io.ktor.server.cio.CIOApplicationEngine.Configuration
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.engine.sslConnector
+import io.ktor.server.netty.Netty
+import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.origin
@@ -64,7 +63,7 @@ import org.slf4j.event.Level
 import kotlin.reflect.KClass
 
 
-typealias CIOEmbeddedServer = EmbeddedServer<CIOApplicationEngine, Configuration>
+typealias BridgeEmbeddedServer = EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>
 
 private const val TAG = "HttpServer"
 
@@ -76,17 +75,17 @@ fun serverBindHost(exposeLan: Boolean): String =
     if (exposeLan) ALL_INTERFACES_HOST else LOOPBACK_HOST
 
 /** Builds the server bound to [host]; the default is loopback so no caller exposes it by omission. */
-fun buildServer(port: Int, host: String = LOOPBACK_HOST, tls: TlsMaterial? = null): CIOEmbeddedServer {
+fun buildServer(port: Int, host: String = LOOPBACK_HOST, tls: TlsMaterial? = null): BridgeEmbeddedServer {
     // Off the device itself the bridge speaks HTTPS only: plain HTTP is never offered on the network.
     require(host == LOOPBACK_HOST || tls != null) { "Network access needs TLS" }
     if (tls == null) {
-        return embeddedServer(CIO, host = host, port = port) {
+        return embeddedServer(Netty, host = host, port = port) {
             configureServer()
             configureRouting()
         }
     }
     return embeddedServer(
-        CIO,
+        Netty,
         configure = {
             sslConnector(tls.keyStore, tls.alias, { tls.password }, { tls.password }) {
                 this.host = host
