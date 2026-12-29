@@ -95,7 +95,7 @@ class RecorderServiceLifecycleIntegrationTest {
             assertEquals(privateReturn, returned)
             producer.stop()
             val bytes = ByteArrayOutputStream().also { producer.writeReport(it) }.toByteArray()
-            val document = bytes.toString(Charsets.UTF_8.name())
+            val document = String(bytes, Charsets.UTF_8)
             assertFalse(document.contains(privateArgument))
             assertFalse(document.contains(privateReturn))
             traceFile.writeBytes(bytes)
