@@ -337,3 +337,9 @@ Patterns that cost time once. Review at session start.
 - Exercise each supported ABI independently when asserting APK native-library alignment; a single arm64 fixture cannot prove the x86_64 package path.
 - Verify generated Gadget companion configs at the final per-ABI ZIP paths, not only the in-memory JSON. Include all supported ABIs, non-default options, replacement behavior and cleanup of staging/backup files.
 - Treat provenance as a verifiable contract: assert source/output hashes, each applied operation's before/after hashes, signer certificate fingerprint, signature-verification result and a fixed clock value.
+
+
+## R8 ground-truth fixtures must preserve exact build output
+- Capture the actual `mapping.txt` bytes from the corrected CI artifact, compute the digest over those exact bytes (including the final newline), and commit the snapshot beside the independent expected contract.
+- Test both artifact identity (SHA-256) and behavior (real MappingRetracer output). A hand-authored mapping fixture alone cannot prove the expected names came from the intended R8 build.
+- For line-range mappings that collapse to one original source line, assert that exact source line; do not assume a one-to-one line offset.
