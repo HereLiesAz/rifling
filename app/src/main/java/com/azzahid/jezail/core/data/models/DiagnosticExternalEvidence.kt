@@ -79,6 +79,7 @@ object DiagnosticExternalEvidenceReader {
 
         return when (schema) {
             "rifling-allocation-1" -> {
+                require(source in setOf("perfetto", "simpleperf", "external")) { "Allocation evidence has an incompatible source." }
                 exactKeys(root, setOf("schema", "packageName", "source", "capturedAtEpochMillis", "entries"))
                 val entries = array(root, "entries").map { item ->
                     val row = item.jsonObject
@@ -96,6 +97,7 @@ object DiagnosticExternalEvidenceReader {
                 ImportedDiagnosticEvidence.Allocation(AllocationEvidence(source, capturedAt, entries))
             }
             "rifling-contention-1" -> {
+                require(source in setOf("perfetto", "simpleperf", "external")) { "Contention evidence has an incompatible source." }
                 exactKeys(root, setOf("schema", "packageName", "source", "capturedAtEpochMillis", "entries"))
                 val entries = array(root, "entries").map { item ->
                     val row = item.jsonObject
@@ -113,6 +115,7 @@ object DiagnosticExternalEvidenceReader {
                 ImportedDiagnosticEvidence.Contention(ContentionEvidence(source, capturedAt, entries))
             }
             "rifling-anr-1" -> {
+                require(source in setOf("anr-traces", "external")) { "ANR evidence has an incompatible source." }
                 exactKeys(root, setOf("schema", "packageName", "source", "capturedAtEpochMillis", "reason", "mainThread", "stack"))
                 val stack = array(root, "stack").map { value ->
                     require(value is JsonPrimitive && value.isString) { "ANR stack entries must be strings." }
