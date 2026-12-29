@@ -64,7 +64,7 @@ The default bridge port is `8080`; the port can be changed in the app.
 | `/pair` | PIN pairing |
 | `/terminal` | Web terminal |
 | `/mirror` | Screen mirror |
-| `/refrida/` | Refrida web IDE |
+| `/refrida` | Refrida web IDE |
 | `/api/swagger` | Interactive REST API documentation |
 | `/api/json` | OpenAPI document |
 | `/api/mcp` | Local, authenticated, read-only MCP diagnostics endpoint |
