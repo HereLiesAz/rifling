@@ -30,7 +30,7 @@ internal object McpDiagnosticProtocol {
         "baseline_security", "candidate_entries", "candidate_security", "build_changes",
         "build_security_changes", "profile_stacks", "profile_hotspots", "site_profiles",
         "call_edges", "behavior_groups", "ui_associations", "native_matches", "timeline", "timeline_unaligned", "apk_artifacts", "logcat", "calls", "correlation_groups", "bookmarks", "dex_classes", "native_needs", "dex_methods",
-        "dex_calls", "abis", "dex_class_bytes", "application_class", "comparison_metrics", "comparison_coverage", "comparison_sites", "comparison_hotspots"
+        "dex_calls", "abis", "dex_class_bytes", "application_class", "comparison_metrics", "comparison_coverage", "comparison_sites", "comparison_hotspots", "allocation_events", "contention_events", "anr_evidence"
     )
 
     /** A missing response denotes a notification, never a fabricated tool result. */
@@ -242,6 +242,9 @@ internal object McpDiagnosticProtocol {
             "startedAtEpochMillis" to report.startedAtEpochMillis,
             "startedAtElapsedRealtimeMillis" to report.startedAtElapsedRealtimeMillis,
             "interrupted" to report.interrupted,
+            "allocationEvidenceCount" to report.allocationEvidence?.entries?.size,
+            "contentionEvidenceCount" to report.contentionEvidence?.entries?.size,
+            "anrEvidenceAvailable" to (report.anrEvidence != null),
             "targetBuildKind" to report.targetBuildKind,
             "targetLastUpdateTime" to report.targetLastUpdateTime,
             "uiEventsTruncated" to report.uiEventsTruncated,
@@ -330,6 +333,9 @@ internal object McpDiagnosticProtocol {
             "logcat" -> report.logcat
             "calls" -> report.calls
             "bookmarks" -> report.bookmarks
+            "allocation_events" -> report.allocationEvidence?.entries
+            "contention_events" -> report.contentionEvidence?.entries
+            "anr_evidence" -> report.anrEvidence?.let { listOf(it) }
             "correlation_groups" -> analysis?.correlationGroups
             "apk_artifacts" -> report.staticArtifactSet?.entries?.map { e ->
                 mapOf(
