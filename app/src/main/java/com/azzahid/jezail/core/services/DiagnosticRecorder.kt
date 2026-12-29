@@ -120,6 +120,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     private var recording: Job? = null
     private var scenarioJob: Job? = null
     private val lifecycle = RecorderLifecycle()
+    private val captureLifecycleBackend = DiagnosticCaptureLifecycle(scope)
     /** Package-manager identity for a single installed build; not a cryptographic fingerprint. */
     private data class InstalledTarget(val uid: Int, val lastUpdateTime: Long, val kind: DiagnosticBuildKind)
     private data class StartRequest(
@@ -129,7 +130,6 @@ internal class DiagnosticRecorder private constructor(private val application: A
     )
     private var pendingStart: StartRequest? = null
     private var activeTarget: InstalledTarget? = null
-    private var simpleperfJob: Job? = null
     private val _starting = MutableStateFlow(false)
     val starting = _starting.asStateFlow()
     private val _serviceActive = MutableStateFlow(false)
@@ -551,9 +551,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 result.isSuccess && SimpleperfCommands.isPresent(result.out.firstOrNull())
             }.getOrDefault(false)
         }
-        val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
-        val capture = request.captureCalls?.let { FridaCaptureHub.get(application) }
-        activeCapture = capture
+        captureLifecycleBackend.begin(
+            logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null,
+            capture = request.captureCalls?.let { FridaCaptureHub.get(application) },
+        )
         var captureAttempted = false
         var attachPolls = 0
         publish(DiagnosticSession(
@@ -606,7 +607,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                         simpleperfAttempted = true
                         val sessionId = _session.value?.sessionId ?: return
                         val output = File(application.cacheDir, "simpleperf-$sessionId.data").absolutePath
-                        simpleperfJob = scope.launch(Dispatchers.IO) {
+                        captureLifecycleBackend.trackSimpleperf(scope.launch(Dispatchers.IO) {
                             val folded = runCatching {
                                 val backend = SimpleperfBackend(
                                     shell = { command ->
@@ -635,12 +636,13 @@ internal class DiagnosticRecorder private constructor(private val application: A
                                     else if (current != null) _message.value = "Live Simpleperf did not produce a usable CPU profile."
                                 }
                             }
-                        }
+                        })
                     } else if (simpleperfAttachPolls >= MAX_ATTACH_POLLS) {
                         simpleperfAttempted = true
                         _message.value = "Live Simpleperf did not start: the app's main process was not seen."
                     }
                 }
+                val capture = captureLifecycleBackend.capture()
                 if (capture != null && request.captureCalls != null) {
                     if (!captureAttempted) {
                         // Attach to the app's main process (the one named for the package) once it is running.
@@ -661,7 +663,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     val next = current?.withCalls(entries, truncated, dropped, callNotes(capture))
                     if (next != null && next !== current && lifecycle.isRecording(currentGeneration)) publish(next)
                 }
-                if (logcatCollector == null) return
+                val logcatCollector = captureLifecycleBackend.logcatCollector() ?: return
                 val pids = processes?.processes?.map { it.pid }?.take(MAX_LOG_PIDS).orEmpty()
                 if (pids.isEmpty()) return
                 val lines = withContext(Dispatchers.IO) { pids.flatMap { dumpLogcat(it) } }
@@ -753,6 +755,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Cancel a start request without creating an empty session. */
     fun cancelStart(reason: String? = null) {
+        captureLifecycleBackend.stopAll()
         pendingStart = null
         lifecycle.cancelStart()
         _starting.value = false
@@ -804,8 +807,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
     fun stop() {
         scenarioJob?.cancel()
         scenarioJob = null
-        simpleperfJob?.cancel()
-        simpleperfJob = null
+        captureLifecycleBackend.stopSimpleperf()
         val stoppedRecording = lifecycle.stop()
         if (!stoppedRecording) {
             cancelStart()
@@ -821,16 +823,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
         scope.launch { archiveQuietly(completed, exported = false) }
     }
 
-    /** The capture running for the active session, if the operator opted into call capture. */
-    private var activeCapture: FridaCapture? = null
-
     private fun callNotes(capture: FridaCapture): List<String> =
         capture.notes() + listOfNotNull((capture.state as? CaptureState.Failed)?.let { "Capture failed: ${it.reason}" })
 
     /** Take the capture's final view into an active session, then end the injector off the calling thread. */
     private fun finishCalls(session: DiagnosticSession): DiagnosticSession {
-        val capture = activeCapture ?: return session
-        activeCapture = null
+        val capture = captureLifecycleBackend.takeCapture() ?: return session
         val (entries, truncated, dropped) = capture.collected()
         val notes = callNotes(capture)
         scope.launch(Dispatchers.IO) { runCatching { capture.stop() } }
