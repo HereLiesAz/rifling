@@ -908,5 +908,11 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 
 ## Central release tracker correction (2026-12-29)
 - [x] Replace the stale gateway-dispatch proxy at `.github/workflows/android-github-release.yml` with the exact registered tracker source from `HereLiesAz/workflows/registry/1495600748/android-github-release-57374b22.source.yml` (commit `d82816c8f35ae18b7bda4da942554a0db196f132`). The prior tracker restoration was not actually present on `main`; the file still contained the legacy `WORKFLOWS_GATEWAY_URL`/OIDC `/dispatch` proxy.
-- [ ] Verify the central controller's repository re-sync and confirm the target file/manifest remain aligned with the registry. Verify central release outcomes through target statuses, terminal Check Runs and outcome records, not the target tracker run.
-- [ ] Verify a real Android GitHub Release execution after the correction. Do not treat tracker completion as release success.
+- [x] Verify the central controller's repository re-sync and confirm the target file/manifest remain aligned with the registry. Sync run [52449290285](https://github.com/HereLiesAz/workflows/actions/runs/52449290285) completed successfully; the managed target tracker is controller-owned.
+- [x] Verify a real Android GitHub Release execution after the correction. Central run [52449460065](https://github.com/Azcamehere/workflows-overflow/actions/runs/52449460065) completed successfully, including build/release and APK smoke test; the target commit has a successful terminal Check Run and outcome record.
+
+
+## Android instrumentation failure diagnosis (2026-12-29)
+- [x] Inspect all five emulator report artifacts from Android CI run [52448211380](https://github.com/HereLiesAz/rifling/actions/runs/52448211380). Every API lane failed the same single test: `ScreensTest.recordingBookmarkFieldSubmitsTheLabelAndClearsAfterward`, where the bookmark callback received an empty label. The JVM report artifact had no failures.
+- [ ] Re-run Android CI after targeting the bookmark field by its merged label semantics node rather than the first unmerged `hasSetTextAction()` match. Keep the behavioral assertion that the callback receives the exact entered label.
+- [ ] Re-check all five emulator lanes, the R8 mapping task, fixture builds and full JVM tests. Do not treat the earlier cancelled build-test job as a build failure; it was cancelled after the fail-fast emulator failure and its follow-up artifact upload then had no files.
