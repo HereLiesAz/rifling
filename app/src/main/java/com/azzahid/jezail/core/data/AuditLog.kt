@@ -23,25 +23,6 @@ class AuditLog(
     init {
         require(maxBytes > 0 && maxEntries > 0)
     }
-    @Synchronized
-    /** Rebuild the sink after a retention change so the new bound applies immediately. */
-    fun configureRetention(maxEntries: Int) {
-        require(maxEntries in Preferences.MIN_AUDIT_RETENTION..Preferences.MAX_AUDIT_RETENTION)
-        cached = runCatching {
-            AuditLog(File(JezailApp.appContext.filesDir, "audit.log"), maxEntries = maxEntries)
-        }.getOrNull()
-    }
-
-    /** Newest redacted audit rows for the native Settings viewer. */
-    fun entries(limit: Int = 200): List<String> = try {
-        sink()?.entries(limit).orEmpty()
-    } catch (_: Throwable) { emptyList() }
-
-    /** Bounded JSONL export; never includes unredacted values. */
-    fun export(limit: Int = AuditLog.MAX_READ_ENTRIES): String = try {
-        sink()?.export(limit).orEmpty()
-    } catch (_: Throwable) { "" }
-
     fun record(event: String, outcome: String, detail: Map<String, String?> = emptyMap()) {
         val line = buildJsonObject {
             put("t", JsonPrimitive(clock()))
@@ -119,6 +100,25 @@ object Audit {
         }.getOrNull()
             ?.also { cached = it }
     }
+
+    /** Rebuild the sink after a retention change so the new bound applies immediately. */
+    @Synchronized
+    fun configureRetention(maxEntries: Int) {
+        require(maxEntries in Preferences.MIN_AUDIT_RETENTION..Preferences.MAX_AUDIT_RETENTION)
+        cached = runCatching {
+            AuditLog(File(JezailApp.appContext.filesDir, "audit.log"), maxEntries = maxEntries)
+        }.getOrNull()
+    }
+
+    /** Newest redacted audit rows for the native Settings viewer. */
+    fun entries(limit: Int = 200): List<String> = try {
+        sink()?.entries(limit).orEmpty()
+    } catch (_: Throwable) { emptyList() }
+
+    /** Bounded JSONL export; never includes unredacted values. */
+    fun export(limit: Int = AuditLog.MAX_READ_ENTRIES): String = try {
+        sink()?.export(limit).orEmpty()
+    } catch (_: Throwable) { "" }
 
     fun record(event: String, outcome: String, detail: Map<String, String?> = emptyMap()) {
         try {
