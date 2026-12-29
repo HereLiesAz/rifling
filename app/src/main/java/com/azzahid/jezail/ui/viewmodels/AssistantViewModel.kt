@@ -15,9 +15,11 @@ import com.azzahid.jezail.core.assistant.AgentProgress
 import com.azzahid.jezail.core.assistant.AgentToolCall
 import com.azzahid.jezail.core.assistant.AgentToolExecutor
 import com.azzahid.jezail.core.assistant.AgentToolRegistry
+import com.azzahid.jezail.core.assistant.AgentMcpToolAdapter
 import com.azzahid.jezail.core.assistant.ApprovedAction
 import com.azzahid.jezail.core.assistant.AssistantChatClient
 import com.azzahid.jezail.core.data.Audit
+import com.azzahid.jezail.core.api.McpDiagnosticProtocol
 import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.assistant.FindingsParser
 import com.azzahid.jezail.core.assistant.FindingsResult
