@@ -65,7 +65,7 @@ class DiagnosticArchiveStoreTest {
     fun `legacy archive indexes without export metadata remain visible as exported`() {
         store.save(session(1))
         val index = File(dir, "index.json")
-        index.writeText(index.readText().replace(",\\\"exported\\\":true", ""))
+        index.writeText(index.readText().replace("," + '"' + "exported" + '"' + ":true", ""))
         assertEquals(null, store.list().single().exported)
     }
 
