@@ -1,14 +1,17 @@
 package com.azzahid.jezail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.azzahid.jezail.core.data.models.DiagnosticFlameGraph
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
@@ -175,7 +178,9 @@ class ScreensTest {
         )
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
-        compose.onNode(hasSetTextAction(), useUnmergedTree = true).performTextInput("opened checkout")
+        compose.onNode(hasSetTextAction(), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("opened checkout")) }
+        compose.waitForIdle()
         compose.onNode(hasText("opened checkout"), useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Add bookmark (0 of 32)").performClick()
         compose.runOnIdle { assertEquals(listOf("opened checkout"), added) }
