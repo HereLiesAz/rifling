@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.azzahid.jezail.core.data.models.DiagnosticFlameGraph
 import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
@@ -178,9 +179,10 @@ class ScreensTest {
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
         // ConveyField's label is merged into its parent. Clicking that parent requests
-        // focus through the field's FocusRequester; then type into the matching editor.
+        // focus through the field's FocusRequester; inject a real tap because the Box
+        // handles pointer input but does not expose a semantics OnClick action.
         val bookmarkField = hasSetTextAction() and hasAnySibling(hasText("Label for this moment"))
-        compose.onNodeWithText("Label for this moment").performClick()
+        compose.onNodeWithText("Label for this moment").performTouchInput { click() }
         compose.onNode(bookmarkField, useUnmergedTree = true).assertIsFocused()
         compose.onNode(bookmarkField, useUnmergedTree = true).performTextInput("opened checkout")
         compose.waitForIdle()
