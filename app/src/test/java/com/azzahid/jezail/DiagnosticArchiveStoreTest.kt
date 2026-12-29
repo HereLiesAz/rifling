@@ -158,6 +158,13 @@ class DiagnosticArchiveStoreTest {
     }
 
     @Test
+    fun `index recovery preserves local-only MCP visibility from the session payload`() {
+        store.save(session(1), exported = false)
+        File(dir, "index.json").writeText("{ broken")
+        assertEquals(false, store.list().single().exported)
+    }
+
+    @Test
     fun `a corrupt index is preserved and rebuilt from the session files`() {
         store.save(session(1)); store.save(session(2))
         File(dir, "index.json").writeText("{ this is not json")
