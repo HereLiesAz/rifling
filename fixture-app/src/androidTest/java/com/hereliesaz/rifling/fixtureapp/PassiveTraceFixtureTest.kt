@@ -69,7 +69,7 @@ class PassiveTraceFixtureTest {
         val event = report.getJSONArray("events").getJSONObject(0)
         assertEquals(41, event.getInt("correlationId"))
         assertEquals(1, event.getJSONArray("argumentDigests").length())
-        assertTrue(event.getString("argumentDigests").matches(Regex(".*")))
+        assertTrue(event.getJSONArray("argumentDigests").getString(0).matches(Regex("[a-f0-9]{16}")) )
         assertTrue(event.getString("returnDigest").matches(Regex("[a-f0-9]{16}")))
         assertTrue(!json.contains(argument))
         assertTrue(!json.contains(returned))
