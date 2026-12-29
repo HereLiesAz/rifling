@@ -43,6 +43,7 @@ data class SettingsActions(
     val onCheckUpdates: () -> Unit = {},
     val onRefreshAudit: () -> Unit = {},
     val onExportAudit: () -> Unit = {},
+    val onSaveAuditRetention: (Int) -> Unit = {},
 )
 
 /** Settings: what the app needs, how long it keeps recordings, where its endpoints are, and what it is. No Heroic action here. */
@@ -56,7 +57,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
         item { PermissionsSection(state, actions) }
         item { RetentionSection(state.retention, actions) }
         item { ComparisonToleranceSection(state.comparisonTolerance, actions) }
-        item { AuditSection(state.auditEntries, actions) }
+        item { AuditSection(state.auditEntries, state.auditRetentionCount, actions) }
         item { EndpointsSection(state, actions) }
         item { UpdatesSection(state, actions) }
         item { AboutSection(state) }
@@ -121,7 +122,7 @@ private fun LimitEditor(label: String, hint: String, current: Int, range: IntRan
     val valid = parsed != null && parsed in range
     ConveyField(
         value = draft,
-        onValueChange = { draft = it.filter(Char::isDigit).take(4) },
+        onValueChange = { draft = it.filter(Char::isDigit).take(5) },
         label = label,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
@@ -132,10 +133,12 @@ private fun LimitEditor(label: String, hint: String, current: Int, range: IntRan
 }
 
 @Composable
-private fun AuditSection(entries: List<String>, actions: SettingsActions) {
+private fun AuditSection(entries: List<String>, retentionCount: Int, actions: SettingsActions) {
     RiflingCard {
         SectionHeader("Audit log")
         Hint("The newest ${entries.size} redacted events are shown. The export contains up to 500 newest JSONL entries. Prompts, report contents and credentials are not recorded.")
+        LimitEditor("Audit events to keep", "100 to 10000 newest events.", retentionCount,
+            100..10000, actions.onSaveAuditRetention)
         RiflingOffer("Refresh audit log", OfferLabels("Refresh"), actions.onRefreshAudit)
         RiflingOffer("Copy redacted audit log", OfferLabels("Copy"), actions.onExportAudit, blocked = entries.isEmpty())
         entries.asReversed().take(20).forEach { MonoText(it) }
