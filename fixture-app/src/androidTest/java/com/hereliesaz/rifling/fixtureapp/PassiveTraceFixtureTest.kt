@@ -44,4 +44,34 @@ class PassiveTraceFixtureTest {
         assertTrue(!event.has("returnDigest"))
         assertTrue(!report.toString().contains("fixture-result"))
     }
+    @Test
+    fun debugFixtureEmitsVersionFiveOnlyAfterExplicitValueAndCorrelationOptIn() {
+        assumeTrue("Version-5 producer execution is exercised only in the debuggable fixture", BuildConfig.BUILD_TYPE == "debug")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val recorder = PassiveTrace.start(context, false, true)
+        val site = PassiveTrace.Site(PassiveTrace.Category.JAVA_KOTLIN, 8, "fixture.Correlated.run")
+        val argument = "fixture-private-argument"
+        val returned = "fixture-private-return"
+
+        val result = recorder.correlated(41) {
+            recorder.observeValues(site, arrayOf<Any?>(argument), java.util.concurrent.Callable { returned })
+        }
+
+        assertEquals(returned, result)
+        recorder.stop()
+        assertTrue(recorder.isReady())
+        val output = ByteArrayOutputStream()
+        recorder.writeReport(output)
+        val json = output.toString(Charsets.UTF_8.name())
+        val report = JSONObject(json)
+        assertEquals(5, report.getInt("schemaVersion"))
+        assertTrue(report.getBoolean("valuesObserved"))
+        val event = report.getJSONArray("events").getJSONObject(0)
+        assertEquals(41, event.getInt("correlationId"))
+        assertEquals(1, event.getJSONArray("argumentDigests").length())
+        assertTrue(event.getString("argumentDigests").matches(Regex(".*")))
+        assertTrue(event.getString("returnDigest").matches(Regex("[a-f0-9]{16}")))
+        assertTrue(!json.contains(argument))
+        assertTrue(!json.contains(returned))
+    }
 }
