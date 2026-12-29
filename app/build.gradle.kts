@@ -117,10 +117,9 @@ android {
             assets.srcDirs("src/main/assets", "${layout.buildDirectory.get()}/generated/assets")
         }
         getByName("test") {
-            resources {
-                srcDir("../fixture-app")
+            resources.srcDir(fileTree("../fixture-app") {
                 include("expected.json", "expected-mapping.txt")
-            }
+            })
         }
     }
 }
