@@ -24,6 +24,14 @@ class AuditLog(
         require(maxBytes > 0 && maxEntries > 0)
     }
     @Synchronized
+    /** Rebuild the sink after a retention change so the new bound applies immediately. */
+    fun configureRetention(maxEntries: Int) {
+        require(maxEntries in Preferences.MIN_AUDIT_RETENTION..Preferences.MAX_AUDIT_RETENTION)
+        cached = runCatching {
+            AuditLog(File(JezailApp.appContext.filesDir, "audit.log"), maxEntries = maxEntries)
+        }.getOrNull()
+    }
+
     /** Newest redacted audit rows for the native Settings viewer. */
     fun entries(limit: Int = 200): List<String> = try {
         sink()?.entries(limit).orEmpty()
@@ -103,7 +111,9 @@ object Audit {
     private var cached: AuditLog? = null
 
     private fun sink(): AuditLog? = override ?: cached ?: synchronized(this) {
-        cached ?: runCatching { AuditLog(File(JezailApp.appContext.filesDir, "audit.log")) }.getOrNull()
+        cached ?: runCatching {
+            AuditLog(File(JezailApp.appContext.filesDir, "audit.log"), maxEntries = Preferences.auditRetentionCount)
+        }.getOrNull()
             ?.also { cached = it }
     }
 
