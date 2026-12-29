@@ -72,6 +72,10 @@ fun SettingsRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier
         onSaveMaxAgeDays = { days ->
             if (vm.saveMaxAgeDays(days)) notice.done(RetentionText.daysSaved(days)) else notice.problem(RetentionText.daysRefused)
         },
+        onSaveArchiveMaxTotalMiB = { mib ->
+            if (vm.saveArchiveMaxTotalMiB(mib)) notice.done(RetentionText.totalMiBSaved(mib))
+            else notice.problem(RetentionText.totalMiBRefused)
+        },
         onSaveComparisonTolerance = { percent ->
             if (vm.saveComparisonTolerance(percent)) notice.done(RetentionText.toleranceSaved(percent)) else notice.problem(RetentionText.toleranceRefused)
         },
