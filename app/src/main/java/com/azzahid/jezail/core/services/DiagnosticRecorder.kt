@@ -565,6 +565,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 notificationsAvailable = true, // verified a few lines above; recording would not have begun otherwise
                 rootAvailable = runCatching { Shell.getCachedShell()?.isRoot }.getOrNull(),
                 simpleperfAvailable = simpleperfAvailable,
+                perfettoAvailable = PerfettoProbe.isExecutable(),
             ))
         ))
         _exportFailed.value = false
