@@ -904,3 +904,9 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 ## R8 mapping verifier correction (2026-12-29)
 - [x] Fix `verifyObfuscatedReleaseMapping` to tolerate R8 mapping-v2 metadata comments between a class header and its member entries. The prior parser stopped at the first `#` metadata line, falsely reporting the retained `sumOfSquares` method as missing.
 - [ ] Verify the corrected verifier and complete Android CI on the resulting `main` commit. The pasted failure is from the verifier parser, not Kotlin compilation; compiler warnings are unrelated.
+
+
+## Central release tracker correction (2026-12-29)
+- [x] Replace the stale gateway-dispatch proxy at `.github/workflows/android-github-release.yml` with the exact registered tracker source from `HereLiesAz/workflows/registry/1495600748/android-github-release-57374b22.source.yml` (commit `d82816c8f35ae18b7bda4da942554a0db196f132`). The prior tracker restoration was not actually present on `main`; the file still contained the legacy `WORKFLOWS_GATEWAY_URL`/OIDC `/dispatch` proxy.
+- [ ] Verify the central controller's repository re-sync and confirm the target file/manifest remain aligned with the registry. Verify central release outcomes through target statuses, terminal Check Runs and outcome records, not the target tracker run.
+- [ ] Verify a real Android GitHub Release execution after the correction. Do not treat tracker completion as release success.
