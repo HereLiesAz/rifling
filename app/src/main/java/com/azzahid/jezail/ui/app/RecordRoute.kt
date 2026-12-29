@@ -78,6 +78,7 @@ fun RecordRoute(onMessage: (UiMessage?) -> Unit, modifier: Modifier = Modifier) 
         onRecord = model::record,
         onStop = model::stop,
         onRunLaunchSmokeScenario = model::runLaunchSmokeScenario,
+        onRunLiveScenario = model::runLiveScenario,
         onAddBookmark = model::addBookmark,
         onImport = { id ->
             RecordImports.kindOf(id)?.let { kind ->
