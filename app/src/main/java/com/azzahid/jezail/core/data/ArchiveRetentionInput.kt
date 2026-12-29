@@ -20,7 +20,6 @@ object ArchiveRetentionInput {
     /** The count for [text], or null when it is not a whole number from 0 to [MAX]. 0 keeps no archived session. */
     fun parse(text: String): Int? =
         text.trim().takeIf { it.length in 1..3 && it.all { c -> c in '0'..'9' } }?.toInt()?.takeIf { it in 0..MAX }
-}
 
     /** Aggregate archive quota in MiB; whole numbers only. */
     fun parseTotalMiB(text: String): Int? =
@@ -28,3 +27,4 @@ object ArchiveRetentionInput {
             ?.toInt()?.takeIf { it in MIN_TOTAL_MIB..MAX_TOTAL_MIB }
 
     fun totalBytes(mib: Int): Long = mib.coerceIn(MIN_TOTAL_MIB, MAX_TOTAL_MIB) * BYTES_PER_MIB
+}
