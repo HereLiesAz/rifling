@@ -27,13 +27,15 @@ data class StaticNameMapping(
     val truncated: Boolean,
     /** Method lines with line ranges (bounded); null for mappings read before this existed. */
     val methodLines: List<MappingMethodLine>? = null,
+    /** True when optional symbol-name redaction was applied; mapping association is then unavailable. */
+    val symbolsRedacted: Boolean = false,
 ) {
     /** Exact name matches only. Multiple originals remain ambiguous. */
     fun originals(name: String): List<String> =
         candidates.filter { it.obfuscated == name }.map { it.original }.distinct()
 }
 
-enum class MappingAssociationStatus { NO_DEX_CLASSES, OVERLAPS_DEX_CLASSES, NO_OVERLAP }
+enum class MappingAssociationStatus { NO_DEX_CLASSES, OVERLAPS_DEX_CLASSES, NO_OVERLAP, SYMBOLS_REDACTED }
 
 /**
  * Whether a supplied mapping plausibly belongs to the supplied APK: how many of the APK's DEX class names appear as an
@@ -51,6 +53,10 @@ data class MappingAssociation(
         /** Null unless both a mapping and a static artifact are present. */
         fun check(mapping: StaticNameMapping?, artifact: StaticArtifactInventory?): MappingAssociation? {
             if (mapping == null || artifact == null) return null
+            if (mapping.symbolsRedacted) return MappingAssociation(
+                MappingAssociationStatus.SYMBOLS_REDACTED, 0, 0, false,
+                "Mapping symbols were redacted by policy; class association and retracing are unavailable."
+            )
             val classes = artifact.dexClasses
             if (classes.isNullOrEmpty()) return MappingAssociation(
                 MappingAssociationStatus.NO_DEX_CLASSES, 0, 0, false,
