@@ -81,6 +81,14 @@ class RecorderRulesTest {
         assertNull(RecorderRules.captureRefusal(false, false, DiagnosticBuildKind.ORDINARY_RELEASE, false, false, captureSimpleperf = false))
     }
 
+    @Test fun `Simpleperf executable failure is distinct from missing root`() {
+        assertNull(RecorderRules.simpleperfRefusal(null))
+        assertNull(RecorderRules.simpleperfRefusal(true))
+        val refusal = RecorderRules.simpleperfRefusal(false)!!
+        assertEquals(CaptureRefusalCode.SIMPLEPERF_EXECUTABLE_UNAVAILABLE, refusal.code)
+        assertEquals("/system/bin/simpleperf is not executable; live profiling was not started.", refusal.message)
+    }
+
     @Test fun `capture refusals name the missing requirement`() {
         val debug = DiagnosticBuildKind.DEBUGGABLE
         assertNull(RecorderRules.captureRefusal(false, false, null, false, false))
