@@ -35,7 +35,7 @@ android {
         create("obfuscatedRelease") {
             initWith(getByName("release"))
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             matchingFallbacks += listOf("release")
         }
     }
@@ -51,4 +51,27 @@ dependencies {
     androidTestImplementation(project(":trace-producer"))
     androidTestImplementation(libs.androidx.junit.v120)
     androidTestImplementation(libs.androidx.espresso.core.v360)
+}
+
+
+// R8 must retain the fixture type so a collector can be tested against its real mapping, but it must remain free
+// to rename the type and its members. A plain unreferenced class is removed entirely by shrinking, not obfuscated.
+tasks.register("verifyObfuscatedReleaseMapping") {
+    dependsOn("minifyObfuscatedReleaseWithR8")
+    val mappingFile = layout.buildDirectory.file("outputs/mapping/obfuscatedRelease/mapping.txt")
+    inputs.file(mappingFile)
+    doLast {
+        val lines = mappingFile.get().asFile.readLines()
+        val originalClass = "com.hereliesaz.rifling.fixtureapp.ObfuscationTarget"
+        val classLine = lines.firstOrNull { it.startsWith("$originalClass -> ") }
+            ?: error("R8 mapping is missing $originalClass; fixture class was removed")
+        val obfuscatedClass = classLine.substringAfter(" -> ").removeSuffix(":").trim()
+        check(obfuscatedClass != originalClass) { "R8 did not obfuscate $originalClass" }
+        val classIndex = lines.indexOf(classLine)
+        val memberLines = lines.drop(classIndex + 1).takeWhile { it.startsWith("    ") || it.startsWith("\\t") }
+        val methodLine = memberLines.firstOrNull { it.contains("sumOfSquares(") && " -> " in it }
+            ?: error("R8 mapping is missing ObfuscationTarget.sumOfSquares")
+        val obfuscatedMethod = methodLine.substringAfterLast(" -> ").trim()
+        check(obfuscatedMethod != "sumOfSquares") { "R8 did not obfuscate ObfuscationTarget.sumOfSquares" }
+    }
 }
