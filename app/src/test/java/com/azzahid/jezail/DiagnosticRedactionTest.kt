@@ -6,6 +6,15 @@ import com.azzahid.jezail.core.data.models.DiagnosticFoldedProfileReader
 import com.azzahid.jezail.core.data.models.DiagnosticProcess
 import com.azzahid.jezail.core.data.models.DiagnosticProcessSnapshot
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
+import com.azzahid.jezail.core.data.models.DiagnosticRedactionPolicy
+import com.azzahid.jezail.core.data.models.DiagnosticTraceEvent
+import com.azzahid.jezail.core.data.models.DiagnosticTraceReport
+import com.azzahid.jezail.core.data.models.DiagnosticStack
+import com.azzahid.jezail.core.data.models.DiagnosticStackFrame
+import com.azzahid.jezail.core.data.models.TraceCategory
+import com.azzahid.jezail.core.data.models.StaticNameMapping
+import com.azzahid.jezail.core.data.models.StaticNameCandidate
+import com.azzahid.jezail.core.data.models.MappingMethodLine
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.ProcessObservation
@@ -120,6 +129,46 @@ class DiagnosticRedactionTest {
         assertTrue(text.contains(TextRedactor.POLICY_ID))
         assertFalse(text, text.contains("example.com"))
         assertFalse(text, text.contains("example.org"))
+    }
+
+    @Test
+    fun `optional field policies redact trace and mapping symbols and declare the loss`() {
+        val trace = DiagnosticTraceReport(
+            schemaVersion = 5,
+            packageName = "example.app",
+            startedAtEpochMillis = 100,
+            events = listOf(DiagnosticTraceEvent(
+                category = TraceCategory.JAVA_KOTLIN,
+                siteId = 7,
+                elapsedNanos = 10,
+                symbolName = "com.example.Secret.method",
+                entryStack = DiagnosticStack(listOf(DiagnosticStackFrame(symbol = "com.example.Secret.method")), false),
+            )),
+        )
+        val mapping = StaticNameMapping(
+            sha256 = "a".repeat(64),
+            candidates = listOf(StaticNameCandidate("a.b", "com.example.Secret")),
+            truncated = false,
+            methodLines = listOf(MappingMethodLine("a", "b", "com.example.Secret", "method")),
+        )
+        val original = session().copy(traceReport = trace, staticMapping = mapping)
+        val result = DiagnosticRedaction.apply(
+            original,
+            TextRedactor.fromPatterns(listOf("Secret")),
+            DiagnosticRedactionPolicy(traceSymbols = true, staticMappingSymbols = true),
+        )
+        val redactedTrace = requireNotNull(result.session.traceReport)
+        val redactedMapping = requireNotNull(result.session.staticMapping)
+        assertTrue(redactedTrace.symbolsRedacted)
+        assertTrue(redactedMapping.symbolsRedacted)
+        assertEquals("com.example.$r.method", redactedTrace.events.single().symbolName)
+        assertEquals("com.example.$r.method", redactedTrace.events.single().entryStack!!.frames.single().symbol)
+        assertEquals("com.example.$r", redactedMapping.candidates.single().original)
+        assertEquals("com.example.$r", redactedMapping.methodLines!!.single().originalClass)
+        assertFalse(requireNotNull(original.traceReport).symbolsRedacted)
+        assertFalse(requireNotNull(original.staticMapping).symbolsRedacted)
+        assertTrue(result.report.traceSymbolsRedacted)
+        assertTrue(result.report.staticMappingSymbolsRedacted)
     }
 
     @Test
