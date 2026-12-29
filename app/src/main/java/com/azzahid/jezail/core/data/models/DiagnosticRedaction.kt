@@ -3,7 +3,19 @@ package com.azzahid.jezail.core.data.models
 import com.azzahid.jezail.core.data.TextRedactor
 
 /** What redaction did to a session; exported so a reader knows the document was redacted and how much. */
-data class RedactionReport(val policy: String, val customPatterns: Int, val replacements: Int)
+data class RedactionReport(
+    val policy: String,
+    val customPatterns: Int,
+    val replacements: Int,
+    val traceSymbolsRedacted: Boolean = false,
+    val staticMappingSymbolsRedacted: Boolean = false,
+)
+
+/** Optional symbol-field policies. Both default off to preserve mapping and symbol-analysis usefulness. */
+data class DiagnosticRedactionPolicy(
+    val traceSymbols: Boolean = false,
+    val staticMappingSymbols: Boolean = false,
+)
 
 /**
  * Applies a [TextRedactor] to the free-form text a session persists: process names, folded-profile labels and
@@ -19,7 +31,11 @@ object DiagnosticRedaction {
 
     data class Result(val session: DiagnosticSession, val report: RedactionReport)
 
-    fun apply(session: DiagnosticSession, redactor: TextRedactor): Result {
+    fun apply(
+        session: DiagnosticSession,
+        redactor: TextRedactor,
+        policy: DiagnosticRedactionPolicy = DiagnosticRedactionPolicy(),
+    ): Result {
         redactor.resetCount()
         val names = HashMap<String, String>()
         // Process names repeat across samples: redact each distinct name once (so it is counted once).
@@ -50,12 +66,54 @@ object DiagnosticRedaction {
         val comparison = session.previousComparison?.let { c ->
             c.copy(hotspotShareDeltas = c.hotspotShareDeltas.map { it.copy(label = redactor.redact(it.label, TextRedactor.Mode.SYMBOL)) })
         }
+        fun stack(value: DiagnosticStack?) = value?.copy(
+            frames = value.frames.map { frame ->
+                frame.copy(symbol = frame.symbol?.let { redactor.redact(it, TextRedactor.Mode.SYMBOL) })
+            }
+        )
+        val trace = session.traceReport?.let { report ->
+            if (!policy.traceSymbols) report else report.copy(
+                events = report.events.map { event ->
+                    event.copy(
+                        symbolName = event.symbolName?.let { redactor.redact(it, TextRedactor.Mode.SYMBOL) },
+                        entryStack = stack(event.entryStack),
+                        exceptionStack = stack(event.exceptionStack),
+                        sampleStack = stack(event.sampleStack),
+                    )
+                },
+                symbolsRedacted = true,
+            )
+        }
+        val mapping = session.staticMapping?.let { value ->
+            if (!policy.staticMappingSymbols) value else value.copy(
+                candidates = value.candidates.map { candidate ->
+                    candidate.copy(
+                        obfuscated = redactor.redact(candidate.obfuscated, TextRedactor.Mode.SYMBOL),
+                        original = redactor.redact(candidate.original, TextRedactor.Mode.SYMBOL),
+                    )
+                },
+                methodLines = value.methodLines?.map { line ->
+                    line.copy(
+                        obfuscatedClass = redactor.redact(line.obfuscatedClass, TextRedactor.Mode.SYMBOL),
+                        obfuscatedMethod = redactor.redact(line.obfuscatedMethod, TextRedactor.Mode.SYMBOL),
+                        originalClass = redactor.redact(line.originalClass, TextRedactor.Mode.SYMBOL),
+                        originalMethod = redactor.redact(line.originalMethod, TextRedactor.Mode.SYMBOL),
+                    )
+                },
+                symbolsRedacted = true,
+            )
+        }
         val redacted = session.copy(
-            samples = samples, foldedProfile = profile, logcat = logcat, calls = calls, callNotes = callNotes, bookmarks = bookmarks, previousComparison = comparison
+            samples = samples, foldedProfile = profile, logcat = logcat, calls = calls, callNotes = callNotes,
+            bookmarks = bookmarks, previousComparison = comparison, traceReport = trace, staticMapping = mapping
         )
         return Result(
             redacted,
-            RedactionReport(TextRedactor.POLICY_ID, redactor.customPatternCount, redactor.replacements)
+            RedactionReport(
+                TextRedactor.POLICY_ID, redactor.customPatternCount, redactor.replacements,
+                traceSymbolsRedacted = policy.traceSymbols,
+                staticMappingSymbolsRedacted = policy.staticMappingSymbols,
+            )
         )
     }
 
