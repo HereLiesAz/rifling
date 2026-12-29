@@ -350,3 +350,7 @@ Patterns that cost time once. Review at session start.
 - A profileability test runs against the debug target in the ordinary emulator suite as well as the profileable release target. Return without asserting for debug targets and API levels below 31; reserve the actual contract assertion for profileableRelease on API 34. Avoid treating expected variant skips as test failures.
 - ConveyField exposes SetText semantics but no RequestFocus action. Drive it with the SetText semantics action, then assert the field's resulting text before clicking a control whose enabled state depends on that value. Do not use performTextInput where the component does not expose the focus behavior it requires.
 - A centralized release workflow's target file must match the repository-ID registry source exactly. Do not restore legacy dispatch proxies or reintroduce WORKFLOWS_GATEWAY_URL when the controller uses the registered webhook and tracker architecture.
+
+
+## R8 mapping parser boundaries
+- R8 mapping-v2 files can place `#` metadata comments between a class header and its indented member mappings. Do not use `takeWhile { startsWith("    ") }` immediately after a class header; scan the complete class block through metadata comments and stop at the next top-level class entry, then filter member lines.
