@@ -41,6 +41,8 @@ data class SettingsActions(
     val onCopy: (label: String, text: String) -> Unit,
     val onToggleUpdateChecks: (Boolean) -> Unit = {},
     val onCheckUpdates: () -> Unit = {},
+    val onRefreshAudit: () -> Unit = {},
+    val onExportAudit: () -> Unit = {},
 )
 
 /** Settings: what the app needs, how long it keeps recordings, where its endpoints are, and what it is. No Heroic action here. */
@@ -54,6 +56,7 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions, modifier: M
         item { PermissionsSection(state, actions) }
         item { RetentionSection(state.retention, actions) }
         item { ComparisonToleranceSection(state.comparisonTolerance, actions) }
+        item { AuditSection(state.auditEntries, actions) }
         item { EndpointsSection(state, actions) }
         item { UpdatesSection(state, actions) }
         item { AboutSection(state) }
@@ -125,6 +128,17 @@ private fun LimitEditor(label: String, hint: String, current: Int, range: IntRan
     Hint(if (valid) hint else "Enter a whole number from ${range.first} to ${range.last}.")
     if (parsed != current) {
         RiflingOffer("Save: $label", OfferLabels("Save"), { parsed?.let(onSave) }, blocked = !valid)
+    }
+}
+
+@Composable
+private fun AuditSection(entries: List<String>, actions: SettingsActions) {
+    RiflingCard {
+        SectionHeader("Audit log")
+        Hint("The newest ${entries.size} redacted events are shown. The export contains up to 500 newest JSONL entries. Prompts, report contents and credentials are not recorded.")
+        RiflingOffer("Refresh audit log", OfferLabels("Refresh"), actions.onRefreshAudit)
+        RiflingOffer("Copy redacted audit log", OfferLabels("Copy"), actions.onExportAudit, blocked = entries.isEmpty())
+        entries.asReversed().take(20).forEach { MonoText(it) }
     }
 }
 
