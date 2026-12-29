@@ -14,6 +14,8 @@ data class ArchiveEntry(
     val savedAtEpochMillis: Long,
     val sizeBytes: Long,
     val sha256: String,
+    /** False for locally retained stopped sessions that have not been explicitly exported. */
+    val exported: Boolean = true,
 )
 
 /**
@@ -31,7 +33,7 @@ class DiagnosticArchiveStore(
     private val indexFile get() = File(dir, "index.json")
 
     @Synchronized
-    fun save(session: DiagnosticSession): ArchiveEntry {
+    fun save(session: DiagnosticSession, exported: Boolean = true): ArchiveEntry {
         val id = requireNotNull(session.sessionId) { "Only identified sessions can be archived" }
         require(isValidId(id)) { "Invalid session identifier" }
         require(session.stopped) { "Only completed sessions can be archived" }
@@ -39,7 +41,7 @@ class DiagnosticArchiveStore(
         require(bytes.size <= MAX_BYTES) { "Session exceeds the archive size limit" }
         dir.mkdirs()
         writeAtomically(fileFor(id), bytes)
-        val entry = ArchiveEntry(id, session.packageName, session.startedAtEpochMillis, clock(), bytes.size.toLong(), sha256(bytes))
+        val entry = ArchiveEntry(id, session.packageName, session.startedAtEpochMillis, clock(), bytes.size.toLong(), sha256(bytes), exported)
         writeIndex(readIndex().filterNot { it.sessionId == id } + entry)
         return entry
     }
