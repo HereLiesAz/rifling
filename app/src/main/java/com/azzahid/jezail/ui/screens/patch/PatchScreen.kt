@@ -272,13 +272,13 @@ fun PatchScreen(state: PatchUiState, actions: PatchActions, modifier: Modifier =
                         }
                     }
                     SectionHeader("Gadget configuration")
-                    ConveyField(value = gadgetAddress, onValueChange = { gadgetAddress = it.take(255) }, label = "Listen address")
+                    GadgetChoice("Loopback address", gadgetAddress, listOf("127.0.0.1", "::1")) { gadgetAddress = it }
                     ConveyField(value = gadgetPort, onValueChange = { gadgetPort = it.filter(Char::isDigit).take(5) }, label = "Listen port")
                     GadgetChoice("Port conflict", gadgetPortConflict, listOf("fail", "pick-next")) { gadgetPortConflict = it }
                     GadgetChoice("On load", gadgetOnLoad, listOf("wait", "resume")) { gadgetOnLoad = it }
                     GadgetChoice("Teardown", gadgetTeardown, listOf("minimal", "full")) { gadgetTeardown = it }
                     GadgetChoice("Runtime", gadgetRuntime, listOf("default", "qjs", "v8")) { gadgetRuntime = it }
-                    Hint("These non-secret settings are written into each selected ABI's generated libgadget.config.so and recorded in build provenance. Listen mode is local-only by default.")
+                    Hint("Only loopback addresses are selectable. These non-secret settings are written into each selected ABI's generated libgadget.config.so and recorded in build provenance.")
                 }
             }
         }
