@@ -204,7 +204,7 @@ class ScreensTest {
     @Test fun patchBuildIsBlockedUntilTheInputsAreChosen() {
         var builds = 0
         val empty = PatchUiState(null, null, null, null, false, null, null, false)
-        show { PatchScreen(empty, PatchActions({}, {}, {}, { _, _, _, _ -> builds++ }, {}, {}, {})) }
+        show { PatchScreen(empty, PatchActions({}, {}, {}, { _, _, _, _, _ -> builds++ }, {}, {}, {})) }
         scrollTo("Choose an APK and a valid patch set first.")
         compose.onNodeWithText("Choose an APK and a valid patch set first.").assertExists()
         // "No keystore: the build will be unsigned" is the Signing step's own always-visible subtitle whenever no keystore is chosen --
@@ -214,7 +214,7 @@ class ScreensTest {
 
     @Test fun patchShowsTheSigningFieldsOnlyOnceAKeystoreIsChosen() {
         val withKeystore = PatchUiState(PickedFile("a.apk"), null, null, PickedFile("k.p12"), false, null, null, false)
-        show { PatchScreen(withKeystore, PatchActions({}, {}, {}, { _, _, _, _ -> }, {}, {}, {})) }
+        show { PatchScreen(withKeystore, PatchActions({}, {}, {}, { _, _, _, _, _ -> }, {}, {}, {})) }
         // The Signing step is further down the lazy list than the initial viewport now that the patch set editor and the developer
         // projects section render above it; scroll to it before asserting.
         scrollTo("Keystore passphrase")
@@ -242,7 +242,7 @@ class ScreensTest {
             canSave = false,
             manifestDefaults = defaults,
         )
-        show { PatchScreen(state, PatchActions({}, {}, {}, { _, _, _, _ -> }, {}, {}, {})) }
+        show { PatchScreen(state, PatchActions({}, {}, {}, { _, _, _, _, _ -> }, {}, {}, {})) }
         scrollTo("Application label")
         compose.onNodeWithText("Example App").assertExists()
         compose.onNodeWithText("1.2.3").assertExists()
@@ -268,7 +268,7 @@ class ScreensTest {
             installedApps = listOf(InstalledAppUi("com.example.app", "Example App")),
         )
         val actions = PatchActions(
-            {}, {}, {}, { _, _, _, _ -> }, {}, {}, {},
+            {}, {}, {}, { _, _, _, _, _ -> }, {}, {}, {},
             onChooseInstalledApp = { selected = it },
         )
         show { PatchScreen(state, actions) }
