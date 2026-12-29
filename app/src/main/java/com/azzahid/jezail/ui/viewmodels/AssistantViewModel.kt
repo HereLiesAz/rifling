@@ -359,6 +359,18 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                                         put("has_static_artifact", it.staticArtifact != null || it.staticArtifactSet != null)
                                         put("has_logcat", it.logcat != null)
                                         put("has_call_capture", it.calls != null)
+                                        put("has_allocation_evidence", it.allocationEvidence != null)
+                                        put("has_contention_evidence", it.contentionEvidence != null)
+                                        put("has_anr_evidence", it.anrEvidence != null)
+                                        it.capabilities?.let { capabilityReport ->
+                                            put("capabilities", JsonArray(capabilityReport.backends.map { capability ->
+                                                buildJsonObject {
+                                                    put("backend", capability.backend.name)
+                                                    put("availability", capability.availability.name)
+                                                    put("reason", capability.reason)
+                                                }
+                                            }))
+                                        }
                                     }
                                     put("exported", recorder.exported.value)
                                     put("exporting", recorder.exporting.value)
