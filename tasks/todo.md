@@ -903,7 +903,8 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 
 ## R8 mapping verifier correction (2026-12-29)
 - [x] Fix `verifyObfuscatedReleaseMapping` to tolerate R8 mapping-v2 metadata comments between a class header and its member entries. The prior parser stopped at the first `#` metadata line, falsely reporting the retained `sumOfSquares` method as missing.
-- [ ] Verify the corrected verifier and complete Android CI on the resulting `main` commit. The pasted failure is from the verifier parser, not Kotlin compilation; compiler warnings are unrelated.
+- [x] Verify the corrected verifier through the successful `build-test` job in Android CI run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715). That job completed the full Gradle command, including JVM tests, fixture variants and `:fixture-app:verifyObfuscatedReleaseMapping`.
+- [ ] Complete a fully green Android CI run. The same run's five emulator lanes failed only the bookmark semantics test selector; the next selector correction is queued in run [52504784344](https://github.com/HereLiesAz/rifling/actions/runs/52504784344).
 
 
 ## Central release tracker correction (2026-12-29)
