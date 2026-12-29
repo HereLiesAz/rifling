@@ -496,8 +496,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
             _message.value = RecorderMessages.NOTIFICATIONS
             return
         }
+        val rootAvailable = RootAvailabilityProbe.isAvailable()
         RecorderRules.captureRefusal(
-            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, Shell.getCachedShell()?.isRoot == true, captureCalls,
+            captureUi, _accessibilityConnected.value, target.kind, captureLogcat, rootAvailable == true, captureCalls,
             captureSimpleperf = captureSimpleperf,
         )?.let { _message.value = it.message; return }
         if (!lifecycle.requestStart()) {
@@ -529,7 +530,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val uid = target.uid
         if (installedTarget(packageName) != target || !DiagnosticRecordingService.notificationAvailable(application) ||
             (request.captureUi && (!_accessibilityConnected.value || target.kind != DiagnosticBuildKind.DEBUGGABLE)) ||
-            (request.captureSimpleperf && Shell.getCachedShell()?.isRoot != true)) {
+            (request.captureSimpleperf && rootAvailable != true)) {
             lifecycle.cancelStart()
             _message.value = RecorderMessages.PREREQUISITES_CHANGED
             return false
@@ -539,10 +540,14 @@ internal class DiagnosticRecorder private constructor(private val application: A
         activeTarget = target
         val started = SystemClock.elapsedRealtime()
         val startedEpoch = System.currentTimeMillis()
-        val simpleperfAvailable = if (request.captureSimpleperf) runCatching {
-            val result = LibsuShellRunner.run(SimpleperfCommands.locate(SimpleperfCommands.DEFAULT_BINARY_PATH))
-            result.isSuccess && SimpleperfCommands.isPresent(result.out.firstOrNull())
-        }.getOrDefault(false) else null
+        val simpleperfAvailable = when (rootAvailable) {
+            false -> false
+            null -> null
+            true -> runCatching {
+                val result = LibsuShellRunner.run(SimpleperfCommands.locate(SimpleperfCommands.DEFAULT_BINARY_PATH))
+                result.isSuccess && SimpleperfCommands.isPresent(result.out.firstOrNull())
+            }.getOrDefault(false)
+        }
         val logcatCollector = if (request.captureLogcat) LogcatCollector(startedEpoch) else null
         val capture = request.captureCalls?.let { FridaCaptureHub.get(application) }
         activeCapture = capture
@@ -563,7 +568,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                 targetBuildKind = target.kind,
                 accessibilityConnected = _accessibilityConnected.value,
                 notificationsAvailable = true, // verified a few lines above; recording would not have begun otherwise
-                rootAvailable = runCatching { Shell.getCachedShell()?.isRoot }.getOrNull(),
+                rootAvailable = rootAvailable,
                 simpleperfAvailable = simpleperfAvailable,
                 perfettoAvailable = PerfettoProbe.isExecutable(),
             ))
