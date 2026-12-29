@@ -6,6 +6,11 @@ import com.azzahid.jezail.core.data.models.DiagnosticSession
 import com.azzahid.jezail.core.data.models.DiagnosticSample
 import com.azzahid.jezail.core.data.models.DiagnosticUiEvent
 import com.azzahid.jezail.core.data.models.DiagnosticUiKind
+import com.azzahid.jezail.core.data.models.AllocationEvidence
+import com.azzahid.jezail.core.data.models.AllocationEvidenceEntry
+import com.azzahid.jezail.core.data.models.ContentionEvidence
+import com.azzahid.jezail.core.data.models.ContentionEvidenceEntry
+import com.azzahid.jezail.core.data.models.AnrEvidence
 import com.azzahid.jezail.core.data.models.LogcatEntry
 import com.azzahid.jezail.core.data.models.ProcessObservation
 import kotlinx.coroutines.runBlocking
@@ -17,6 +22,25 @@ class McpDiagnosticProtocolTest {
     private val report = DiagnosticSession("fixture.app", 1234,
         samples = listOf(DiagnosticSample(0, ProcessObservation.RUNNING),
             DiagnosticSample(1000, ProcessObservation.NOT_OBSERVED)), stopped = true)
+
+    @Test fun importedAllocationContentionAndAnrEvidenceHaveExplicitMcpSections() {
+        val evidence = report.copy(
+            allocationEvidence = AllocationEvidence("perfetto", 1000, listOf(
+                AllocationEvidenceEntry(10, "example.Node", 4, 256)
+            )),
+            contentionEvidence = ContentionEvidence("simpleperf", 1000, listOf(
+                ContentionEvidenceEntry(20, "example.Lock", "main", "worker", 5000)
+            )),
+            anrEvidence = AnrEvidence("anr-traces", 1000, "Input timeout", "main", listOf("at example.Main.run(Main.kt:1)")),
+        )
+        assertTrue(McpDiagnosticProtocol.sectionNames().containsAll(
+            listOf("allocation_events", "contention_events", "anr_evidence")
+        ))
+        assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "allocation_events", 0))
+        assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "contention_events", 0))
+        assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "anr_evidence", 0))
+        assertNull(McpDiagnosticProtocol.rowAt(report, "anr_evidence", 0))
+    }
 
     @Test fun initializeAndListOnlyReadOnlyTools() = runBlocking {
         val init = McpDiagnosticProtocol.handle(
