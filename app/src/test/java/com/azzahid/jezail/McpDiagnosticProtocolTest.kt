@@ -40,7 +40,11 @@ class McpDiagnosticProtocolTest {
         assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "contention_events", 0))
         assertNotNull(McpDiagnosticProtocol.rowAt(evidence, "anr_evidence", 0))
         assertNull(McpDiagnosticProtocol.rowAt(report, "anr_evidence", 0))
-        val summary = McpDiagnosticProtocol.summary(evidence)
+        val summary = runBlocking {
+            McpDiagnosticProtocol.handle(
+                """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"rifling_report_summary","arguments":{}}}"""
+            ) { evidence }!!
+        }["result"]!!.jsonObject["structuredContent"]!!.jsonObject
         val coverage = summary["coverage"]!!.jsonArray
         assertTrue(coverage.any {
             it.jsonObject["source"]!!.jsonPrimitive.content == "ALLOCATIONS" &&
