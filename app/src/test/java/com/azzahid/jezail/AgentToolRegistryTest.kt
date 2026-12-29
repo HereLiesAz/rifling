@@ -94,6 +94,16 @@ class AgentToolRegistryTest {
         )), ""), AgentToolRegistry.parseTurn(search))
     }
 
+    @Test fun searchReportAcceptsTheSameBoundedReportIdLengthAsPagination() {
+        val reportId = "r".repeat(256)
+        val search = "<tool_call><function=search_report>" +
+            "<parameter=report_id>$reportId</parameter><parameter=section>process_samples</parameter>" +
+            "<parameter=query>sample</parameter><parameter=offset>0</parameter><parameter=limit>4</parameter>" +
+            "</function></tool_call>"
+        val call = (AgentToolRegistry.parseTurn(search) as AgentTurn.Tools).calls.single()
+        assertEquals(reportId, (call as AgentToolCall.SearchReport).reportId)
+    }
+
     @Test fun reportToolsRejectUnknownSectionsInvalidRangesAndExtraFields() {
         val prefix = "<tool_call><function=read_report_page><parameter=report_id>id</parameter>"
         val suffix = "</function></tool_call>"
