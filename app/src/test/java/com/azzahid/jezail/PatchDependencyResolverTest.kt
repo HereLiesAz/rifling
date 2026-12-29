@@ -3,6 +3,7 @@ package com.azzahid.jezail
 import com.azzahid.jezail.core.data.models.PatchOp
 import com.azzahid.jezail.core.data.models.PatchSet
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PatchDependencyResolverTest {
@@ -14,8 +15,8 @@ class PatchDependencyResolverTest {
             PatchOp.SetManifestPermission(sha, "android.permission.INTERNET", false),
         ))
         val error = assertThrows(IllegalArgumentException::class.java) { patch.validate() }
-        assert(error.message!!.contains("dependency/conflict resolution"))
-        assert(error.message!!.contains("permission android.permission.INTERNET"))
+        assertTrue(error.message!!.contains("dependency/conflict resolution"))
+        assertTrue(error.message!!.contains("permission android.permission.INTERNET"))
     }
 
     @Test fun rejectsEditingAnAliasThatTheSameSetRemoves() {
