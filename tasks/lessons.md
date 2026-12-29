@@ -275,3 +275,7 @@ Patterns that cost time once. Review at session start.
 - When a production API replaces a nullable message string with a typed refusal, tests must pass `.message` to text-only UI adapters and assert the stable `.code` separately. Never compare the wrapper object to a String or feed it into a String-only mapper.
 - A fixture that invokes suspend production orchestration must accept a suspend callback and itself be suspendable; otherwise the suspend call is rejected at the fixture boundary even when the test runs inside `runBlocking`.
 - Kotlin backtick-named test functions still require the normal `()` parameter list. A missing pair can produce a misleading parser error at the function declaration.
+
+
+## Compose text-field instrumentation targets
+- When a component merges its label and child semantics, do not type into the label node. Find the actual editable descendant with `hasSetTextAction()` and `useUnmergedTree = true`, then perform text input on that node. A click on the merged label does not guarantee the child exposes `RequestFocus`.
