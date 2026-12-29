@@ -375,11 +375,11 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Archived sessions for read-only MCP access, newest first. Blocking disk read: call off the main thread. */
-    fun archivedEntries(): List<ArchiveEntry> = runCatching { archive.list().filter { it.exported } }.getOrDefault(emptyList())
+    fun archivedEntries(): List<ArchiveEntry> = runCatching { archive.list().filter { it.exported != false } }.getOrDefault(emptyList())
 
     /** One archived session after its integrity check, or null if it is unknown, invalid or fails the check. Blocking. */
     fun loadArchivedSession(sessionId: String): DiagnosticSession? = runCatching {
-        archive.list().firstOrNull { it.sessionId == sessionId && it.exported }?.let { archive.load(sessionId) }
+        archive.list().firstOrNull { it.sessionId == sessionId && it.exported != false }?.let { archive.load(sessionId) }
     }.getOrNull()
 
     /** Delete one archived session and its file; the audit log records that it happened. */
