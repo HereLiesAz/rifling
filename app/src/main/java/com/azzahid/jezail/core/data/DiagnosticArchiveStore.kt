@@ -61,7 +61,7 @@ class DiagnosticArchiveStore(
         check(bytes.size.toLong() == entry.sizeBytes && sha256(bytes) == entry.sha256) {
             "Archived session failed its integrity check"
         }
-        return gson.fromJson(String(bytes, Charsets.UTF_8), DiagnosticSession::class.java)
+        return gson.fromJson(String(bytes, Charsets.UTF_8), DiagnosticSession::class.java).copy(archiveExported = null)
     }
 
     @Synchronized
