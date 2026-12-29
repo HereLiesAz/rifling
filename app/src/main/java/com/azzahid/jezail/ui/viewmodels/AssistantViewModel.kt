@@ -318,6 +318,24 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
             try {
                 val recorder = DiagnosticRecorder.get(getApplication())
                 val executor = AgentToolExecutor { call ->
+                    suspend fun mcpTool(name: String, arguments: JsonObject): JsonObject? {
+                        val request = buildJsonObject {
+                            put("jsonrpc", "2.0"); put("id", 1); put("method", "tools/call")
+                            put("params", buildJsonObject { put("name", name); put("arguments", arguments) })
+                        }
+                        val response = withContext(Dispatchers.Default) {
+                            McpDiagnosticProtocol.handle(
+                                request.toString(),
+                                loadArchived = { id -> withContext(Dispatchers.IO) { recorder.loadArchivedSession(id) } },
+                                listArchived = { withContext(Dispatchers.IO) { recorder.archivedEntries() } },
+                                loadReport = { evidenceSession },
+                            )
+                        }
+                        return response?.get("result")?.jsonObject?.get("structuredContent")?.jsonObject
+                    }
+                    fun bounded(value: JsonObject): String =
+                        if (value.toString().length <= AgentLoop.MAX_TOOL_RESULT_CHARS) value.toString()
+                        else """{"ok":false,"error":"The result is too large. Narrow the search or request fewer rows."}"""
                     val debuggablePackages = recorder.apps.value
                         .filter { it.buildKind == DiagnosticBuildKind.DEBUGGABLE }
                         .map { it.app.packageName }.toSet()
@@ -372,21 +390,48 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
                             if (snapshot == null) {
                                 """{"ok":false,"error":"Attach an exported diagnostic report before asking the agent to read it."}"""
                             } else {
-                                val response = withContext(Dispatchers.Default) {
-                                    McpDiagnosticProtocol.handle(
-                                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rifling_report_summary","arguments":{}}}"""
-                                    ) { snapshot }
-                                }
-                                val summary = response?.get("result")?.jsonObject?.get("structuredContent")
+                                val summary = mcpTool("rifling_report_summary", buildJsonObject { })
                                 if (summary == null) {
                                     """{"ok":false,"error":"The exported report summary could not be read."}"""
                                 } else {
                                     buildJsonObject {
                                         put("ok", true)
                                         put("summary", PreviewBuilder.build(summary, snapshot).take(AgentLoop.MAX_TOOL_RESULT_CHARS - 64))
+                                        put("report_id", summary["report_id"] ?: JsonNull)
                                     }.toString()
                                 }
                             }
+                        }
+                        AgentToolCall.ListArchivedReports -> {
+                            val payload = mcpTool("rifling_archive_list", buildJsonObject { })
+                            val reports = payload?.get("archived") as? JsonArray
+                            if (reports == null) """{"ok":false,"error":"The archive list is unavailable."}"""
+                            else bounded(buildJsonObject {
+                                put("ok", true)
+                                put("reports", JsonArray(reports.take(12)))
+                                put("total_reports", reports.size)
+                                put("truncated", reports.size > 12)
+                            })
+                        }
+                        is AgentToolCall.ReadReportPage -> {
+                            val payload = mcpTool("rifling_report_page", buildJsonObject {
+                                put("report_id", call.reportId); put("section", call.section)
+                                put("offset", call.offset); put("limit", call.limit)
+                            })
+                            if (payload == null) """{"ok":false,"error":"The report page is unavailable or the report id is invalid."}"""
+                            else bounded(buildJsonObject { put("ok", true); put("page", payload) })
+                        }
+                        is AgentToolCall.SearchReport -> {
+                            val args = buildJsonObject {
+                                put("report_id", call.reportId); put("section", call.section); put("query", call.query)
+                                call.source?.let { put("source", it) }
+                                call.fromMs?.let { put("from_ms", it) }
+                                call.toMs?.let { put("to_ms", it) }
+                                put("offset", call.offset); put("limit", call.limit)
+                            }
+                            val payload = mcpTool("rifling_report_search", args)
+                            if (payload == null) """{"ok":false,"error":"The report search is unavailable or the report id is invalid."}"""
+                            else bounded(buildJsonObject { put("ok", true); put("results", payload) })
                         }
                         is AgentToolCall.ProposeOpenPatchWorkspace -> {
                             require(call.packageName in debuggablePackages) { "Only installed debuggable apps are eligible." }
@@ -491,6 +536,9 @@ internal class AssistantViewModel(application: Application) : AndroidViewModel(a
         AgentToolCall.GetExportedReportSummary -> "exported report summary"
         is AgentToolCall.SearchPatchCatalog -> "patch catalog search"
         AgentToolCall.GetRecordingStatus -> "recording status"
+        AgentToolCall.ListArchivedReports -> "archived diagnostic reports"
+        is AgentToolCall.ReadReportPage -> "diagnostic report page"
+        is AgentToolCall.SearchReport -> "diagnostic report search"
         is AgentToolCall.InspectDebuggableApk -> "installed APK metadata"
         is AgentToolCall.ProposeOpenPatchWorkspace -> "patch workspace proposal"
         is AgentToolCall.ProposeStartRecording -> "recording proposal"
