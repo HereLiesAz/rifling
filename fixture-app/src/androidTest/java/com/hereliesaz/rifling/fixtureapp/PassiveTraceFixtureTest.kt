@@ -31,7 +31,7 @@ class PassiveTraceFixtureTest {
 
         val output = ByteArrayOutputStream()
         recorder.writeReport(output)
-        val report = JSONObject(output.toString(Charsets.UTF_8.name()))
+        val report = JSONObject(String(output.toByteArray(), Charsets.UTF_8))
         assertEquals(2, report.getInt("schemaVersion"))
         assertEquals(context.packageName, report.getString("packageName"))
         val event = report.getJSONArray("events").getJSONObject(0)
