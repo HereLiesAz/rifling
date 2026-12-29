@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -176,12 +178,14 @@ class ScreensTest {
         )
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
-        // The field's merged node is identified by its label. Selecting the first unmerged
-        // SetText action can target another editable descendant in the lazy screen instead.
-        compose.onNodeWithText("Label for this moment")
+        // ConveyField merges its label at the parent, while SetText belongs to the
+        // BasicTextField child. Select that editable child through its labelled parent.
+        val bookmarkField = hasSetTextAction() and hasParent(hasText("Label for this moment"))
+        compose.onNode(bookmarkField, useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("opened checkout")) }
         compose.waitForIdle()
-        compose.onNodeWithText("opened checkout").assertExists()
+        compose.onNode(hasText("opened checkout") and hasParent(hasText("Label for this moment")), useUnmergedTree = true)
+            .assertExists()
         compose.onNodeWithText("Add bookmark (0 of 32)").performClick()
         compose.runOnIdle { assertEquals(listOf("opened checkout"), added) }
         assertEquals(emptyList<String>(), violations)
