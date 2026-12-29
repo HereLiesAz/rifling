@@ -938,3 +938,8 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 
 - [x] Verify that a later controller re-sync recognizes the generated tracker and preserves the original registry source hash. Sync [52505914333](https://github.com/HereLiesAz/workflows/actions/runs/52505914333) succeeded; registry source SHA-256 remained `28da03bee80979b975e8dd8f5d9d278de59957a9b31e665638038b1bd48f426d` and the target tracker was regenerated without the temporary comment or gateway proxy.
 - [ ] Verify the follow-up central release run [52506077496](https://github.com/HereLiesAz/workflows/actions/runs/52506077496) reaches a terminal outcome on the re-sync-triggering commit.
+
+
+## Bookmark callback test interaction correction (2026-12-29)
+- [x] API 29/31 reports after the sibling selector showed the visible text changed but the controlled bookmark callback remained empty. The SetText semantics action did not exercise the component's real controlled-value path.
+- [ ] Re-run CI using the field's actual focus path: click the labelled parent (which calls FocusRequester) and type with `performTextInput`; keep the callback assertion and verify all five API levels.
