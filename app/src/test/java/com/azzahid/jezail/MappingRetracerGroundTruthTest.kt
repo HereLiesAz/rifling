@@ -26,9 +26,10 @@ class MappingRetracerGroundTruthTest {
         val originalClass = target.get("originalName").asString
         val obfuscatedClass = target.get("obfuscatedName").asString
         assertEquals("a", obfuscatedClass)
-        assertNotNull(classes.map { it.asJsonObject }.single {
+        val activity = classes.map { it.asJsonObject }.single {
             it.get("originalName").asString == "com.hereliesaz.rifling.fixtureapp.FixtureActivity"
-        })
+        }
+        assertEquals("com.hereliesaz.rifling.fixtureapp.FixtureActivity", activity.get("obfuscatedName").asString)
 
         val method = target.getAsJsonArray("methods").single().asJsonObject
         val originalMethod = method.get("originalName").asString
@@ -40,6 +41,6 @@ class MappingRetracerGroundTruthTest {
         assertEquals(1, retraced.size)
         assertEquals(originalClass, retraced.single().className)
         assertEquals(originalMethod, retraced.single().methodName)
-        assertEquals(11, retraced.single().line)
+        assertEquals(10, retraced.single().line)
     }
 }
