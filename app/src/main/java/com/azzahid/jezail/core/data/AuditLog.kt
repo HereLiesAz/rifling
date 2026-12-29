@@ -66,7 +66,10 @@ class AuditLog(
 
     /** Export at most [MAX_READ_ENTRIES] newest redacted JSONL entries. */
     @Synchronized
-    fun export(limit: Int = MAX_READ_ENTRIES): String = entries(limit).joinToString("\n", postfix = if (entries(limit).isEmpty()) "" else "\n")
+    fun export(limit: Int = MAX_READ_ENTRIES): String {
+        val rows = entries(limit)
+        return rows.joinToString("\n", postfix = if (rows.isEmpty()) "" else "\n")
+    }
 
     private fun trim() {
         val lines = file.readLines()
