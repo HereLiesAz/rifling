@@ -148,6 +148,16 @@ class DiagnosticArchiveStoreTest {
     }
 
     @Test
+    fun `aggregate quota removes oldest sessions until stored bytes fit`() {
+        store.save(session(1)); now += 10
+        store.save(session(2)); now += 10
+        store.save(session(3))
+        val deleted = store.enforceRetention(maxCount = 10, maxTotalBytes = 1)
+        assertEquals(setOf(id(1), id(2), id(3)), deleted.toSet())
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test
     fun `a corrupt index is preserved and rebuilt from the session files`() {
         store.save(session(1)); store.save(session(2))
         File(dir, "index.json").writeText("{ this is not json")
