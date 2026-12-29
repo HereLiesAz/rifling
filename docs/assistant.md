@@ -22,6 +22,14 @@ The local CPU inference path uses the existing llama.cpp JNI runtime. The native
 
 Model weights remain cached after disconnect. Prompts, replies and credentials are session-only; they are not written to the audit log.
 
+## Optional remote text chat
+
+The Assistant can also consume a signed Azphalt direct-chat package that describes an OpenAI-compatible HTTPS endpoint. This is a separate mode from the on-device agent and does not install local weights. The package is accepted only after its AZP signature and pinned store signer are verified. Its manifest must declare the supported direct-chat protocol, a pinned model, an allowed authentication mode and explicit prompt-data handling metadata. Arbitrary package entry points, runtime code, MCP definitions, tools and remote execution capabilities are rejected.
+
+The endpoint URL is validated as HTTPS with no embedded credentials, query or fragment. If the signed package declares a user-editable URL, the operator supplies that URL through the app; if it requires bearer authentication, the key is a separate password input. Requests do not follow redirects. The client sends a fixed system prompt, the user's text and only an explicitly attached exported-report summary. Replies are bounded, parsed as untrusted text and never treated as proof that an action ran.
+
+Remote chat has no device tools, shell, MCP dispatch or patch execution. Agent mode never receives the remote endpoint or its credential; it requires the installed local LFM3 asset and runs through JNI on the device.
+
 ## Agent mode
 
 Agent mode uses a role-aware multi-turn LFM3 conversation and a bounded tool loop. Kotlin owns the allowlist, argument validation, package checks, dispatch, cancellation, step/output/time budgets and audit events. Tool results are produced by real Kotlin handlers and returned with the tool role; the model cannot invent a successful result.
