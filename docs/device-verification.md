@@ -1,8 +1,6 @@
-# Rooted-device verification checklist
+# Physical-device verification checklist
 
-What no emulator run has covered. Do these on a rooted phone with the release APK, in order. Mark each pass or fail; for a fail, note what the screen said.
-
-Already verified on an emulator (no root): install and launch, all five screens, Check now, a recording from start to export, choosing a real 64 MB APK with progress.
+Android CI runs instrumentation on x86_64 emulators at API 24, 29, 31, 34 and 36. That coverage does not validate root-dependent operations, OEM behavior, arm64 hardware, thermal/resource use, or real target-app compatibility. Use a rooted phone with a current release APK for the checks below. Record the device model, Android version, ABI, app version, exact result and any failure message for each attempt.
 
 ## 1. Root and bridge
 - [ ] Bridge screen: the chip says Root after granting; Start bridge works; the address shows `http://127.0.0.1:<port>`.
@@ -39,10 +37,29 @@ Already verified on an emulator (no root): install and launch, all five screens,
 - [ ] Choose a patch set and a keystore, Build: progress shows, the result is signed, saving writes the APK and its provenance.
 - [ ] `apksigner verify` and `zipalign -c -P 16 4` pass on the saved APK; install it.
 
-## 7. Assistant
-- [ ] Choose a model from Azphalt Store; "Download weights" shows a percentage and the digest check passes.
+## 7. Assistant and local agent
+- [ ] Open the in-app model catalog; confirm it lists the selected abliterated LFM3-1.7B model asset and displays its license, size and memory requirement.
+- [ ] Download the model; confirm progress, repository digest verification, signed AZP validation and GGUF header validation complete before installation.
+- [ ] Load the model and run a local prompt. Record latency, peak memory and thermal behavior.
+- [ ] Run a bounded agent task; confirm tool calls show real handler results, cancellation works, and device-changing proposals require the native approval flow.
 
-## 8. Device tab (parity with the bridge's web interface)
+## 8. Recorder lifecycle and trace-v5 import
+- [ ] Start a process-only recording; confirm the ongoing notification appears and at least one process sample is retained.
+- [ ] Stop from the app and from the notification action; confirm the service exits only after the final checkpoint is saved.
+- [ ] Force-stop or kill the app during a recording, relaunch, and confirm the checkpoint restores as stopped/interrupted without automatic resumption or fabricated samples.
+- [ ] Import a producer-generated schema-v5 trace into a stopped, unexported session. Confirm correlation identifiers and opt-in digests are retained and raw values are absent.
+- [ ] Deny or revoke notifications during a recording and confirm capture stops safely.
+
+## 9. Live Simpleperf
+- [ ] On a rooted device, enable Simpleperf for one recording; confirm the exact configured executable is available through the root shell.
+- [ ] Record an authorized target with a visible main process; confirm the bounded capture produces a parsed profile and temporary files are cleaned up after success and failure.
+- [ ] Stop during capture; confirm no profile is attached after the recording generation ends.
+
+## 10. APK patch validation
+- [ ] Install and launch patched APK output on a test device; verify signing, manifest/resource changes, density selection, adaptive icons, aliases and intent filters.
+- [ ] Verify Frida Gadget startup, controller connection/resume, port-conflict behavior and clean uninstall on a disposable authorized target.
+
+## 11. Device tab (parity with the bridge's web interface)
 None of this has been run. Each line is one thing to press, and what should happen. Compare with the web interface on the same phone.
 - [ ] Info: every group fills (Device, Build, SELinux, Battery, CPU, Memory, Storage, Network). The SELinux button flips the mode and Refresh shows it.
 - [ ] Logs: each buffer lists lines; the filter narrows them; "Stream live" adds lines until you stop it, and leaving the section stops it (`pgrep logcat` is empty). "Clear all logs" empties them.
