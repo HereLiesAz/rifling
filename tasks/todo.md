@@ -342,7 +342,7 @@ Approved scope (2026-12-27): automate extraction of exact class bytes, SHA-256 h
 - [ ] 7. Run available JVM verification, inspect diff against main, update documentation and this plan with observed evidence. CI/device checks remain pending until actually observed.
 
 
-Implementation status (2026-12-27): source changes and regression tests are on `feature/class-byte-abi-inventory`. The new fields are nullable for older saved inventories. Verification is pending; no checklist item is marked complete until the repository CI result is observed.
+Implementation status (2026-12-29): bounded exact DEX class_def/class_data/method-instruction extraction, per-class SHA-256, ABI directory inventory and manifest Application hierarchy resolution are on main in `StaticArtifactInventory.kt`. New fields are nullable for older saved inventories. Added direct tests for exact source ranges, independently recomputed digests, budget truncation, malformed code offsets and archive ABI derivation; CI pending. Split-set provenance and manifest-to-DEX resolution still need focused regression coverage. No checklist item is marked complete until CI confirms.
 
 ### Acceptance criteria
 - Each reported DEX byte range is an exact, independently verifiable slice of the originating DEX; a class record groups its non-contiguous class definition, encoded class data and method instruction ranges, not Smali or reconstructed code.
