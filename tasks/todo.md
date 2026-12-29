@@ -830,6 +830,7 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 - [x] Replace the emulator-runner multiline shell conditional with a single-line script. The previous script failed after the Gradle test tasks had completed because the shell received an unterminated `if`.
 - [x] Make the R8 fixture method reachable from its manifest Activity so the mapping check measures a real retained method.
 - [x] Add a non-debuggable `profileableRelease` app variant and API-34 instrumentation assertion for `isProfileableByShell`.
+- [x] Wire generated branding/Refrida assets to every asset-merge task, including `mergeProfileableReleaseAssets`, rather than only debug/release.
 - [ ] Verify the corrected shell script across all API matrix jobs and API-34 release/profileable/obfuscated fixture runs.
 - [ ] Verify the R8 mapping assertion on GitHub CI.
 - [ ] Verify recorder foreground-service lifecycle and producer-generated trace-v5 import on the full matrix.
