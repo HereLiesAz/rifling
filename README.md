@@ -186,10 +186,6 @@ Full interactive documentation at `/api/swagger`.
 </div>
 </details>
 
-## Contributing
-
-Contributions are welcome. Open an issue or submit a pull request.
-
 ## About the Name
 
 The **Jezail** (جزایل) is a handcrafted long-barreled rifle from Afghanistan, renowned in 19th-century warfare for its exceptional range and precision. Its distinctive curved stock allowed marksmen to fire accurately from any position, whether standing, kneeling, or mounted on horseback. In battle, it consistently outranged contemporary military firearms, giving its wielders a decisive tactical advantage.
@@ -199,6 +195,3 @@ This toolkit carries the same philosophy: **precise, powerful, and effective at 
 > [!WARNING]
 > Jezail is under active development and provided **as-is** without warranty. It is intended for authorized security testing and educational purposes only. Users assume full responsibility for how they use this toolkit.
 
-## License
-
-[MIT License](./LICENSE) - Copyright (c) 2025 Xahid
