@@ -30,6 +30,7 @@ internal enum class CaptureRefusalCode {
     CALL_CAPTURE_ROOT_REQUIRED,
     CALL_CAPTURE_CONFIGURATION_INVALID,
     SIMPLEPERF_ROOT_REQUIRED,
+    SIMPLEPERF_EXECUTABLE_UNAVAILABLE,
 }
 
 /** A stable machine-readable refusal with the exact operator-facing explanation. */
@@ -85,6 +86,15 @@ internal object RecorderRules {
     /** Importing evidence into, claiming on, or exporting a session needs it stopped, not yet exported, and no other job running. */
     fun mayModifyStopped(session: DiagnosticSession, f: RecorderFlags): Boolean =
         session.stopped && !f.exported && !f.exporting && !f.importing
+
+    /** A post-admission Simpleperf probe can fail independently of root authorization. */
+    fun simpleperfRefusal(executableAvailable: Boolean?): CaptureRefusal? = when (executableAvailable) {
+        false -> CaptureRefusal(
+            CaptureRefusalCode.SIMPLEPERF_EXECUTABLE_UNAVAILABLE,
+            "/system/bin/simpleperf is not executable; live profiling was not started."
+        )
+        true, null -> null
+    }
 
     /** Why optional capture cannot start, or null when it can. */
     fun captureRefusal(
