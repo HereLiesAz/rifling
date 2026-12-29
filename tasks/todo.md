@@ -936,4 +936,5 @@ The previous Android CI run 52441930350 was on the earlier Frida test commit. It
 - [x] Inspect API 36 report from run [52503354715](https://github.com/HereLiesAz/rifling/actions/runs/52503354715): the merged label parent does not expose `SetText`; the failed action was in the test selector, not the production bookmark callback.
 - [ ] Re-run Android CI after selecting the unmerged `SetText` child through its visible label sibling. Confirm the callback receives `opened checkout` across all five emulator APIs, then inspect any remaining failures and the R8/build/lint jobs.
 
-- [ ] Verify that a later controller re-sync recognizes the generated tracker and preserves the original registry source hash; controller-side regression is added and awaiting the sync exercise.
+- [x] Verify that a later controller re-sync recognizes the generated tracker and preserves the original registry source hash. Sync [52505914333](https://github.com/HereLiesAz/workflows/actions/runs/52505914333) succeeded; registry source SHA-256 remained `28da03bee80979b975e8dd8f5d9d278de59957a9b31e665638038b1bd48f426d` and the target tracker was regenerated without the temporary comment or gateway proxy.
+- [ ] Verify the follow-up central release run [52506077496](https://github.com/HereLiesAz/workflows/actions/runs/52506077496) reaches a terminal outcome on the re-sync-triggering commit.
