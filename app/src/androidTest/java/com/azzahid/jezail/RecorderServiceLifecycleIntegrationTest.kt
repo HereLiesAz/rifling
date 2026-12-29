@@ -38,6 +38,8 @@ class RecorderServiceLifecycleIntegrationTest {
         val packageName = context.packageName
         val checkpointFile = File(context.noBackupFilesDir, "diagnostic-session.json")
         val traceFile = File.createTempFile("rifling-trace-v5-", ".json", context.cacheDir)
+        var sessionWasInitiallyEmpty = false
+        var startedSessionId: String? = null
 
         try {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -49,6 +51,7 @@ class RecorderServiceLifecycleIntegrationTest {
 
             withTimeout(30_000) { recorder.restoring.first { !it } }
             assertNull("CI fixture must start without a prior diagnostic session", recorder.session.value)
+            sessionWasInitiallyEmpty = true
             instrumentation.runOnMainSync { recorder.refresh() }
             withTimeout(30_000) { recorder.apps.first { apps -> apps.any { it.app.packageName == packageName } } }
 
@@ -58,7 +61,8 @@ class RecorderServiceLifecycleIntegrationTest {
             val active = withTimeout(30_000) {
                 recorder.session.first { session -> session != null && session.samples.isNotEmpty() }
             }
-            assertEquals(packageName, active!!.packageName)
+            startedSessionId = active!!.sessionId
+            assertEquals(packageName, active.packageName)
             assertFalse(active.stopped)
             assertTrue(recorder.serviceActive.value)
 
@@ -115,19 +119,25 @@ class RecorderServiceLifecycleIntegrationTest {
             assertEquals(5, persisted.session.traceReport?.schemaVersion)
             assertEquals(73, persisted.session.traceReport?.events?.single()?.correlationId)
         } finally {
-            instrumentation.runOnMainSync {
-                if (recorder.session.value?.stopped == false) recorder.stop()
-            }
-            runCatching {
-                withTimeout(15_000) {
-                    while (recorder.importing.value || recorder.saving.value ||
-                        recorder.session.value?.stopped == false || recorder.serviceActive.value
-                    ) delay(50)
+            if (sessionWasInitiallyEmpty) {
+                instrumentation.runOnMainSync {
+                    val current = recorder.session.value
+                    if (current != null && (startedSessionId == null || current.sessionId == startedSessionId) && !current.stopped) {
+                        recorder.stop()
+                    }
                 }
-                if (recorder.session.value != null) {
-                    instrumentation.runOnMainSync { recorder.discard() }
+                runCatching {
                     withTimeout(15_000) {
-                        while (recorder.session.value != null || recorder.saving.value) delay(50)
+                        while (recorder.importing.value || recorder.saving.value ||
+                            recorder.session.value?.stopped == false || recorder.serviceActive.value
+                        ) delay(50)
+                    }
+                    val current = recorder.session.value
+                    if (current != null && (startedSessionId == null || current.sessionId == startedSessionId)) {
+                        instrumentation.runOnMainSync { recorder.discard() }
+                        withTimeout(15_000) {
+                            while (recorder.session.value?.sessionId == current.sessionId || recorder.saving.value) delay(50)
+                        }
                     }
                 }
             }
