@@ -86,7 +86,9 @@ data class DiagnosticSession(
      * How this session compares with the previous archived session of the same package, computed once when the session
      * is exported (both sides redacted); null when there was none. Read-only evidence, served as `comparison_*` sections.
      */
-    val previousComparison: SessionComparison? = null
+    val previousComparison: SessionComparison? = null,
+    /** Archive-only export gate, persisted in the archive payload so index recovery cannot expose local-only sessions. */
+    val archiveExported: Boolean? = null
 ) {
     /** Append an observation; stop automatically when the recording reaches its limit. */
     fun append(sample: DiagnosticSample): DiagnosticSession {
