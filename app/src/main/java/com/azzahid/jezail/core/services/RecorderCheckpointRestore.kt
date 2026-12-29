@@ -9,13 +9,13 @@ internal object RecorderCheckpointRestore {
     suspend fun restore(
         lifecycle: RecorderLifecycle,
         read: suspend () -> DiagnosticCheckpoint?,
-        apply: (DiagnosticCheckpoint?) -> Unit,
+        apply: (DiagnosticCheckpoint) -> Unit,
     ): CheckpointRestoreOutcome {
         if (!lifecycle.beginRestore()) return CheckpointRestoreOutcome.REFUSED
         return try {
             val checkpoint = read()
             val recovered = checkpoint?.recovered()
-            apply(recovered)
+            if (recovered != null) apply(recovered)
             lifecycle.completeRestore(checkpoint != null)
             if (checkpoint == null) CheckpointRestoreOutcome.EMPTY else CheckpointRestoreOutcome.RESTORED
         } catch (cancelled: CancellationException) {
