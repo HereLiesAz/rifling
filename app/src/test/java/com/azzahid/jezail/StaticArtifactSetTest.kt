@@ -222,4 +222,44 @@ class StaticArtifactSetTest {
         assertEquals(2, page["total"]!!.jsonPrimitive.int)
         assertEquals("BASE", page["items"]!!.jsonArray[0].jsonObject["role"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `application hierarchy resolves across splits and preserves incomplete or duplicate evidence`() {
+        val declaration = ApplicationClassAnalysis(
+            "READ", "example.app", ".App", "example.app.App", false, emptyList()
+        )
+        fun entry(name: String, role: ArtifactRole, classes: List<DexClassInfo>?) =
+            StaticArtifactEntry(name, role, StaticArtifactInventory(
+                "a".repeat(64), emptyList(), emptyList(), emptyList(), emptyList(), false,
+                dexClasses = classes,
+                applicationClass = if (role == ArtifactRole.BASE) declaration else null,
+            ))
+        val app = DexClassInfo("classes.dex", "example.app.App", "example.app.Parent", 1, 0, 0, 0, 0)
+        val parent = DexClassInfo("classes.dex", "example.app.Parent", "android.app.Application", 1, 0, 0, 0, 0)
+        fun set(baseClasses: List<DexClassInfo>?, splitClasses: List<DexClassInfo>?): StaticArtifactSet {
+            val entries = listOf(
+                entry("base.apk", ArtifactRole.BASE, baseClasses),
+                entry("split_feature.apk", ArtifactRole.SPLIT, splitClasses),
+            )
+            return StaticArtifactSet(entries, StaticArtifactSetReader.combine(entries))
+        }
+
+        val resolved = set(listOf(app), listOf(parent)).mergedApplicationClass()!!
+        assertEquals("CUSTOM_APPLICATION_SUBCLASS", resolved.status)
+        assertTrue(resolved.classFound)
+        assertEquals(listOf("example.app.App", "example.app.Parent", "android.app.Application"), resolved.superclassChain)
+
+        val missing = set(emptyList(), emptyList()).mergedApplicationClass()!!
+        assertEquals("CLASS_NOT_FOUND", missing.status)
+        assertTrue(!missing.classFound)
+
+        val duplicate = set(listOf(app), listOf(app)).mergedApplicationClass()!!
+        assertEquals("DUPLICATE_CLASS_DEFINITION", duplicate.status)
+        assertTrue(!duplicate.classFound)
+
+        val incomplete = set(listOf(app), null).mergedApplicationClass()!!
+        assertEquals("DEX_CLASS_INVENTORY_UNAVAILABLE", incomplete.status)
+        assertTrue(!incomplete.classFound)
+    }
+
 }
