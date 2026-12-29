@@ -368,3 +368,7 @@ Patterns that cost time once. Review at session start.
 
 ## Compose editable controls can be children of labelled merged nodes (2026-12-29)
 - A merged parent containing the visible label may not expose the child's `SetText` action. To target a specific editable control, match `hasSetTextAction() and hasParent(hasText(label))` in the unmerged tree. Assert the entered value under the same labelled parent and retain the production callback assertion. Never select the first global editable node or invoke SetText on the merged label parent.
+
+
+## Compose unmerged-tree target selection correction (2026-12-29)
+- In the unmerged semantics tree, the labelled Box does not itself contain its children's text. The editable `BasicTextField` and visible label are siblings. Match the editor with `hasSetTextAction() and hasAnySibling(hasText(label))`; matching its parent by text is invalid in the unmerged tree. Keep the post-entry value assertion under the same sibling relationship.
