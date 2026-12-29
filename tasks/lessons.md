@@ -363,12 +363,6 @@ Patterns that cost time once. Review at session start.
 
 
 ## Compose tests must target the intended editable control (2026-12-29)
-- A screen can contain more than one editable semantics node, including lazy or merged descendants. Selecting the first `hasSetTextAction()` in the unmerged tree is not a reliable way to target a named field. Use the field's merged semantics node identified by its visible label, then assert the submitted callback value. Keep the assertion on the production callback; do not weaken it to checking that text appears somewhere in the UI.
-
-
-## Compose editable controls can be children of labelled merged nodes (2026-12-29)
-- A merged parent containing the visible label may not expose the child's `SetText` action. To target a specific editable control, match `hasSetTextAction() and hasParent(hasText(label))` in the unmerged tree. Assert the entered value under the same labelled parent and retain the production callback assertion. Never select the first global editable node or invoke SetText on the merged label parent.
-
-
-## Compose unmerged-tree target selection correction (2026-12-29)
-- In the unmerged semantics tree, the labelled Box does not itself contain its children's text. The editable `BasicTextField` and visible label are siblings. Match the editor with `hasSetTextAction() and hasAnySibling(hasText(label))`; matching its parent by text is invalid in the unmerged tree. Keep the post-entry value assertion under the same sibling relationship.
+- A screen can contain multiple editable semantics nodes, including lazy descendants. Never select the first global `hasSetTextAction()`.
+- For ConveyField, the visible label and editable BasicTextField are siblings in the unmerged semantics tree. The merged label parent does not expose the child's `SetText` action, and the unmerged parent does not contain the label text. Select the editor with `hasSetTextAction() and hasAnySibling(hasText(label))`, then assert the entered value under the same sibling relationship.
+- Keep the production callback assertion that the exact label was submitted. Do not weaken the test to checking that text appears somewhere in the UI.
