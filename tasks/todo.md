@@ -858,7 +858,8 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 - [x] Add native controls for non-default Gadget loopback address, port, conflict policy, on-load behavior, teardown and runtime; persist non-secret settings in provenance.
 - [x] Keep Gadget listeners loopback-only; reject non-loopback addresses.
 - [x] Candidate discovery already covers the six supported Application/Activity/ContentProvider lifecycle hooks and inherited app classes.
-- [ ] Add regression coverage for ContentProvider return-register preservation, multiple hooks on one class, ABI packaging, configuration and provenance; verify it in CI.
+- [x] Add regression coverage for ContentProvider return-register preservation, multiple hooks on one class, and inherited lifecycle hooks spanning multiple DEX files. Correct opcode normalization and DEX-version decoding in these assertions.
+- [ ] Add regression coverage for ABI packaging, Gadget configuration and provenance; verify all Gadget coverage in CI.
 - [ ] Device-check all supported lifecycle hooks, controller attachment, single-load behavior and install/signature/alignment on real apps.
 
 ### 6. Diagnostic evidence and analysis
@@ -870,3 +871,9 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 
 ### Results review
 The implementation now includes the local LFM3 MCP adapter, audit/redaction/archive controls, capability probes and live scenarios, patch preflight and Gadget settings, profileable build verification, and normalized allocation/contention/ANR imports. Regression tests and documentation were added. **No new CI checks are marked passed yet.** Physical-device gates remain open. The remaining code-owned work is CI confirmation and any fixes it exposes. Physical-device validation remains owner/device dependent.
+
+
+### Frida lifecycle regression repair (2026-12-29)
+
+- [x] Repair the three failing `FridaLifecycleInjectorTest` cases: opcode assertions now use the same canonical normalization as the production injector, and the ContentProvider fixture is decoded using the DEX 039/API-28 version it actually assembles.
+- [ ] Confirm the repaired JVM suite and Android emulator matrix in GitHub Actions. No CI pass is claimed until the run reports success.
