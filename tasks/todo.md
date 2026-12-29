@@ -837,7 +837,7 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 
 ### 3. Audit logging, redaction and archives
 - [x] Add a native audit-log viewer, bounded JSONL export and configurable event-count retention.
-- [ ] Complete pairing-attempt audit coverage across every success, failure, refusal and lockout path.
+- [x] Complete pairing-attempt audit coverage across success, wrong PIN/lockout, malformed input and route-level lockout refusal; tests cover malformed and pre-check lockout outcomes.
 - [x] Add native editing/validation for bounded operator redaction patterns and opt-in trace-symbol/static-mapping per-field policies.
 - [x] Redact imported allocation, contention and ANR labels; record when trace/mapping symbol names were redacted and suppress invalid retracing/association.
 - [x] Archive stopped sessions automatically as redacted local-only entries; only explicit exports are visible through MCP, including after index recovery.
@@ -849,7 +849,7 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 - [x] Improve root-state detection when libsu has not initialized its cached shell yet.
 - [x] Add three bounded live scenarios with launch-intent/process assertions, deadlines and cancellation on stop.
 - [x] Add a shell-profileable release variant and instrumentation check (also listed under CI).
-- [ ] Consolidate sampler and optional capture orchestration behind the existing backend lifecycle boundary.
+- [x] Keep sampling in the backend lifecycle and centralize optional Frida/Simpleperf/Logcat resource ownership, replacement and terminal cleanup in `DiagnosticCaptureLifecycle`; lifecycle regression tests are authored.
 - [ ] Verify capability probes and live scenarios on physical devices; emulator visibility is not proof of OEM/root behavior.
 
 ### 5. Patch catalog and Frida Gadget
@@ -868,4 +868,4 @@ The owner approved completing the local LFM3/MCP integration and the five remain
 - [ ] Verify all new evidence importers and report sections in GitHub CI; add real collector-produced fixtures before claiming compatibility with raw Perfetto, heap-dump or bugreport formats.
 
 ### Results review
-The implementation now includes the local LFM3 MCP adapter, audit/redaction/archive controls, capability probes and live scenarios, patch preflight and Gadget settings, profileable build verification, and normalized allocation/contention/ANR imports. Regression tests and documentation were added. **No new CI checks are marked passed yet.** Physical-device gates remain open. The remaining code-owned work is the optional-capture lifecycle consolidation, complete pairing-attempt audit coverage, and additional Frida lifecycle preservation tests.
+The implementation now includes the local LFM3 MCP adapter, audit/redaction/archive controls, capability probes and live scenarios, patch preflight and Gadget settings, profileable build verification, and normalized allocation/contention/ANR imports. Regression tests and documentation were added. **No new CI checks are marked passed yet.** Physical-device gates remain open. The remaining code-owned work is CI confirmation and any fixes it exposes. Physical-device validation remains owner/device dependent.
