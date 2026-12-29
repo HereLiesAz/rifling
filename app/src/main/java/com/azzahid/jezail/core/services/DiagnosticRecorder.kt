@@ -210,11 +210,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     lifecycle = lifecycle,
                     read = { withContext(Dispatchers.IO) { store.read() } },
                     apply = { recovered ->
-                        if (recovered != null) {
-                            _session.value = recovered.session
-                            _exported.value = recovered.exported
-                            if (recovered.session.interrupted) queueCheckpoint()
-                        }
+                        _session.value = recovered.session
+                        _exported.value = recovered.exported
+                        if (recovered.session.interrupted) queueCheckpoint()
                     }
                 )
                 _restoreFailed.value = outcome == CheckpointRestoreOutcome.FAILED
