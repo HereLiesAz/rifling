@@ -18,6 +18,7 @@ object Preferences {
     private const val KEY_REDACT_STATIC_MAPPING_SYMBOLS = "redact_static_mapping_symbols"
     private const val KEY_ARCHIVE_RETENTION = "archive_retention_count"
     private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
+    private const val KEY_ARCHIVE_MAX_TOTAL_MIB = "archive_max_total_mib"
     private const val KEY_COMPARISON_TOLERANCE = "comparison_tolerance_percent"
     private const val KEY_COMPARISON_BASELINE = "comparison_baseline_session_id"
     private const val KEY_AUDIT_RETENTION = "audit_retention_count"
@@ -76,6 +77,15 @@ object Preferences {
     var archiveRetentionCount: Int
         get() = prefs.getInt(KEY_ARCHIVE_RETENTION, DEFAULT_ARCHIVE_RETENTION).coerceAtLeast(0)
         set(value) = prefs.edit().putInt(KEY_ARCHIVE_RETENTION, value.coerceAtLeast(0)).apply()
+
+    /** Aggregate archive storage quota in MiB. Oldest sessions are removed after count and age limits. */
+    var archiveMaxTotalMiB: Int
+        get() = prefs.getInt(KEY_ARCHIVE_MAX_TOTAL_MIB, ArchiveRetentionInput.DEFAULT_TOTAL_MIB)
+            .coerceIn(ArchiveRetentionInput.MIN_TOTAL_MIB, ArchiveRetentionInput.MAX_TOTAL_MIB)
+        set(value) = prefs.edit().putInt(
+            KEY_ARCHIVE_MAX_TOTAL_MIB,
+            value.coerceIn(ArchiveRetentionInput.MIN_TOTAL_MIB, ArchiveRetentionInput.MAX_TOTAL_MIB),
+        ).apply()
 
     /** Archived sessions older than this many days are deleted when retention is applied; 0 means no age limit. */
     var archiveMaxAgeDays: Int
