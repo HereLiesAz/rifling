@@ -103,9 +103,27 @@ object DiagnosticRedaction {
                 symbolsRedacted = true,
             )
         }
+        val allocations = session.allocationEvidence?.let { report ->
+            report.copy(entries = report.entries.map { it.copy(className = redactor.redact(it.className, TextRedactor.Mode.SYMBOL)) })
+        }
+        val contention = session.contentionEvidence?.let { report ->
+            report.copy(entries = report.entries.map { it.copy(
+                lockClass = redactor.redact(it.lockClass, TextRedactor.Mode.SYMBOL),
+                ownerThread = it.ownerThread?.let { value -> redactor.redact(value, TextRedactor.Mode.SYMBOL) },
+                waiterThread = it.waiterThread?.let { value -> redactor.redact(value, TextRedactor.Mode.SYMBOL) },
+            ) })
+        }
+        val anr = session.anrEvidence?.let { report ->
+            report.copy(
+                reason = redactor.redact(report.reason, TextRedactor.Mode.TEXT),
+                mainThread = redactor.redact(report.mainThread, TextRedactor.Mode.SYMBOL),
+                stack = report.stack.map { redactor.redact(it, TextRedactor.Mode.SYMBOL) },
+            )
+        }
         val redacted = session.copy(
             samples = samples, foldedProfile = profile, logcat = logcat, calls = calls, callNotes = callNotes,
-            bookmarks = bookmarks, previousComparison = comparison, traceReport = trace, staticMapping = mapping
+            bookmarks = bookmarks, previousComparison = comparison, traceReport = trace, staticMapping = mapping,
+            allocationEvidence = allocations, contentionEvidence = contention, anrEvidence = anr
         )
         return Result(
             redacted,
