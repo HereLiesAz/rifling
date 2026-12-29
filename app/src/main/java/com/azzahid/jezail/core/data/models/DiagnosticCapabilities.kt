@@ -4,7 +4,7 @@ import com.azzahid.jezail.features.managers.FridaPin
 
 /** Evidence paths Rifling can offer. Presence here describes the device and target, not that data was collected. */
 enum class DiagnosticBackend {
-    PROCESS_ACCOUNTING, UI_METADATA, COOPERATING_TRACE, PROFILE_IMPORT, STATIC_ANALYSIS, LIVE_PROFILING, LOGCAT, FRIDA_SERVER
+    PROCESS_ACCOUNTING, UI_METADATA, COOPERATING_TRACE, PROFILE_IMPORT, STATIC_ANALYSIS, LIVE_PROFILING, LOGCAT, FRIDA_SERVER, PERFETTO_EXECUTABLE
 }
 
 enum class Availability { AVAILABLE, UNSUPPORTED, UNKNOWN }
@@ -20,6 +20,7 @@ data class CapabilityInputs(
     val notificationsAvailable: Boolean,
     val rootAvailable: Boolean?,
     val simpleperfAvailable: Boolean? = null,
+    val perfettoAvailable: Boolean? = null,
 )
 
 /** A snapshot stored with the session so an export records what was possible and why something was not. */
@@ -76,6 +77,11 @@ object DiagnosticCapabilities {
                 true -> cap(DiagnosticBackend.LOGCAT, Availability.AVAILABLE, "target-process log lines through root; opt-in, redacted before saving")
                 false -> cap(DiagnosticBackend.LOGCAT, Availability.UNSUPPORTED, "root is not available")
                 null -> cap(DiagnosticBackend.LOGCAT, Availability.UNKNOWN, "root availability not determined")
+            },
+            when (i.perfettoAvailable) {
+                true -> cap(DiagnosticBackend.PERFETTO_EXECUTABLE, Availability.AVAILABLE, "system Perfetto executable is present; live collection is not implemented, external trace import is supported")
+                false -> cap(DiagnosticBackend.PERFETTO_EXECUTABLE, Availability.UNSUPPORTED, "system Perfetto executable is not available; external trace import remains supported")
+                null -> cap(DiagnosticBackend.PERFETTO_EXECUTABLE, Availability.UNKNOWN, "Perfetto executable has not been probed")
             },
             when {
                 i.supportedAbis.none { FridaPin.abiFor(it) != null } ->
