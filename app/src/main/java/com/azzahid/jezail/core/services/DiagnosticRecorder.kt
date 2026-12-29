@@ -942,6 +942,49 @@ internal class DiagnosticRecorder private constructor(private val application: A
         }
     }
 
+    /** Attach one normalized, bounded allocation, contention or ANR evidence document to a stopped session. */
+    fun importExternalEvidence(kind: ImportKind, uri: Uri) {
+        require(kind in setOf(ImportKind.ALLOCATION_EVIDENCE, ImportKind.CONTENTION_EVIDENCE, ImportKind.ANR_EVIDENCE))
+        attachStatic(kind) { snapshot ->
+            when (kind) {
+                ImportKind.ALLOCATION_EVIDENCE -> require(snapshot.allocationEvidence == null) { "Allocation evidence cannot be replaced." }
+                ImportKind.CONTENTION_EVIDENCE -> require(snapshot.contentionEvidence == null) { "Contention evidence cannot be replaced." }
+                ImportKind.ANR_EVIDENCE -> require(snapshot.anrEvidence == null) { "ANR evidence cannot be replaced." }
+                else -> error("Unsupported evidence kind.")
+            }
+            val bytes = checkNotNull(application.contentResolver.openInputStream(uri)).use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    require(total <= DiagnosticExternalEvidenceReader.MAX_BYTES) { "Evidence file exceeds 1 MiB." }
+                    output.write(buffer, 0, read)
+                }
+                output.toByteArray()
+            }
+            when (val imported = DiagnosticExternalEvidenceReader.read(bytes, snapshot.packageName)) {
+                is ImportedDiagnosticEvidence.Allocation -> {
+                    require(kind == ImportKind.ALLOCATION_EVIDENCE) { "This document contains allocation evidence, not the selected evidence type." }
+                    Audit.record("evidence.import", "success", mapOf("kind" to "allocation", "source" to imported.value.source))
+                    snapshot.copy(allocationEvidence = imported.value)
+                }
+                is ImportedDiagnosticEvidence.Contention -> {
+                    require(kind == ImportKind.CONTENTION_EVIDENCE) { "This document contains contention evidence, not the selected evidence type." }
+                    Audit.record("evidence.import", "success", mapOf("kind" to "contention", "source" to imported.value.source))
+                    snapshot.copy(contentionEvidence = imported.value)
+                }
+                is ImportedDiagnosticEvidence.Anr -> {
+                    require(kind == ImportKind.ANR_EVIDENCE) { "This document contains ANR evidence, not the selected evidence type." }
+                    Audit.record("evidence.import", "success", mapOf("kind" to "anr", "source" to imported.value.source))
+                    snapshot.copy(anrEvidence = imported.value)
+                }
+            }
+        }
+    }
+
     /** Attach a scenario document; the session is checked against it when exported. Replacing it is allowed. */
     fun importScenario(uri: Uri) = attachStatic(ImportKind.SCENARIO) { snapshot ->
         val bytes = checkNotNull(application.contentResolver.openInputStream(uri)).use { ScenarioReader.readBounded(it) }
