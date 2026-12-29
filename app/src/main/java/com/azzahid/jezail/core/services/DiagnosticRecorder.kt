@@ -51,6 +51,7 @@ import com.azzahid.jezail.core.data.models.DiagnosticExport
 import com.azzahid.jezail.core.data.models.DiagnosticSessionComparison
 import com.azzahid.jezail.core.data.models.Tolerance
 import com.azzahid.jezail.core.data.models.DiagnosticRedaction
+import com.azzahid.jezail.core.data.models.DiagnosticRedactionPolicy
 import com.google.gson.Gson
 import com.topjohnwu.superuser.Shell
 import java.util.UUID
@@ -269,7 +270,19 @@ internal class DiagnosticRecorder private constructor(private val application: A
 
     /** Free-form text is redacted before it leaves memory: in the checkpoint file and in exports. */
     private fun redacted(session: DiagnosticSession) =
-        DiagnosticRedaction.apply(session, TextRedactor.fromPatterns(Preferences.redactionPatterns))
+        DiagnosticRedaction.apply(
+            session,
+            TextRedactor.fromPatterns(Preferences.redactionPatterns),
+            DiagnosticRedactionPolicy(
+                traceSymbols = Preferences.redactTraceSymbols,
+                staticMappingSymbols = Preferences.redactStaticMappingSymbols,
+            ),
+        )
+
+    /** Re-checkpoint the in-memory session with the currently selected redaction policy. */
+    fun reapplyRedactionPolicy() {
+        if (_session.value != null && !_restoring.value && !_restoreFailed.value) queueCheckpoint()
+    }
 
     /** Publish a complete state transition, then queue its private checkpoint. */
     private fun publish(session: DiagnosticSession, exported: Boolean = false) {
