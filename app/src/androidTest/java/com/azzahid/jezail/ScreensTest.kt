@@ -1,6 +1,7 @@
 package com.azzahid.jezail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -180,6 +181,7 @@ class ScreensTest {
         // focus through the field's FocusRequester; then type into the matching editor.
         val bookmarkField = hasSetTextAction() and hasAnySibling(hasText("Label for this moment"))
         compose.onNodeWithText("Label for this moment").performClick()
+        compose.onNode(bookmarkField, useUnmergedTree = true).assertIsFocused()
         compose.onNode(bookmarkField, useUnmergedTree = true).performTextInput("opened checkout")
         compose.waitForIdle()
         compose.onNode(hasText("opened checkout") and hasAnySibling(hasText("Label for this moment")), useUnmergedTree = true)
