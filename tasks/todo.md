@@ -812,3 +812,52 @@ Completed on main. The root README and browser UI guide were rewritten, the assi
 ### Results review
 
 Production-path and fixture instrumentation source has been added. This is stronger than a hand-authored JSON parser fixture: the app and fixture app both generate the v5 document with the shipped producer, and the app test passes those exact bytes through the real stopped-session import path. The foreground-service test uses the app's real recorder/service/sampler and verifies the saved AtomicFile state. GitHub CI has not yet confirmed these additions; no pass is claimed. Android CI run [52417000013](https://github.com/HereLiesAz/rifling/actions/runs/52417000013) exposed a compile error in both new AndroidTest files: Kotlin resolved ByteArrayOutputStream.toString to the Charset overload, but the tests passed a charset-name String. Replaced both conversions with explicit `String(bytes, Charsets.UTF_8)` construction. The artifact confirms all 1,326 JVM tests passed and the Frida trace install/compile/asset comparison step passed. The build-test job and all five emulator jobs (API 24, 29, 31, 34 and 36) failed at the same AndroidTest Kotlin compilation step; lint/release was still running at the last check. The follow-up run [52418116315](https://github.com/HereLiesAz/rifling/actions/runs/52418116315) is pending at commit `6313386b`; it includes the corrected UTF-8 conversions, foreground ActivityScenario and cleanup guards. No pass is claimed.
+
+## Approved six-workstream completion pass (2026-12-28)
+
+The owner approved completing the local LFM3/MCP integration and the five remaining implementation tracks. Work is committed directly to `main` as it progresses. GitHub CI is the only test authority; no local tests are run. Physical-device gates stay open until an owner/device run supplies evidence.
+
+### 1. LFM3 MCP/API integration
+- [x] Share the MCP report section allowlist with the local agent tool schema.
+- [x] Expose archived-report listing, bounded report pagination and bounded literal report search to LFM3 through typed tools.
+- [x] Dispatch through the same `McpDiagnosticProtocol` used by HTTP, including stopped-report checks, report-id validation, archive SHA-256 verification, section allowlist and bounded results.
+- [x] Add parser/schema regression tests and document the tools.
+- [ ] Verify the expanded tool schema, dispatcher and tests in GitHub CI.
+- [ ] Add typed read-only capability/device status tools only where a concrete existing production API provides useful data; no generic route proxy or unrestricted MCP client.
+- [ ] Verify LFM3 model installation/inference/tool-call reliability on physical devices.
+
+### 2. CI and recorder/trace verification
+- [x] Replace the emulator-runner multiline shell conditional with a single-line script. The previous script failed after the Gradle test tasks had completed because the shell received an unterminated `if`.
+- [x] Make the R8 fixture method reachable from its manifest Activity so the mapping check measures a real retained method.
+- [ ] Verify the corrected shell script across all API matrix jobs and API-34 release/profileable/obfuscated fixture runs.
+- [ ] Verify the R8 mapping assertion on GitHub CI.
+- [ ] Verify recorder foreground-service lifecycle and producer-generated trace-v5 import on the full matrix.
+- [ ] Resolve any remaining failures without weakening assertions.
+
+### 3. Audit logging, redaction and archives
+- [ ] Add a native audit-log viewer and export with bounded reads, safe display and no credential leakage.
+- [ ] Add configurable audit retention and complete pairing-attempt auditing.
+- [ ] Add native editing/validation for operator redaction patterns and per-field policies.
+- [ ] Define and test redaction behavior for static mappings, trace symbols and each evidence field before persistence/export.
+- [ ] Add archived-session open/view flow, consistent archive-on-stop behavior and aggregate storage quotas.
+
+### 4. Capability reporting and live scenarios
+- [ ] Add typed explanations for unavailable capabilities, a Perfetto availability probe and stronger root-state detection.
+- [ ] Consolidate sampler and optional capture orchestration behind the existing backend lifecycle boundary.
+- [ ] Implement a live scenario runner against the fixture app with safe operation allowlists, deadlines, cancellation and observable results.
+- [ ] Add a profileable build variant and test the real profileable-shell detection path.
+
+### 5. Patch catalog and Frida Gadget
+- [ ] Resolve catalog dependencies/conflicts before patch preparation, with actionable incompatibility explanations.
+- [ ] Add native controls for supported non-default Gadget options and persist selected settings into provenance.
+- [ ] Expand and validate injection candidates across the supported Application, Activity and ContentProvider lifecycle hooks.
+- [ ] Add regression coverage for provider return-register preservation, multiple hooks per class, ABI packaging, configuration and provenance.
+
+### 6. Diagnostic evidence and analysis
+- [ ] Add accurate memory trends with VSZ clearly labeled and avoid presenting virtual size as resident memory.
+- [ ] Add bounded importers for allocation, contention and ANR evidence with provenance and explicit unknown/unsupported states.
+- [ ] Improve correlation between trace, process, UI and call evidence, including clock alignment and uncertainty.
+- [ ] Extend fixture coverage, report export and MCP sections for the new evidence.
+
+### Results review
+The first implementation slice adds three read-only report tools to the on-device LFM3 agent, reusing the existing MCP protocol rather than duplicating report access logic. CI repair changes were also committed. All new test claims remain pending until GitHub reports the corresponding jobs green. Remaining workstreams are open; emulator results cannot close device-only acceptance gates.
