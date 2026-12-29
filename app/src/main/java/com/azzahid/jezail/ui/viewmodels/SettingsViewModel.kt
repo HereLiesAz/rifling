@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.azzahid.jezail.core.data.Audit
 import com.azzahid.jezail.core.data.ComparisonToleranceInput
 import com.azzahid.jezail.core.data.Preferences
+import com.azzahid.jezail.core.data.RedactionPatternInput
 import com.azzahid.jezail.core.services.DiagnosticRecorder
 import com.azzahid.jezail.features.permissions.PermissionManager
 import com.azzahid.jezail.ui.app.PermissionFact
@@ -55,6 +56,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         comparisonTolerance = ComparisonToleranceUi(l.tolerancePercent),
         auditEntries = audit,
         auditRetentionCount = Preferences.auditRetentionCount,
+        redactionPatterns = Preferences.redactionPatterns.joinToString("\n"),
     )
 
     private fun readFacts(): List<PermissionFact> =
@@ -103,6 +105,15 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         Preferences.auditRetentionCount = count
         Audit.configureRetention(count)
         Audit.record("audit.retention", "success", mapOf("keep" to count.toString()))
+        refreshAudit()
+        return true
+    }
+
+    /** Save only syntactically valid, bounded patterns; never put pattern contents in the audit log. */
+    fun saveRedactionPatterns(text: String): Boolean {
+        val parsed = RedactionPatternInput.parse(text) ?: return false
+        Preferences.redactionPatterns = parsed
+        Audit.record("redaction.patterns", "updated", mapOf("count" to parsed.size.toString()))
         refreshAudit()
         return true
     }
