@@ -3,10 +3,10 @@ package com.azzahid.jezail
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -179,7 +179,7 @@ class ScreensTest {
         show { RecordScreen(recording, actions) }
         scrollTo("Label for this moment")
         // ConveyField merges its label at the parent, while SetText belongs to the
-        // BasicTextField child. Select that editable child through its labelled parent.
+        // BasicTextField child. Select that editable child through its label sibling.
         val bookmarkField = hasSetTextAction() and hasAnySibling(hasText("Label for this moment"))
         compose.onNode(bookmarkField, useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("opened checkout")) }
