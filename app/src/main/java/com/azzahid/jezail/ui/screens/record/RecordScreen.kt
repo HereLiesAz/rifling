@@ -540,6 +540,7 @@ private fun HistoryRow(entry: HistoryEntryUi, actions: RecordActions) {
         KeyValueRow("Saved", entry.whenText)
         KeyValueRow("Size", entry.sizeText)
         KeyValueRow("SHA-256", entry.shortHash, mono = true)
+        if (!entry.exported) Hint("Local archive only. It is not exposed through MCP until explicitly exported.")
         if (entry.isBaseline) {
             Hint("Comparison baseline for ${entry.label}. New recordings of it are compared against this one instead of the newest.")
             RiflingOffer("Go back to comparing against the newest", OfferLabels("Use the newest instead"), { actions.onSetComparisonBaseline(null) })
