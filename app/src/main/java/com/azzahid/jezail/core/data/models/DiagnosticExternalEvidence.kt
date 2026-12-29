@@ -3,6 +3,7 @@ package com.azzahid.jezail.core.data.models
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -59,6 +60,10 @@ object DiagnosticExternalEvidenceReader {
     const val MAX_STACK_LINES = 256
     const val MAX_TEXT = 1024
     private const val MAX_EPOCH = 4_102_444_800_000L
+    private const val MAX_ELAPSED_MILLIS = 604_800_000L
+    private const val MAX_TOTAL_ALLOCATIONS = 1_000_000_000_000L
+    private const val MAX_TOTAL_BYTES = 1_000_000_000_000_000L
+    private const val MAX_TOTAL_DURATION_NANOS = 86_400_000_000_000L
     private val json = Json { isLenient = false; ignoreUnknownKeys = false }
 
     fun read(bytes: ByteArray, expectedPackage: String): ImportedDiagnosticEvidence {
@@ -79,13 +84,15 @@ object DiagnosticExternalEvidenceReader {
                     val row = item.jsonObject
                     exactKeys(row, setOf("elapsedMillis", "className", "allocationCount", "allocatedBytes"))
                     AllocationEvidenceEntry(
-                        number(row, "elapsedMillis", 0..Long.MAX_VALUE),
+                        number(row, "elapsedMillis", 0..MAX_ELAPSED_MILLIS),
                         text(row, "className", MAX_TEXT),
-                        number(row, "allocationCount", 0..Long.MAX_VALUE),
-                        number(row, "allocatedBytes", 0..Long.MAX_VALUE),
+                        number(row, "allocationCount", 0..MAX_TOTAL_ALLOCATIONS),
+                        number(row, "allocatedBytes", 0..MAX_TOTAL_BYTES),
                     )
                 }
                 require(entries.isNotEmpty() && entries.size <= MAX_ENTRIES) { "Allocation entry count is outside the supported range." }
+                require(entries.fold(0L) { total, row -> Math.addExact(total, row.allocationCount) } <= MAX_TOTAL_ALLOCATIONS)
+                require(entries.fold(0L) { total, row -> Math.addExact(total, row.allocatedBytes) } <= MAX_TOTAL_BYTES)
                 ImportedDiagnosticEvidence.Allocation(AllocationEvidence(source, capturedAt, entries))
             }
             "rifling-contention-1" -> {
@@ -98,10 +105,11 @@ object DiagnosticExternalEvidenceReader {
                         text(row, "lockClass", MAX_TEXT),
                         optionalText(row, "ownerThread", MAX_TEXT),
                         optionalText(row, "waiterThread", MAX_TEXT),
-                        number(row, "durationNanos", 0..Long.MAX_VALUE),
+                        number(row, "durationNanos", 0..MAX_TOTAL_DURATION_NANOS),
                     )
                 }
                 require(entries.isNotEmpty() && entries.size <= MAX_ENTRIES) { "Contention entry count is outside the supported range." }
+                require(entries.fold(0L) { total, row -> Math.addExact(total, row.durationNanos) } <= MAX_TOTAL_DURATION_NANOS)
                 ImportedDiagnosticEvidence.Contention(ContentionEvidence(source, capturedAt, entries))
             }
             "rifling-anr-1" -> {
@@ -135,6 +143,7 @@ object DiagnosticExternalEvidenceReader {
 
     private fun optionalText(value: JsonObject, key: String, max: Int): String? {
         val item = value[key] ?: return null
+        if (item == JsonNull) return null
         if (item is JsonPrimitive && item.isString && item.content.isEmpty()) return null
         return text(value, key, max)
     }
