@@ -252,10 +252,10 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }.getOrNull()
 
     /** Keep a redacted copy of an exported session. Archiving never fails or delays the export it follows. */
-    private suspend fun archiveQuietly(snapshot: DiagnosticSession) {
+    private suspend fun archiveQuietly(snapshot: DiagnosticSession, exported: Boolean) {
         val outcome = try {
             withContext(Dispatchers.IO) {
-                archive.save(redacted(snapshot).session)
+                archive.save(redacted(snapshot).session, exported = exported)
                 archive.enforceRetention(Preferences.archiveRetentionCount, ArchiveRetentionInput.ageMillis(Preferences.archiveMaxAgeDays))
             }
             "success"
@@ -375,10 +375,12 @@ internal class DiagnosticRecorder private constructor(private val application: A
     }
 
     /** Archived sessions for read-only MCP access, newest first. Blocking disk read: call off the main thread. */
-    fun archivedEntries(): List<ArchiveEntry> = runCatching { archive.list() }.getOrDefault(emptyList())
+    fun archivedEntries(): List<ArchiveEntry> = runCatching { archive.list().filter { it.exported } }.getOrDefault(emptyList())
 
     /** One archived session after its integrity check, or null if it is unknown, invalid or fails the check. Blocking. */
-    fun loadArchivedSession(sessionId: String): DiagnosticSession? = runCatching { archive.load(sessionId) }.getOrNull()
+    fun loadArchivedSession(sessionId: String): DiagnosticSession? = runCatching {
+        archive.list().firstOrNull { it.sessionId == sessionId && it.exported }?.let { archive.load(sessionId) }
+    }.getOrNull()
 
     /** Delete one archived session and its file; the audit log records that it happened. */
     fun deleteArchived(sessionId: String) {
@@ -602,7 +604,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     // The sampling limit stops the session itself: the capture must still be ended and its last calls kept.
                     _session.value?.let { s ->
                         val finished = finishCalls(s)
-                        if (!s.stopped) publish(finished.copy(stopped = true)) else if (finished !== s) publish(finished)
+                        val completed = if (!s.stopped) finished.copy(stopped = true) else finished
+                        if (completed !== s) publish(completed)
+                        if (completed.stopped) scope.launch { archiveQuietly(completed, exported = false) }
                     }
                 }
             }
@@ -730,7 +734,9 @@ internal class DiagnosticRecorder private constructor(private val application: A
         val active = _session.value?.takeUnless { it.stopped } ?: return
         recording?.cancel()
         recording = null
-        publish(finishCalls(active).copy(stopped = true))
+        val completed = finishCalls(active).copy(stopped = true)
+        publish(completed)
+        scope.launch { archiveQuietly(completed, exported = false) }
     }
 
     /** The capture running for the active session, if the operator opted into call capture. */
@@ -947,7 +953,7 @@ internal class DiagnosticRecorder private constructor(private val application: A
                     result.session.copy(previousComparison = comparison)
                 }
                 publish(exportedSession, exported = true)
-                archiveQuietly(exportedSession)
+                archiveQuietly(exportedSession, exported = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
