@@ -23,7 +23,7 @@ class FridaLifecycleInjectorTest {
         val activity = DexBackedDexFile(Opcodes.forApi(28), patched).classes.single { it.type == "Lcom/example/MainActivity;" }
         hooks.forEach { hook ->
             val method = activity.methods.single { it.name == hook.kind.methodName }
-            val opcodes = method.implementation!!.instructions.map { it.opcode.name }
+            val opcodes = method.implementation!!.instructions.map { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) }
             assertTrue("missing Gadget load in ${hook.kind}", opcodes.any { it == "CONST_STRING" || it == "CONST_STRING_JUMBO" })
             assertTrue("missing static load in ${hook.kind}", opcodes.any { it == "INVOKE_STATIC" || it == "INVOKE_STATIC_RANGE" })
             assertTrue("missing superclass call in ${hook.kind}", opcodes.any { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" })
@@ -36,7 +36,7 @@ class FridaLifecycleInjectorTest {
             FridaLifecycleHook.Kind.CONTENT_PROVIDER_ON_CREATE, "Lcom/example/ProbeProvider;"
         )
         val patched = FridaLifecycleInjector.validateAndInject(listOf("classes.dex" to dex), setOf(hook)).getValue("classes.dex")
-        val method = DexBackedDexFile(Opcodes.forApi(35), patched).classes
+        val method = DexBackedDexFile(Opcodes.forApi(28), patched).classes
             .single { it.type == hook.classDescriptor }.methods.single { it.name == "onCreate" }
         val opcodes = method.implementation!!.instructions.map { it.opcode.name }
         val superCall = opcodes.indexOfFirst { it == "INVOKE_SUPER" || it == "INVOKE_SUPER_RANGE" }
@@ -66,7 +66,7 @@ class FridaLifecycleInjectorTest {
         assertEquals(setOf("classes2.dex"), output.keys)
         val method = DexBackedDexFile(Opcodes.forApi(28), output.getValue("classes2.dex"))
             .classes.single { it.type == candidate.classDescriptor }.methods.single { it.name == "onStart" }
-        assertTrue(method.implementation!!.instructions.any { it.opcode.name == "INVOKE_STATIC" })
+        assertTrue(method.implementation!!.instructions.any { FridaLifecycleInjector.normalizeOpcodeName(it.opcode.name) == "INVOKE_STATIC" })
     }
 
     private fun assemble(classes: Map<String, String>): ByteArray {
