@@ -15,7 +15,7 @@ data class ArchiveEntry(
     val sizeBytes: Long,
     val sha256: String,
     /** False for locally retained stopped sessions that have not been explicitly exported. */
-    val exported: Boolean = true,
+    val exported: Boolean? = null,
 )
 
 /**
