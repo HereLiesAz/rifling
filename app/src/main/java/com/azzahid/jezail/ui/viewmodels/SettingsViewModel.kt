@@ -57,6 +57,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         auditEntries = audit,
         auditRetentionCount = Preferences.auditRetentionCount,
         redactionPatterns = Preferences.redactionPatterns.joinToString("\n"),
+        redactTraceSymbols = Preferences.redactTraceSymbols,
+        redactStaticMappingSymbols = Preferences.redactStaticMappingSymbols,
     )
 
     private fun readFacts(): List<PermissionFact> =
@@ -116,6 +118,21 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         Audit.record("redaction.patterns", "updated", mapOf("count" to parsed.size.toString()))
         refreshAudit()
         return true
+    }
+
+    /** Apply optional symbol-field policies to the next checkpoint and future exports. */
+    fun setRedactTraceSymbols(enabled: Boolean) {
+        Preferences.redactTraceSymbols = enabled
+        recorder.reapplyRedactionPolicy()
+        Audit.record("redaction.policy", "updated", mapOf("field" to "trace_symbols", "enabled" to enabled.toString()))
+        refreshAudit()
+    }
+
+    fun setRedactStaticMappingSymbols(enabled: Boolean) {
+        Preferences.redactStaticMappingSymbols = enabled
+        recorder.reapplyRedactionPolicy()
+        Audit.record("redaction.policy", "updated", mapOf("field" to "static_mapping_symbols", "enabled" to enabled.toString()))
+        refreshAudit()
     }
 
     /** False, changing nothing, when [count] is outside 0 to 200. */
