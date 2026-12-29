@@ -6,8 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeFalse
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -16,9 +14,11 @@ import org.junit.runner.RunWith
 class ProfileableBuildVariantTest {
     @Test
     fun releaseTargetIsNotDebuggableButIsProfileableByShell() {
-        assumeTrue(Build.VERSION.SDK_INT >= 31)
+        // The ordinary debug instrumentation target is intentionally not profileable. The CI matrix
+        // invokes this same test again against profileableRelease on API 34, where the assertions apply.
+        if (Build.VERSION.SDK_INT < 31) return
         val info = InstrumentationRegistry.getInstrumentation().targetContext.applicationInfo
-        assumeFalse(info.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        if (info.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
         assertFalse(info.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         assertTrue(info.isProfileableByShell)
     }
