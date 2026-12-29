@@ -360,3 +360,7 @@ Patterns that cost time once. Review at session start.
 - A managed target workflow must match the registered source/manifest contract. Never hand-author a proxy, call the legacy gateway, or infer central execution from a green tracker.
 - Before changing managed workflow files, follow `docs/REPOSITORY_ONBOARDING.md`: dry-run **Sync repository workflows**, inspect the proposed classification, then use the controller's real sync. A target default-branch push changing `.github/workflows/**`, `.github/workflow-request.yml` or `AGENTS.md` requests controller re-sync; it is not a substitute for the documented dry-run when manually onboarding or correcting migration state.
 - Verify central execution using the target commit status, terminal Check Run and outcome record. Tracker success only proves the hand-off job ran.
+
+
+## Compose tests must target the intended editable control (2026-12-29)
+- A screen can contain more than one editable semantics node, including lazy or merged descendants. Selecting the first `hasSetTextAction()` in the unmerged tree is not a reliable way to target a named field. Use the field's merged semantics node identified by its visible label, then assert the submitted callback value. Keep the assertion on the production callback; do not weaken it to checking that text appears somewhere in the UI.
