@@ -20,7 +20,7 @@ class FridaLifecycleInjectorTest {
             FridaLifecycleHook(FridaLifecycleHook.Kind.ACTIVITY_ON_RESUME, "Lcom/example/MainActivity;"),
         )
         val patched = FridaLifecycleInjector.validateAndInject(listOf("classes.dex" to dex), hooks).getValue("classes.dex")
-        val activity = DexBackedDexFile(Opcodes.forApi(35), patched).classes.single { it.type == "Lcom/example/MainActivity;" }
+        val activity = DexBackedDexFile(Opcodes.forApi(28), patched).classes.single { it.type == "Lcom/example/MainActivity;" }
         hooks.forEach { hook ->
             val method = activity.methods.single { it.name == hook.kind.methodName }
             val opcodes = method.implementation!!.instructions.map { it.opcode.name }
@@ -64,7 +64,7 @@ class FridaLifecycleInjectorTest {
         assertTrue(candidate in FridaLifecycleInjector.discover(dexes))
         val output = FridaLifecycleInjector.validateAndInject(dexes, setOf(candidate))
         assertEquals(setOf("classes2.dex"), output.keys)
-        val method = DexBackedDexFile(Opcodes.forApi(35), output.getValue("classes2.dex"))
+        val method = DexBackedDexFile(Opcodes.forApi(28), output.getValue("classes2.dex"))
             .classes.single { it.type == candidate.classDescriptor }.methods.single { it.name == "onStart" }
         assertTrue(method.implementation!!.instructions.any { it.opcode.name == "INVOKE_STATIC" })
     }
@@ -78,7 +78,7 @@ class FridaLifecycleInjectorTest {
             }
             val output = File(root, "classes.dex")
             val options = SmaliOptions().apply {
-                apiLevel = 35
+                apiLevel = 28
                 outputDexFile = output.absolutePath
                 jobs = 1
             }
