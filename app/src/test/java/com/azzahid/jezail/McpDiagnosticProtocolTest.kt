@@ -11,6 +11,9 @@ import com.azzahid.jezail.core.data.models.AllocationEvidenceEntry
 import com.azzahid.jezail.core.data.models.ContentionEvidence
 import com.azzahid.jezail.core.data.models.ContentionEvidenceEntry
 import com.azzahid.jezail.core.data.models.AnrEvidence
+import com.azzahid.jezail.core.data.models.CapabilityInputs
+import com.azzahid.jezail.core.data.models.DiagnosticCapabilities
+import com.azzahid.jezail.core.data.models.DiagnosticBuildKind
 import com.azzahid.jezail.core.data.models.LogcatEntry
 import com.azzahid.jezail.core.data.models.ProcessObservation
 import kotlinx.coroutines.runBlocking
@@ -32,6 +35,10 @@ class McpDiagnosticProtocolTest {
                 ContentionEvidenceEntry(20, "example.Lock", "main", "worker", 5000)
             )),
             anrEvidence = AnrEvidence("anr-traces", 1000, "Input timeout", "main", listOf("at example.Main.run(Main.kt:1)")),
+            capabilities = DiagnosticCapabilities.resolve(CapabilityInputs(
+                sdkInt = 35, supportedAbis = listOf("arm64-v8a"), targetBuildKind = DiagnosticBuildKind.DEBUGGABLE,
+                accessibilityConnected = false, notificationsAvailable = true, rootAvailable = false,
+            )),
         )
         assertTrue(McpDiagnosticProtocol.sectionNames().containsAll(
             listOf("allocation_events", "contention_events", "anr_evidence")
@@ -49,6 +56,11 @@ class McpDiagnosticProtocolTest {
         assertTrue(coverage.any {
             it.jsonObject["source"]!!.jsonPrimitive.content == "ALLOCATIONS" &&
                 it.jsonObject["status"]!!.jsonPrimitive.content == "IMPORTED"
+        })
+        val capabilities = summary["capabilities"]!!.jsonArray
+        assertTrue(capabilities.any {
+            it.jsonObject["backend"]!!.jsonPrimitive.content == "LOGCAT" &&
+                it.jsonObject["availability"]!!.jsonPrimitive.content == "UNSUPPORTED"
         })
     }
 
