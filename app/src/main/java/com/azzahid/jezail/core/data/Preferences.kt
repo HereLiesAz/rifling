@@ -14,6 +14,8 @@ object Preferences {
     private const val KEY_EXPOSE_LAN = "expose_lan"
     private const val KEY_START_ON_BOOT = "start_on_boot"
     private const val KEY_REDACTION_PATTERNS = "redaction_patterns"
+    private const val KEY_REDACT_TRACE_SYMBOLS = "redact_trace_symbols"
+    private const val KEY_REDACT_STATIC_MAPPING_SYMBOLS = "redact_static_mapping_symbols"
     private const val KEY_ARCHIVE_RETENTION = "archive_retention_count"
     private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
     private const val KEY_COMPARISON_TOLERANCE = "comparison_tolerance_percent"
@@ -54,6 +56,16 @@ object Preferences {
     var exposeLan: Boolean
         get() = prefs.getBoolean(KEY_EXPOSE_LAN, false)
         set(value) = prefs.edit().putBoolean(KEY_EXPOSE_LAN, value).apply()
+
+    /** Redact trace symbol and stack-frame names. Off by default to preserve symbol-based analysis. */
+    var redactTraceSymbols: Boolean
+        get() = prefs.getBoolean(KEY_REDACT_TRACE_SYMBOLS, false)
+        set(value) = prefs.edit().putBoolean(KEY_REDACT_TRACE_SYMBOLS, value).apply()
+
+    /** Redact supplied static mapping names. Off by default; enabling it disables mapping association/retracing. */
+    var redactStaticMappingSymbols: Boolean
+        get() = prefs.getBoolean(KEY_REDACT_STATIC_MAPPING_SYMBOLS, false)
+        set(value) = prefs.edit().putBoolean(KEY_REDACT_STATIC_MAPPING_SYMBOLS, value).apply()
 
     /** Operator regular expressions applied on top of the built-in redaction; one per line. Empty by default. */
     var redactionPatterns: List<String>
