@@ -354,3 +354,9 @@ Patterns that cost time once. Review at session start.
 
 ## R8 mapping parser boundaries
 - R8 mapping-v2 files can place `#` metadata comments between a class header and its indented member mappings. Do not use `takeWhile { startsWith("    ") }` immediately after a class header; scan the complete class block through metadata comments and stop at the next top-level class entry, then filter member lines.
+
+
+## Central workflow sync is controller-owned
+- A managed target workflow must match the registered source/manifest contract. Never hand-author a proxy, call the legacy gateway, or infer central execution from a green tracker.
+- Before changing managed workflow files, follow `docs/REPOSITORY_ONBOARDING.md`: dry-run **Sync repository workflows**, inspect the proposed classification, then use the controller's real sync. A target default-branch push changing `.github/workflows/**`, `.github/workflow-request.yml` or `AGENTS.md` requests controller re-sync; it is not a substitute for the documented dry-run when manually onboarding or correcting migration state.
+- Verify central execution using the target commit status, terminal Check Run and outcome record. Tracker success only proves the hand-off job ran.
