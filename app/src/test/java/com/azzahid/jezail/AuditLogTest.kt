@@ -96,6 +96,18 @@ class AuditLogTest {
     }
 
     @Test
+    fun `entry retention is configurable and export is bounded JSONL`() {
+        val log = AuditLog(file, clock = { 42L }, maxEntries = 3)
+        repeat(5) { log.record("event", "success", mapOf("n" to it.toString())) }
+        assertEquals(3, log.entries(100).size)
+        assertTrue(log.entries().first().contains("\\\"n\\\":\\\"2\\\""))
+        val exported = log.export(2)
+        assertEquals(2, exported.lineSequence().count { it.isNotBlank() })
+        assertTrue(exported.contains("\\\"n\\\":\\\"4\\\""))
+        assertFalse(exported.contains("\\\"n\\\":\\\"1\\\""))
+    }
+
+    @Test
     fun `facade writes to the override and never throws without a context`() {
         Audit.record("noop", "ignored") // no app context, no override: must not throw
         val log = AuditLog(file)
